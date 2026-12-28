@@ -133,7 +133,7 @@ fn a_stored_record_takes_its_id_from_the_folder() {
 
 #[test]
 fn rows_sort_newest_first() {
-    let row = |id: &str, updated_at| Meta { id: id.into(), name: id.into(), description: String::new(), icon: None, created_at: 0, updated_at };
+    let row = |id: &str, created_at: u64| Meta { id: id.into(), name: id.into(), description: String::new(), icon: None, created_at, updated_at: 10 - created_at };
     let mut rows = vec![row("b", 1), row("c", 9), row("a", 1)];
     sort_newest_first(&mut rows);
     assert_eq!(rows.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), ["c", "a", "b"]);
@@ -164,7 +164,7 @@ fn create_list_get_update_delete() {
     assert_eq!(changed["createdAt"], 1000);
     assert_eq!(changed["updatedAt"], 3000);
     assert_eq!(changed["script"], "log \"hi\"");
-    assert_eq!(list(&ctx, json!({})).unwrap()["workflows"][0]["id"], "one");
+    assert_eq!(list(&ctx, json!({})).unwrap()["workflows"][1]["id"], "one"); // a change moves nothing
 
     let scripted = update(&ctx, json!({ "id": "one", "script": "", "icon": null })).unwrap();
     assert_eq!(scripted["script"], "");

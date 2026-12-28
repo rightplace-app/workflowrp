@@ -86,9 +86,10 @@ impl Meta {
     }
 }
 
-/// Newest first; the id settles a tie so the order is stable.
+/// Newest first by when it was made, so a workflow stays where it is while it is
+/// edited; the id settles a tie.
 pub fn sort_newest_first(rows: &mut [Meta]) {
-    rows.sort_by(|a, b| b.updated_at.cmp(&a.updated_at).then_with(|| a.id.cmp(&b.id)));
+    rows.sort_by(|a, b| b.created_at.cmp(&a.created_at).then_with(|| a.id.cmp(&b.id)));
 }
 
 /// An id is one path segment: letters, digits, `-` and `_`, at most 64. This is
