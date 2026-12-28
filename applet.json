@@ -1,0 +1,583 @@
+{
+  "schemaVersion": 2,
+  "runtime": "portable",
+  "id": "@rightplace/workflow",
+  "version": "0.1.0",
+  "package": {
+    "sdkVersion": "^0.1.0",
+    "minHostVersion": "1.0.0-rc.21",
+    "publisher": {
+      "name": "RightPlace"
+    },
+    "requiresPlatformApi": {
+      "methods": 1
+    }
+  },
+  "portable": {
+    "profile": "portable-wasm-v1",
+    "methodsEntry": "dist/methods.wasm"
+  },
+  "name": "Workflow",
+  "author": "RightPlace Team",
+  "icon": "Workflow",
+  "color": "#f59e0b",
+  "category": "Operations",
+  "description": "Keep RobinPath workflows in a project: create, read, change and delete them.",
+  "agent_instruction": "A Workflow Applet holds workflows. Each workflow is one RobinPath script plus a name, a description and an icon. Use list to see them, get to read one with its script, create and update to write one, delete to remove one. Every call names the Workflow Resource with resourceId. This Applet stores workflows; it does not run them.",
+  "maturity": "alpha",
+  "published": false,
+  "resourceTypes": [
+    "rightplace.workflow.collection"
+  ],
+  "scopes": [
+    "workflow:read",
+    "workflow:write",
+    "workflow:delete",
+    "fs:project",
+    "fs:project:write",
+    "resources:read",
+    "applet:state",
+    "places:write",
+    "context_ids:create",
+    "clipboard:write"
+  ],
+  "features": [
+    "keep-alive"
+  ],
+  "categories": [
+    {
+      "id": "workflows",
+      "label": "Workflows"
+    },
+    {
+      "id": "system",
+      "label": "System"
+    }
+  ],
+  "methods": [
+    {
+      "name": "@rightplace/workflow.health",
+      "category": "system",
+      "permission": "workflow:read",
+      "defaultEnabled": true,
+      "description": "Check that the Workflow methods answer.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "appletId": {
+            "type": "string"
+          },
+          "serverTs": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ok",
+          "appletId",
+          "serverTs"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only",
+        "health"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.list",
+      "category": "workflows",
+      "permission": "workflow:read",
+      "defaultEnabled": true,
+      "description": "See all workflows of this Workflow Applet, newest first.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "workflows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "description": {
+                  "type": "string"
+                },
+                "icon": {
+                  "type": [
+                    "object",
+                    "null"
+                  ],
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 64
+                    },
+                    "color": {
+                      "type": "string",
+                      "minLength": 1,
+                      "maxLength": 32
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "color"
+                  ],
+                  "additionalProperties": false
+                },
+                "updatedAt": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "description",
+                "icon",
+                "updatedAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "workflows"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.get",
+      "category": "workflows",
+      "permission": "workflow:read",
+      "defaultEnabled": true,
+      "description": "Read one workflow: its name, description, icon and RobinPath script.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "icon": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "color": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              }
+            },
+            "required": [
+              "name",
+              "color"
+            ],
+            "additionalProperties": false
+          },
+          "createdAt": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "integer"
+          },
+          "script": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "icon",
+          "createdAt",
+          "updatedAt",
+          "script"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.create",
+      "category": "workflows",
+      "permission": "workflow:write",
+      "defaultEnabled": true,
+      "description": "Make a new workflow with a name and, if you have one, a RobinPath script.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "icon": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "color": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              }
+            },
+            "required": [
+              "name",
+              "color"
+            ],
+            "additionalProperties": false
+          },
+          "script": {
+            "type": "string",
+            "description": "The RobinPath script, at most 1 MiB."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "icon": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "color": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              }
+            },
+            "required": [
+              "name",
+              "color"
+            ],
+            "additionalProperties": false
+          },
+          "createdAt": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "integer"
+          },
+          "script": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "icon",
+          "createdAt",
+          "updatedAt",
+          "script"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.update",
+      "category": "workflows",
+      "permission": "workflow:write",
+      "defaultEnabled": true,
+      "description": "Change a workflow's name, description, icon or RobinPath script.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "icon": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "color": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              }
+            },
+            "required": [
+              "name",
+              "color"
+            ],
+            "additionalProperties": false
+          },
+          "script": {
+            "type": "string",
+            "description": "The RobinPath script, at most 1 MiB."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "icon": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "color": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              }
+            },
+            "required": [
+              "name",
+              "color"
+            ],
+            "additionalProperties": false
+          },
+          "createdAt": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "integer"
+          },
+          "script": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "icon",
+          "createdAt",
+          "updatedAt",
+          "script"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.delete",
+      "category": "workflows",
+      "permission": "workflow:delete",
+      "defaultEnabled": true,
+      "description": "Delete a workflow with its script. This cannot be undone.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "const": true
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "deleted",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:destructive"
+      ]
+    }
+  ],
+  "tools": [
+    "@rightplace/workflow.health",
+    "@rightplace/workflow.list",
+    "@rightplace/workflow.get",
+    "@rightplace/workflow.create",
+    "@rightplace/workflow.update",
+    "@rightplace/workflow.delete"
+  ],
+  "events": {
+    "publishes": [],
+    "subscribes": []
+  },
+  "outboundUrl": [],
+  "folderTemplate": "rightplace/workflows/{slug}",
+  "addForm": {
+    "fields": [
+      {
+        "id": "name-env",
+        "type": "rp-name-env",
+        "key": "_meta",
+        "label": ""
+      }
+    ]
+  },
+  "frontend": {
+    "entry": "dist/index.js",
+    "mount": "mount"
+  }
+}

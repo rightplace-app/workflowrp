@@ -1,0 +1,172 @@
+//! `@rightplace/workflow` methods in Rust (profile `portable-wasm-v1`).
+//!
+//! A workflow is one RobinPath script plus a little metadata. This cut only
+//! keeps them: create, read, update, delete. Nothing here runs a script.
+//!
+//! Every method but `health` works on one Workflow Resource, named by
+//! `resourceId` in the params or, without it, by the Resource the call is
+//! bound to.
+
+mod model;
+mod store;
+
+#[cfg(test)]
+mod tests;
+
+use model::{check_script, clean_description, clean_name, fail, icon_param, object, opt_str, req_str, sort_newest_first, Meta};
+use rp_applet_guest::{Ctx, MethodError};
+use serde_json::{json, Map, Value};
+use store::Folder;
+
+rp_applet_guest::methods! {
+    health => health,
+    list => list,
+    get => get,
+    create => create,
+    update => update,
+    delete => delete,
+}
+
+type R = Result<Value, MethodError>;
+
+const APPLET_ID: &str = "@rightplace/workflow";
+const DEFAULT_NAME: &str = "Untitled workflow";
+
+// The runner's clock and random source, fixed in tests.
+#[cfg(not(test))]
+fn now() -> u64 {
+    rp_applet_guest::now_ms() as u64
+}
+#[cfg(not(test))]
+fn new_id() -> String {
+    rp_applet_guest::uuid_v4()
+}
+#[cfg(test)]
+thread_local! {
+    pub(crate) static TEST_NOW: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+    pub(crate) static TEST_IDS: std::cell::RefCell<Vec<String>> = const { std::cell::RefCell::new(Vec::new()) };
+}
+#[cfg(test)]
+fn now() -> u64 {
+    TEST_NOW.with(|now| now.get())
+}
+#[cfg(test)]
+fn new_id() -> String {
+    TEST_IDS.with(|ids| ids.borrow_mut().remove(0))
+}
+
+fn folder_of(ctx: &Ctx, params: &Map<String, Value>) -> Result<Folder, MethodError> {
+    let resource_id = match opt_str(params, "resourceId")? {
+        Some(id) if !id.is_empty() => id,
+        _ => ctx.resource_id.clone().filter(|id| !id.is_empty()).ok_or_else(|| fail("RESOURCE_REQUIRED", "resourceId is required"))?,
+    };
+    store::resolve_folder(ctx, &resource_id)
+}
+
+fn full(meta: &Meta, script: &str) -> Value {
+    let mut value = meta.to_value();
+    value["script"] = json!(script);
+    value
+}
+
+fn health(_ctx: &Ctx, _params: Value) -> R {
+    Ok(json!({ "ok": true, "appletId": APPLET_ID, "serverTs": now() }))
+}
+
+/// `{ workflows: [{ id, name, description, icon, updatedAt }] }`, newest first.
+fn list(ctx: &Ctx, params: Value) -> R {
+    let params = object(&params)?;
+    let folder = folder_of(ctx, &params)?;
+    let mut rows = store::list(ctx, &folder)?;
+    sort_newest_first(&mut rows);
+    Ok(json!({ "workflows": rows.iter().map(Meta::to_list_row).collect::<Vec<_>>() }))
+}
+
+/// The record with its script.
+fn get(ctx: &Ctx, params: Value) -> R {
+    let params = object(&params)?;
+    let id = req_str(&params, "id")?;
+    model::check_id(&id)?;
+    let folder = folder_of(ctx, &params)?;
+    let meta = store::read_meta(ctx, &folder, &id)?;
+    let script = store::read_script(ctx, &folder, &id)?;
+    Ok(full(&meta, &script))
+}
+
+fn create(ctx: &Ctx, params: Value) -> R {
+    let params = object(&params)?;
+    let name = clean_name(&opt_str(&params, "name")?.unwrap_or_else(|| DEFAULT_NAME.to_owned()))?;
+    let description = clean_description(&opt_str(&params, "description")?.unwrap_or_default())?;
+    let icon = icon_param(&params)?.flatten();
+    let script = opt_str(&params, "script")?.unwrap_or_default();
+    check_script(&script)?;
+    let folder = folder_of(ctx, &params)?;
+
+    // A random id that is already a folder is not reused.
+    let mut id = new_id();
+    for _ in 0..3 {
+        if !store::has(ctx, &folder, &id)? {
+            break;
+        }
+        id = new_id();
+    }
+    if store::has(ctx, &folder, &id)? {
+        return Err(fail("ID_CONFLICT", "could not make a new id"));
+    }
+    let now = now();
+    let meta = Meta { id: id.clone(), name, description, icon, created_at: now, updated_at: now };
+    // The script first: a folder is a workflow only once its record is there.
+    store::write_script(ctx, &folder, &id, &script)?;
+    store::write_meta(ctx, &folder, &meta)?;
+    Ok(full(&meta, &script))
+}
+
+/// Changes any of `name`, `description`, `icon`, `script` and sets `updatedAt`.
+fn update(ctx: &Ctx, params: Value) -> R {
+    let params = object(&params)?;
+    let id = req_str(&params, "id")?;
+    model::check_id(&id)?;
+    let name = opt_str(&params, "name")?.map(|name| clean_name(&name)).transpose()?;
+    let description = opt_str(&params, "description")?.map(|text| clean_description(&text)).transpose()?;
+    let icon = icon_param(&params)?;
+    let script = opt_str(&params, "script")?;
+    if let Some(script) = &script {
+        check_script(script)?;
+    }
+    if name.is_none() && description.is_none() && icon.is_none() && script.is_none() {
+        return Err(fail("NOTHING_TO_UPDATE", "give at least one of name, description, icon, script"));
+    }
+    let folder = folder_of(ctx, &params)?;
+    let mut meta = store::read_meta(ctx, &folder, &id)?;
+    if let Some(name) = name {
+        meta.name = name;
+    }
+    if let Some(description) = description {
+        meta.description = description;
+    }
+    if let Some(icon) = icon {
+        meta.icon = icon;
+    }
+    // Never earlier than the stored time, so the order does not go back.
+    meta.updated_at = now().max(meta.updated_at);
+    let script = match script {
+        Some(script) => {
+            store::write_script(ctx, &folder, &id, &script)?;
+            script
+        }
+        None => store::read_script(ctx, &folder, &id)?,
+    };
+    store::write_meta(ctx, &folder, &meta)?;
+    Ok(full(&meta, &script))
+}
+
+fn delete(ctx: &Ctx, params: Value) -> R {
+    let params = object(&params)?;
+    let id = req_str(&params, "id")?;
+    model::check_id(&id)?;
+    let folder = folder_of(ctx, &params)?;
+    // Only a folder that holds a workflow record is removed.
+    store::read_meta(ctx, &folder, &id)?;
+    store::remove(ctx, &folder, &id)?;
+    Ok(json!({ "deleted": true, "id": id }))
+}
