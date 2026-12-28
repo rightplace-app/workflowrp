@@ -868,5 +868,115 @@
   "frontend": {
     "entry": "dist/index.js",
     "mount": "mount"
-  }
+  },
+  "skills": [
+    {
+      "id": "find-and-read-workflow",
+      "title": "Find a workflow and see what it does",
+      "description": "Finds a saved workflow by words in its name, description or script, and reads its parts and its script; changes nothing. Use for \"which workflow sends the reminder\", \"what does this flow do\", \"show me my workflows\".",
+      "path": "skills/find-and-read-workflow.md",
+      "requires": [
+        {
+          "method": "@rightplace/workflow.search",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/workflow.list",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/workflow.outline",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/workflow.get",
+          "critical": true
+        }
+      ]
+    },
+    {
+      "id": "create-workflow-from-script",
+      "title": "Save a script as a new workflow",
+      "description": "Makes a new workflow with a name, a description and a RobinPath script you already have. Use for \"save this script as a workflow\", \"add a new workflow\", \"put this flow in my list\".",
+      "path": "skills/create-workflow-from-script.md",
+      "requires": [
+        {
+          "method": "@rightplace/workflow.create",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/workflow.search",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/workflow.outline",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "change-workflow",
+      "title": "Rename a workflow or change its script",
+      "description": "Changes the name, description, icon or script of a saved workflow: read, change, write, read back. Use for \"rename this workflow\", \"fix this flow\", \"change the goal in the order workflow\".",
+      "path": "skills/change-workflow.md",
+      "requires": [
+        {
+          "method": "@rightplace/workflow.get",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/workflow.update",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/workflow.search",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/workflow.list",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/workflow.outline",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/workflow.duplicate",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "copy-or-delete-workflows",
+      "title": "Copy, tidy up or delete workflows",
+      "description": "Copies a workflow, gives a messy list clear names, and deletes what is not needed after a yes. Use for \"duplicate this flow\", \"clean up my workflows\", \"delete the old workflow\".",
+      "path": "skills/copy-or-delete-workflows.md",
+      "requires": [
+        {
+          "method": "@rightplace/workflow.list",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/workflow.duplicate",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/workflow.delete",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/workflow.update",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/workflow.get",
+          "critical": false
+        },
+        {
+          "method": "@rightplace/workflow.create",
+          "critical": false
+        }
+      ]
+    }
+  ]
 }

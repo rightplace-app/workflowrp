@@ -1,0 +1,23 @@
+{
+  "format": "chunk-1",
+  "requests": [
+    "Make a new workflow from this script",
+    "Save this RobinPath script as a workflow",
+    "create a workflow called Daily report",
+    "Can you put this script into my Workflow applet?",
+    "add a workflow",
+    "new workflow with this code",
+    "I have a .rp file, keep it in the project as a workflow",
+    "Store the script you just wrote so I can open it as nodes",
+    "turn what we have here into a saved flow",
+    "Put this automation where I can see it in RightPlace",
+    "I want this flow in my list",
+    "Start an empty workflow named Onboarding",
+    "please add the flow you showed me, I like it",
+    "Keep this one for later as its own workflow",
+    "import a workflow script from a file",
+    "there is no workflow for refunds yet, add the one below",
+    "make a flow entry with this name and description",
+    "Save it as a workflow so the team lead can look at the steps"
+  ]
+}

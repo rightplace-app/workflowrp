@@ -1,0 +1,25 @@
+{
+  "format": "chunk-1",
+  "requests": [
+    "Which workflow sends the invoice reminder?",
+    "Show me my workflows",
+    "What does the order total workflow do?",
+    "find a workflow",
+    "list the workflows in this project",
+    "Where in my workflows do we use the goal variable?",
+    "what functions and events does this workflow have",
+    "Read me the script of the greeting workflow",
+    "How many steps are in that workflow?",
+    "I forgot which automation script mentions Slack",
+    "is there already a flow for new orders",
+    "open the workflow about backups and explain it",
+    "search my workflow scripts for a word",
+    "Which of these flows reacts to order.created?",
+    "wich workflow has the discount in it",
+    "I need the line where the total gets added up in our flow",
+    "What have we automated so far here?",
+    "Look through the saved flows for that customer's name",
+    "give me an overview of this workflow before I change it",
+    "Does any saved RobinPath script still use the old address?"
+  ]
+}

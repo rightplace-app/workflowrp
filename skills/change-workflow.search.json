@@ -1,0 +1,25 @@
+{
+  "format": "chunk-1",
+  "requests": [
+    "Rename this workflow",
+    "Change the script of the order workflow",
+    "add a step to my workflow",
+    "Can you fix the error in this workflow script?",
+    "update a workflow's description",
+    "edit workflow",
+    "The goal in the daily total flow should be 300, not 200",
+    "The message in my greeting flow is wrong, correct it",
+    "replace the old address in this flow",
+    "Give the backup flow a better description",
+    "take out the log lines from that workflow",
+    "Make the workflow also greet Alan",
+    "the flow stops too early, change the condition",
+    "Put a different icon on this workflow",
+    "set the title of the workflow to Weekly report",
+    "I edited the script outside, write it back to the workflow",
+    "swap the list in the loop for these five names",
+    "Change one line of the flow and leave the rest alone",
+    "this workflow shows 1 problem, repair it",
+    "call it Morning greeting instead of Greet the team"
+  ]
+}

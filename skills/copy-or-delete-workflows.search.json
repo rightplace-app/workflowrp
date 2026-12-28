@@ -1,0 +1,23 @@
+{
+  "format": "chunk-1",
+  "requests": [
+    "Duplicate this workflow",
+    "Delete the old workflow",
+    "Make a copy of the order flow so I can try something",
+    "remove workflow",
+    "clean up my workflows",
+    "copy a workflow",
+    "I have three workflows that do the same, tidy that",
+    "Get rid of the test flows",
+    "Can you clone the greeting flow and call it Evening?",
+    "my workflow list is a mess, give them clear names",
+    "I want a second version of this flow next to the first",
+    "throw away the flows nobody needs",
+    "Move this workflow to my other project",
+    "start a new flow from the one we have",
+    "which of these flows are duplicates and can go?",
+    "delete every workflow with copy in its name",
+    "keep the original and let me play with another one like it",
+    "We no longer sell that, drop its flow"
+  ]
+}
