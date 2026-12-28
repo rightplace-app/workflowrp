@@ -1225,22 +1225,29 @@ export function NodeEditor({
     [onChange, script, ast, resolvedSelectedNode, nodeKey, metadata, updateCodeAndNotify, astPrefix]
   );
 
+  // In a block's own tab `ast` is only what is inside the block; the block itself is in `fullAst`.
+  const isBlockTab = !!fullAst && fullAst !== ast && !astPrefix.startsWith("func-");
+
   const handleForLoopFormChange = useCallback(
     async (data: any) => {
       if (!onChange || !script || !ast || !resolvedSelectedNode || !nodeKey) return;
-      const updatedAST = updateForLoopNodeFromFormData(ast, nodeKey, data, astPrefix);
+      const updatedAST = isBlockTab
+        ? updateForLoopNodeFromFormData(fullAst!, nodeKey, data, "root")
+        : updateForLoopNodeFromFormData(ast, nodeKey, data, astPrefix);
       updateCodeAndNotify(updatedAST);
     },
-    [onChange, script, ast, selectedNode, nodeKey, updateCodeAndNotify, astPrefix]
+    [onChange, script, ast, fullAst, isBlockTab, selectedNode, nodeKey, updateCodeAndNotify, astPrefix]
   );
 
   const handleNodeBlockFormChange = useCallback(
     async (data: { label?: string; icon?: string }) => {
       if (!onChange || !script || !ast || !resolvedSelectedNode || !nodeKey) return;
-      const updatedAST = updateNodeBlockFromFormData(ast, nodeKey, data, astPrefix);
+      const updatedAST = isBlockTab
+        ? updateNodeBlockFromFormData(fullAst!, nodeKey, data, "root")
+        : updateNodeBlockFromFormData(ast, nodeKey, data, astPrefix);
       updateCodeAndNotify(updatedAST);
     },
-    [onChange, script, ast, selectedNode, nodeKey, updateCodeAndNotify, astPrefix]
+    [onChange, script, ast, fullAst, isBlockTab, selectedNode, nodeKey, updateCodeAndNotify, astPrefix]
   );
 
   // Used by external sync logic (host's onChange may re-enter; this ref tells

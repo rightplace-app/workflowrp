@@ -14,6 +14,18 @@ export interface EditorSettings {
   showMiniMap: boolean;
 }
 
+export interface InstalledModule {
+  name: string;
+  shortName: string;
+  version: string;
+  description: string;
+  functions: string[];
+  functionMetadata: Record<string, unknown>;
+}
+
+/** What the language itself brings, by module name. */
+export const nativeModules: Record<string, { moduleMetadata?: { version?: string; summary?: string; description?: string }; functionMetadata?: Record<string, unknown> }>;
+
 /** The props the page passes; the full list is `RobinPathNodesProps` in src/RobinPathNodes/types.ts. */
 export const RobinPathNodes: ComponentType<{
   script: string;
@@ -29,6 +41,7 @@ export const RobinPathNodes: ComponentType<{
   onSettingsChange(settings: EditorSettings): void;
   initialEditMode?: EditMode;
   onEditModeChange(mode: EditMode): void;
+  installedModules: InstalledModule[];
   showDebugTab: boolean;
   hideFooter: boolean;
 }>;

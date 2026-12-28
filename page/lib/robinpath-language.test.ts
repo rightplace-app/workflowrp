@@ -88,6 +88,24 @@ test("steps can be added, removed and moved", async () => {
   assert.equal(await print("log 1\nlog 2\n", moved), "log 2\nlog 1\n");
 });
 
+test("the steps of one block alone change that block only", async () => {
+  const tree = await read();
+  const body = tree.find((node) => node.type === "forLoop").body;
+  body[1].targetName = "sum2";
+  assert.equal(await print(SCRIPT, body), SCRIPT.replace("$total = math.add($total, $amount)", "$sum2 = math.add($total, $amount)"));
+  const other = (await read()).find((node) => node.type === "forLoop").body.slice(0, 1);
+  assert.equal(await print(SCRIPT, other), SCRIPT.replace("\n\n  # keep this\n  $total = math.add($total, $amount)", ""));
+  await assert.rejects(print(SCRIPT, []), /losing/);
+  await assert.rejects(print(SCRIPT, (await read()).slice(0, 2)), /losing/);
+});
+
+test("a renamed loop variable keeps the loop", async () => {
+  const text = "for $amount in $orders\n  $total = math.add($total, $amount)\n\n  log 1\nendfor\nlog 2\n";
+  const tree = await read(text);
+  tree[0].varName = "price";
+  assert.equal(await print(text, tree), text.replace("for $amount", "for $price"));
+});
+
 test("a list shows as a value and can be changed", async () => {
   const tree = await read();
   assert.deepEqual(tree[0].literalValue, [120, 80, 45]);
@@ -99,6 +117,8 @@ test("a calculation can be given to another variable", async () => {
   const tree = await read();
   tree[3].targetName = "sum2";
   assert.equal(await print(SCRIPT, tree), SCRIPT.replace("$sum =", "$sum2 ="));
+  tree[3].isSet = tree[3].hasAs = true;
+  assert.equal(await print(SCRIPT, tree), SCRIPT.replace("$sum =", "set $sum2 as"));
 });
 
 test("a decorator can be added and changed", async () => {

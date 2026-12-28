@@ -22,12 +22,13 @@ export async function parse(script: string): Promise<unknown[]> {
 export async function print(script: string, tree: unknown[]): Promise<string> {
   const lines = script.split("\n");
   const old = (await parse(script)) as Tree[];
-  const inPlace = attempt(() => new Writer(lines, old, true).whole(tree as Tree[]));
+  const next = completed(tree as Tree[], old);
+  const inPlace = attempt(() => new Writer(lines, old, true).whole(next));
   if (inPlace === script) return script;
-  if (inPlace !== null && meaning(await parse(inPlace).catch(() => null)) === meaning(tree)) return inPlace;
-  const written = new Writer(lines, old, false).whole(tree as Tree[]);
+  if (inPlace !== null && meaning(await parse(inPlace).catch(() => null)) === meaning(next)) return inPlace;
+  const written = new Writer(lines, old, false).whole(next);
   const found = parts(await parse(written));
-  for (const [part, count] of parts(tree)) if ((found.get(part) ?? 0) < count) throw lost(part);
+  for (const [part, count] of parts(next)) if ((found.get(part) ?? 0) < count) throw lost(part);
   return written;
 }
 
@@ -48,15 +49,17 @@ const each = (value: unknown, change: (tree: Tree) => unknown): unknown =>
 /**
  * The tree as the node editor can use it. `$x = [1, 2]` becomes a plain value,
  * which it can show and change; the package has it as a call of `_array`.
- * A calculation, which the package leaves out of its tree, becomes its text.
+ * A calculation, which the package leaves out of its tree, becomes a command
+ * with its text for a name: it is shown and written as it stands.
  */
 function readable(node: unknown, lines: string[]): unknown {
   if (!isTree(node)) return node;
+  if (node.type === "var") return { ...node, name: fullName(node), path: [] }; // the forms show and keep only the name
   if (node.type === "assignment" && isTree(node.command) && PSEUDO.includes(String(node.command.name))) {
     const { command, ...rest } = node as { command: Tree } & Tree;
     const plain = plainValue((command.args as unknown[] | undefined)?.[0]);
     if (plain) return { ...rest, literalValue: plain.value, literalValueType: Array.isArray(plain.value) ? "array" : "object" };
-    return { ...rest, command: { ...command, name: "_literal", args: [{ type: "literal", value: textAt(command.codePos, rest.codePos, lines) }] } };
+    return { ...rest, command: { ...command, name: textAt(command.codePos, rest.codePos, lines), args: [] } };
   }
   return Object.fromEntries(Object.entries(node).map(([key, value]) => [key, each(value, (item) => readable(item, lines))]));
 }
@@ -125,6 +128,29 @@ const place = (node: Tree): string => {
   const at = (node.codePos ?? (node.comments as Tree[] | undefined)?.[0]?.codePos) as Record<string, number> | undefined;
   return at ? `${node.type}:${at.startRow}:${at.startCol}` : "";
 };
+/**
+ * The whole tree. In a block's own tab the editor hands over only the steps
+ * inside the block, which would read as "everything else was removed".
+ */
+function completed(tree: Tree[], old: Tree[]): Tree[] {
+  const places = new Set(tree.map(place));
+  if (old.some((node) => places.has(place(node)))) {
+    if (old.filter((node) => !places.has(place(node))).length > 1) throw lost(); // the editor removes one step at a time
+    return tree;
+  }
+  let found = false;
+  const put = (list: Tree[]): Tree[] => {
+    if (list.some((node) => places.has(place(node)))) {
+      found = true;
+      return tree;
+    }
+    return list.map((node) => (lists(node).length > 0 ? emptied(node, put) : node));
+  };
+  const whole = put(old);
+  if (!found && old.length > 1) throw lost();
+  return found ? whole : tree;
+}
+
 /** Blank, a comment, or a decorator: a line that goes with the step below it. */
 const bare = (line: string) => /^\s*([#@].*)?$/.test(line);
 

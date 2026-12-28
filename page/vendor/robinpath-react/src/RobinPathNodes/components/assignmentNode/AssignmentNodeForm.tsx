@@ -369,7 +369,10 @@ export function AssignmentNodeForm({
   const commit = useDebouncedCommit<AssignmentFormData>(
     (next) => {
       if (isResettingRef.current) return;
-      onChange?.(buildUpdate(next, (node as any).literalValue));
+      const out = buildUpdate(next, (node as any).literalValue);
+      // Only the name changed: the value is left alone, because this form does not know all of it.
+      const sameValue = (["assignmentType", "literalValue", "literalValueType", "commandResult", "variableName"] as const).every((key) => next[key] === extracted[key]);
+      onChange?.(sameValue ? { targetName: out.targetName, isSet: out.isSet, hasAs: out.hasAs, isImplicit: out.isImplicit } : out);
     },
     { debounceMs: 300 }
   );
@@ -434,6 +437,7 @@ export function AssignmentNodeForm({
               { value: "literal", label: "Literal value" },
               { value: "variable", label: "Variable" },
               { value: "lastValue", label: "Last value ($)" },
+              ...(data.assignmentType === "commandResult" ? [{ value: "commandResult", label: "Result of a command" }] : []),
             ]}
           />
         </Field>
@@ -529,6 +533,8 @@ export function AssignmentNodeForm({
             </DropTarget>
           </Field>
         )}
+
+        {data.assignmentType === "commandResult" && <ReadOnly value="Change the command in Code." />}
 
         {data.assignmentType === "lastValue" && (
           <ReadOnly value="Uses the last value ($) — result of the previous statement." />

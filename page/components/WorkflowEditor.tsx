@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { RobinPathEditor, RobinPathNodes, type Ast } from "../vendor/robinpath-react/entry.js";
+import { nativeModules, RobinPathEditor, RobinPathNodes, type Ast } from "../vendor/robinpath-react/entry.js";
 import { parse, print } from "../lib/robinpath-language.js";
 import { codeTheme, ROBINPATH_THEME } from "../lib/robinpath-theme.js";
 import type { EditorView } from "../lib/use-editor-view.js";
@@ -14,6 +14,16 @@ export interface WorkflowEditorProps {
   /** Names the open script; two open workflows must not have the same one. */
   documentId: string;
 }
+
+/** The steps a person can add: what the language brings. Nothing is looked up or installed. */
+const MODULES = Object.entries(nativeModules).map(([shortName, { moduleMetadata, functionMetadata = {} }]) => ({
+  name: `@robinpath/${shortName}`,
+  shortName,
+  version: moduleMetadata?.version ?? "",
+  description: moduleMetadata?.summary ?? moduleMetadata?.description ?? "",
+  functions: Object.keys(functionMetadata),
+  functionMetadata,
+}));
 
 /** The one place that knows how a script is edited. The page around it only gives and takes the text. */
 export function WorkflowEditor({ script, onChange, view, onViewChange, documentId }: WorkflowEditorProps) {
@@ -66,6 +76,7 @@ export function WorkflowEditor({ script, onChange, view, onViewChange, documentI
           onSettingsChange={(settings) => onViewChange({ settings })}
           initialEditMode={view.mode}
           onEditModeChange={(mode) => onViewChange({ mode })}
+          installedModules={MODULES}
           showDebugTab={false}
           hideFooter
         />

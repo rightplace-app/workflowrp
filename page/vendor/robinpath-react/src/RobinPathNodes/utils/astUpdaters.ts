@@ -184,7 +184,11 @@ export function updateAssignmentNodeFromFormData(
         const assignmentNode = nodes[i];
         if (assignmentNode.type === "assignment") {
           if (formData.targetName !== undefined) assignmentNode.targetName = formData.targetName as string;
+          if (formData.isLastValue === undefined) return true; // only the name changed
           assignmentNode.isLastValue = !!formData.isLastValue;
+          delete assignmentNode.command;
+          delete assignmentNode.literalValue;
+          delete assignmentNode.literalValueType;
           if (formData.literalValue !== undefined) {
             assignmentNode.literalValue = formData.literalValue;
             assignmentNode.literalValueType = formData.literalValueType as string;
