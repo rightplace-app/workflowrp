@@ -59,6 +59,7 @@ import {
   type FormVariableEntry,
 } from './atoms/execution';
 import { usePanelResize } from './hooks/usePanelResize';
+import { RUN_AVAILABLE } from '../../shims/run-available';
 import { themePresets, currentThemeIdAtom } from './atoms/theme';
 import { injectTheme } from './utils/themeUtils';
 import { useAtomValue, useAtom, useSetAtom } from 'jotai';
@@ -306,11 +307,12 @@ function RobinPathNodesInner({
   // `isRunning` flips to true while the request is in flight (the
   // toolbar then swaps Run-All / Run-Selected for Stop) and the run
   // hook owns the start / complete / error decoration emission.
-  const handleRunPartial = React.useCallback(async (nodeKeys: string[]) => {
+  const runPartial = React.useCallback(async (nodeKeys: string[]) => {
     if (!onRemoteExecution || !script) return;
     resetFlow();
     await handleRun({ decorateNodeKeys: nodeKeys });
   }, [script, onRemoteExecution, resetFlow, handleRun]);
+  const handleRunPartial = RUN_AVAILABLE ? runPartial : undefined;
 
   // Clear post-run canvas decorations (per-node status pills + edge
   // route colours). Wipes the flow-state map; the actual run logs /
@@ -406,11 +408,12 @@ function RobinPathNodesInner({
   // and override the synthetic ones via `processBlockEvent`.
   const setRunViewActive = useSetAtom(runViewActiveAtom);
   const astSnapshot = useAtomValue(astAtom);
-  const wrappedHandleRun = React.useCallback(() => {
+  const runAll = React.useCallback(() => {
     setRunViewActive(true);
     const decorateNodeKeys = (astSnapshot || []).map((_, i) => `root-${i}`);
     handleRun({ decorateNodeKeys });
   }, [handleRun, setRunViewActive, astSnapshot]);
+  const wrappedHandleRun = RUN_AVAILABLE ? runAll : undefined;
 
   // Use custom hooks
   useASTGeneration(script, handleChange, parseAST);

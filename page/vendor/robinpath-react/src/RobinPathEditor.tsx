@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useCallback, memo } from "react";
-import Editor, { loader, type OnMount } from "@monaco-editor/react";
-import * as Monaco from "monaco-editor";
+import Editor, { loader, type OnMount } from "../shims/monaco-react";
+import type * as Monaco from "monaco-editor";
 import { useAtomValue } from "jotai";
 import { monacoThemeAtom, astErrorAtom } from "./RobinPathNodes/atoms";
 import { registerRobinPathLanguage, updateRobinPathCompletions } from "./modes/robinpathMonacoLang";
@@ -8,16 +8,6 @@ import { findNodeByPosition } from "./RobinPathNodes/utils/astUtils";
 import { ASTNode } from "./RobinPathNodes/types";
 import type { ModuleLookup } from "./RobinPathNodes/utils/codeExtraction";
 import "./RobinPathEditor.css";
-
-// Pin the loader to the bundled monaco-editor (currently 0.45.0). By
-// default `@monaco-editor/loader` fetches Monaco from a CDN, which
-// resolves to whatever the latest stable is — at the time of writing
-// that's a build whose new EditContext input pipeline (`<div
-// class="native-edit-context">`) silently swallows Space keypresses
-// in our setup. Locking to the package we already depend on gives us
-// deterministic input behavior and removes the CDN runtime
-// dependency entirely.
-loader.config({ monaco: Monaco as unknown as typeof Monaco });
 
 export interface RobinPathEditorProps {
   value: string;
@@ -178,7 +168,7 @@ function RobinPathEditorComponent({
     editor.onDidChangeCursorPosition(() => {
       // Don't trigger on every keystroke — only care about deliberate navigation
     });
-  }, [onFocusChange, onNodeSelect, ast]);
+  }, [onFocusChange, onNodeSelect, ast, monacoThemeProp]);
 
   // Handle click → find AST node at cursor.
   //

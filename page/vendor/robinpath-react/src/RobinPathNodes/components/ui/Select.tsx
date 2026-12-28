@@ -1,5 +1,5 @@
 import React, { forwardRef } from "react";
-import { FiChevronDown } from "react-icons/fi";
+import { CustomSelect, type CustomSelectOption } from "./CustomSelect";
 import "./Select.css";
 
 interface SelectProps extends React.SelectHTMLAttributes<HTMLSelectElement> {
@@ -20,44 +20,28 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
       children,
       ...props
     },
-    ref
+    _ref
   ) {
-    const combinedClassName = `robinpath-select ${className}`.trim();
-
-    const containerStyle: React.CSSProperties = width
-      ? { width: typeof width === "number" ? `${width}px` : width }
-      : {};
-
-    const selectStyle: React.CSSProperties = width
-      ? { width: typeof width === "number" ? `${width}px` : width }
-      : {};
-
-    const select = (
-      <div className="comp-rp-select__container" style={containerStyle}>
-        <select
-          {...props}
-          ref={ref}
-          className={combinedClassName}
-          style={{ ...selectStyle, ...props.style }}
-        >
-          {children}
-        </select>
-        <FiChevronDown className="comp-rp-select__arrow" aria-hidden="true" />
-      </div>
+    const options: CustomSelectOption[] = [];
+    React.Children.forEach(children, (child) => {
+      if (!React.isValidElement<React.OptionHTMLAttributes<HTMLOptionElement>>(child)) return;
+      const { value, disabled, children: text } = child.props;
+      options.push({ value: String(value ?? ""), label: text, disabled });
+    });
+    return (
+      <CustomSelect
+        value={String(props.value ?? "")}
+        onChange={(value) => props.onChange?.({ target: { value } } as React.ChangeEvent<HTMLSelectElement>)}
+        options={options}
+        label={label}
+        labelClassName={labelClassName}
+        required={required}
+        disabled={props.disabled}
+        className={className}
+        width={width}
+        id={props.id}
+        name={props.name}
+      />
     );
-
-    if (label) {
-      return (
-        <div className="comp-rp-select__wrapper">
-          <div className={`comp-rp-select__label ${labelClassName}`}>
-            {label}
-            {required && <span className="comp-rp-select__required">*</span>}
-          </div>
-          <div className="comp-rp-select__value">{select}</div>
-        </div>
-      );
-    }
-
-    return select;
   }
 );

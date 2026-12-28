@@ -6,7 +6,7 @@
 import React, { useMemo, useCallback } from 'react';
 import { Handle, Position, type NodeProps } from '@xyflow/react';
 import { useAtomValue } from 'jotai';
-import { selectAtom } from 'jotai/utils';
+import { selectAtom } from '../../../../shims/jotai-utils';
 import { nodeFlowStateAtom, contextMenuAtom, layoutModeAtom, tabsAtom } from '../../atoms';
 
 function useHandlePositions() {
@@ -362,7 +362,7 @@ export function ASTNodeComponent({ data }: NodeProps) {
         {/* Badge shown by default, actions shown on hover */}
         <span className="rf-node-type-badge">{getNodeTypeLabel(node.type)}</span>
         <div className="rf-node-quick-actions nodrag">
-          <button
+          {onRunNode && <button
             className="rf-quick-action nodrag"
             title="Run this node"
             onClick={handleRun}
@@ -370,7 +370,7 @@ export function ASTNodeComponent({ data }: NodeProps) {
             type="button"
           >
             <svg width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><path d="M4 2l10 6-10 6V2z"/></svg>
-          </button>
+          </button>}
           <button
             className="rf-quick-action rf-quick-action-danger nodrag"
             title="Delete"

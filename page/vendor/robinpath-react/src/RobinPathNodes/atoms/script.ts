@@ -22,7 +22,7 @@
  */
 
 import { atom } from "jotai";
-import { loadable } from "jotai/utils";
+import { loadable } from "../../../shims/jotai-utils";
 import type { ASTNode } from "../types";
 
 /**

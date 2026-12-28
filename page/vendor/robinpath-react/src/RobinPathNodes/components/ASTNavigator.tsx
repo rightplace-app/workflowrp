@@ -1,3 +1,4 @@
+import { RUN_AVAILABLE } from "../../../shims/run-available";
 import React, { useMemo, useState, useCallback } from 'react';
 import { useAtom } from 'jotai';
 import { VscChevronDown, VscChevronRight, VscSearch, VscClose } from 'react-icons/vsc';
@@ -502,7 +503,7 @@ export function ASTNavigator({ onNodeSelect, onPanToNode, className = '' }: ASTN
       </div>
 
       <div className="pane-rp-ast-navigator__content">
-        <div className="pane-rp-ast-navigator__tabs" role="tablist">
+        {RUN_AVAILABLE && <div className="pane-rp-ast-navigator__tabs" role="tablist">
           <button
             type="button"
             role="tab"
@@ -521,7 +522,7 @@ export function ASTNavigator({ onNodeSelect, onPanToNode, className = '' }: ASTN
           >
             Variables
           </button>
-        </div>
+        </div>}
 
         {activeTab === 'nodes' ? (
           !hasContent ? (

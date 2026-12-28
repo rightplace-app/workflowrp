@@ -3,7 +3,7 @@
  */
 
 import { atom } from "jotai";
-import { atomWithStorage } from "jotai/utils";
+import { atomWithStorage } from "../../../shims/jotai-utils";
 import type { ASTNode, RunLog, ExecutionStep } from "../types";
 import { astAtom, eventASTAtom } from "./ast";
 

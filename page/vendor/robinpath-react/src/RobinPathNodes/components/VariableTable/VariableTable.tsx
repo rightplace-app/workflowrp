@@ -1,3 +1,4 @@
+import { localStorage } from "../../../../shims/storage";
 import React, { useState, useRef, useEffect, useCallback, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { VscLink, VscChevronRight, VscChevronDown } from "react-icons/vsc";

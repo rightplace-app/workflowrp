@@ -2746,7 +2746,7 @@ export function RobinPathGraphSection({
               tab strip + content live in `DevToolPanel`; the drawer
               just provides the chrome + auto-open behavior.
               See plan/RESULT_DRAWER_PLAN.md. */}
-          {resultDrawerEnabled && (
+          {onRun && resultDrawerEnabled && (
             <ResultDrawer>
               <DevToolPanel
                 devToolTab={devToolTab}

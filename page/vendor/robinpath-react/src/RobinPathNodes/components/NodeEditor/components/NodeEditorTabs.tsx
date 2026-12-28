@@ -1,5 +1,6 @@
 import React from "react";
 import { TabType } from "../types";
+import { RUN_AVAILABLE } from "../../../../../shims/run-available";
 
 interface NodeEditorTabsProps {
   activeTab: TabType;
@@ -38,7 +39,7 @@ export function NodeEditorTabs({
       >
         Configure
       </button>
-      {!addMode && (
+      {!addMode && RUN_AVAILABLE && (
         <button
           className={`panel-rp-node-editor__tab ${
             activeTab === "result" ? "active" : ""

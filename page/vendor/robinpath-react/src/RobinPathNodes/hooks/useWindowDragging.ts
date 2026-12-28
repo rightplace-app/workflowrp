@@ -3,6 +3,7 @@
  * Used by ThemeEditor and other floating windows
  */
 
+import { localStorage } from "../../../shims/storage";
 import { useState, useEffect, useRef, useCallback } from "react";
 
 interface Position {

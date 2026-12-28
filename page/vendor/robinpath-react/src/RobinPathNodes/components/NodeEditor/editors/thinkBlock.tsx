@@ -11,6 +11,7 @@
  * `fallback`/`fallbackModel`, `observe`/`observeVar`, `memory`/`memoryKey`)
  * is invisible here.
  */
+import { Select } from "../../ui/Select";
 import { useCallback } from "react";
 import { Field, VariableInput } from "../primitives";
 import * as think from "../nodeShape/think";
@@ -75,24 +76,12 @@ export function ThinkBlockSimpleEditor({ node, onCommit }: SimpleEditorProps) {
         optional
       />
       <Field label="Output format" help="How to coerce the model's response.">
-        <select
-          value={outputType}
-          onChange={(e) => setOutputType(e.target.value)}
-          style={{
-            width: "100%",
-            padding: "6px 8px",
-            fontSize: "var(--robinpath-font-size-sm)",
-            background: "var(--robinpath-bg-input)",
-            color: "var(--robinpath-text-main)",
-            border: "1px solid var(--robinpath-bg-active)",
-            borderRadius: "var(--robinpath-radius-sm)",
-          }}
-        >
+        <Select value={outputType} onChange={(e) => setOutputType(e.target.value)}>
           <option value="">text (default)</option>
           <option value="json">json</option>
           <option value="number">number</option>
           <option value="boolean">boolean</option>
-        </select>
+        </Select>
       </Field>
       <TextField
         label="Fallback model"

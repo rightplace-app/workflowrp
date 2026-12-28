@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from "react";
-import Editor, { type OnMount } from "@monaco-editor/react";
+import Editor, { type OnMount } from "../../../shims/monaco-react";
 import type * as Monaco from "monaco-editor";
 import { useAtomValue } from "jotai";
 import { monacoThemeAtom } from "../atoms";

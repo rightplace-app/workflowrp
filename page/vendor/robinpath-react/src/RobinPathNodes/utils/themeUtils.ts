@@ -1,3 +1,4 @@
+import { localStorage } from "../../../shims/storage";
 import type { Theme } from "../atoms";
 
 const THEME_STORAGE_KEY = "comp-rp-theme__variables";

@@ -1,6 +1,6 @@
 import React, { useMemo } from "react";
 import { useAtomValue } from "jotai";
-import { selectAtom } from "jotai/utils";
+import { selectAtom } from "../../../shims/jotai-utils";
 import { VscLayers } from "react-icons/vsc";
 import type { ASTNode } from "../types";
 import {

@@ -3,7 +3,7 @@
  */
 
 import { atom, type PrimitiveAtom } from "jotai";
-import { atomWithStorage } from "jotai/utils";
+import { atomWithStorage } from "../../../shims/jotai-utils";
 
 // Recently used nodes tracking
 export interface RecentNodeUsage {

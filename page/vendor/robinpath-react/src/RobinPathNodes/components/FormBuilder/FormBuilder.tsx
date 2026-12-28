@@ -28,6 +28,7 @@
  * `{ source: newSource }`. Same endpoint AutomationsPage already uses.
  */
 
+import { localStorage } from "../../../../shims/storage";
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { LuTriangleAlert, LuSave, LuLoader, LuCheck } from 'react-icons/lu'
 import type { ScriptManifest } from '../../../utils/scriptManifest'
@@ -408,7 +409,7 @@ const SECTION_STORAGE_KEY = 'robinpath:configure:section'
 
 function readSectionFromStorage(): ConfigureSection {
   try {
-    const v = window.localStorage.getItem(SECTION_STORAGE_KEY)
+    const v = localStorage.getItem(SECTION_STORAGE_KEY)
     if (v === 'form' || v === 'general') return v
   } catch {
     // private mode / SSR — fall through to default.
@@ -418,7 +419,7 @@ function readSectionFromStorage(): ConfigureSection {
 
 function writeSectionToStorage(s: ConfigureSection) {
   try {
-    window.localStorage.setItem(SECTION_STORAGE_KEY, s)
+    localStorage.setItem(SECTION_STORAGE_KEY, s)
   } catch {
     // Quota / private-mode — silently ignore; in-memory state still works.
   }
@@ -672,7 +673,7 @@ function buildStarterFromDecorators(source: string): FormConfig {
 function useResizableWidth(storageKey: string, defaultPx: number, min: number, max: number) {
   const [value, setValue] = useState<number>(() => {
     if (typeof window === 'undefined') return defaultPx
-    const raw = window.localStorage.getItem(storageKey)
+    const raw = localStorage.getItem(storageKey)
     const n = raw ? Number(raw) : defaultPx
     return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : defaultPx
   })
@@ -691,7 +692,7 @@ function useResizableWidth(storageKey: string, defaultPx: number, min: number, m
       setIsResizing(false)
       startRef.current = null
       try {
-        window.localStorage.setItem(storageKey, String(value))
+        localStorage.setItem(storageKey, String(value))
       } catch {
         // Ignore quota / private-mode failures.
       }

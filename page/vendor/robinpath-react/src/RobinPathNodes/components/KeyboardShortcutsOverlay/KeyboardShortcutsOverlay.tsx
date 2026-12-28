@@ -3,6 +3,7 @@
  * Shows all available shortcuts in a clean modal.
  */
 
+import { RUN_AVAILABLE } from "../../../../shims/run-available";
 import React from 'react';
 import './KeyboardShortcutsOverlay.css';
 
@@ -18,7 +19,7 @@ const SHORTCUT_GROUPS: ShortcutGroup[] = [
       { keys: ['⌘', 'K'], label: 'Command palette' },
       { keys: ['⌘', 'Z'], label: 'Undo' },
       { keys: ['⌘', '⇧', 'Z'], label: 'Redo' },
-      { keys: ['⌘', 'Enter'], label: 'Run script' },
+      ...(RUN_AVAILABLE ? [{ keys: ['⌘', 'Enter'], label: 'Run script' }] : []),
       { keys: ['?'], label: 'Toggle this help' },
     ],
   },

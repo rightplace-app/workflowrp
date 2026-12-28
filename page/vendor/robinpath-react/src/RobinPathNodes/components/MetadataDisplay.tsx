@@ -1,6 +1,5 @@
 import React, { useState } from "react";
 import "./MetadataDisplay.css";
-import { FaExternalLinkAlt } from "react-icons/fa";
 
 interface MetadataDisplayProps {
   value: unknown;
@@ -104,20 +103,8 @@ export const MetadataDisplay = React.memo(function MetadataDisplay({
         {moduleName && (
           <div className="comp-rp-metadata__field">
             <span className="comp-rp-metadata__module-label">Module</span>
-            <div
-              onClick={() => {
-                if (!moduleMetadata?.doc_url) {
-                  window.alert(
-                    `No documentation URL found for this module : ${moduleName}`
-                  );
-                  return;
-                }
-                window.open(`${moduleMetadata?.doc_url}`, "_blank");
-              }}
-              className="comp-rp-metadata__module-name"
-            >
+            <div className="comp-rp-metadata__module-name">
               {moduleName}
-              <FaExternalLinkAlt />
             </div>
           </div>
         )}
