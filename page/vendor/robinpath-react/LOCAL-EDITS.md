@@ -53,6 +53,7 @@ workflow can run.
 | `components/NodeForm.tsx` | In Add Node a typed value is handed over at once, not after 150 ms | "Add Node" right after typing wrote `null` |
 | `utils/astUpdaters.ts` (`newArg`), `components/NodeEditor/NodeEditor.tsx` | In Add Node a number typed for a parameter that takes numbers is a number | `math.add` got `"12"` |
 | `components/NodeEditor/NodeEditor.tsx` | The forms of blocks get the step from the tree that is written back | A second change, or one on the header card of a block's own tab, was lost |
+| `components/NodeEditor/editors/shared.tsx` | Enter writes a changed text field, as leaving it does | Enter did nothing |
 | `components/NodeEditor/editors/defineFunction.tsx` | Parameters are read and written as `paramNames` | The field was empty; `@robinpath/core` uses that name |
 | `components/NodeEditor/NodeEditor.tsx` | A loop or `node` block changed in its own tab is changed in the whole tree | It was looked for among the steps inside it, so the change was lost |
 | `components/ui/Select.tsx` | Draws the package's own `CustomSelect` from the same `<option>` children | No native select in RightPlace |

@@ -164,7 +164,7 @@ export function NodeEditor({
     }
     let candidate: ASTNode | null = selectedNode;
     if (nodeKey && ast) {
-      const found = findNodeByKey(nodeKey, ast);
+      const found = findNodeByKey(nodeKey, ast) ?? findNodeInAST(nodeKey, fullAst ?? []);
       if (found) candidate = found;
     }
     // Hash the parts that drive the form: name/type/args/decorators.
@@ -176,13 +176,14 @@ export function NodeEditor({
       n: c?.name,
       a: c?.args,
       d: c?.decorators,
+      e: c?.eventName,
     });
     if (hash === resolvedNodeRef.current.hash && resolvedNodeRef.current.node) {
       return resolvedNodeRef.current.node;
     }
     resolvedNodeRef.current = { hash, node: candidate };
     return candidate;
-  }, [selectedNode, nodeKey, ast, findNodeByKey]);
+  }, [selectedNode, nodeKey, ast, fullAst, findNodeByKey]);
 
   // Check if multiple nodes are selected
   const isMultiSelection = selectedNodeKeys.length > 1;

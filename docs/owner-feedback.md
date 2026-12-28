@@ -20,6 +20,6 @@ Board thread "RobinPath를 연구 하거나 개발했던 세션이 있었던 걸
 | The list jumped while typing | done: sorted by when a workflow was made |
 | A step added at the end landed in the middle when the script has functions or events | done (`LOCAL-EDITS.md`) |
 | A number typed in Add Node was written as text; Add Node right after typing wrote `null` | done (`LOCAL-EDITS.md`) |
-| The Parameters field of a function was empty, and changes on the header card of a function's or event's own view were lost | changed (`LOCAL-EDITS.md`) |
+| The Parameters field of a function was empty, and changes on the header card of a function's or event's own view were lost | done (`LOCAL-EDITS.md`) |
 | `list` failed 13 times with `METHOD_PERMISSION_DENIED` | not a fault of the page: calls with no or a wrong Resource id. None since |
 | Add Node offers the 12 modules of the language, not `log`, `set`, `if`, `for` | open: the source package has no description of them |
