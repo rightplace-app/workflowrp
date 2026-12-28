@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "runtime": "portable",
   "id": "@rightplace/workflow",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "package": {
     "sdkVersion": "^0.1.0",
     "minHostVersion": "1.0.0-rc.21",
@@ -25,7 +25,6 @@
   "description": "Keep RobinPath workflows in a project: create, read, find, change, copy and delete them.",
   "agent_instruction": "A Workflow Applet holds workflows. Each workflow is one RobinPath script plus a name, a description and an icon. Use list to see them, search to find one by words in its name, description or script, outline to see its parts, and get to read it with its script. Use create, update and duplicate to write one, and delete to remove one for good. Every call names the Workflow Resource with resourceId. This Applet stores workflows; it does not run them.",
   "maturity": "stable",
-  "published": false,
   "resourceTypes": [
     "rightplace.workflow.collection"
   ],
