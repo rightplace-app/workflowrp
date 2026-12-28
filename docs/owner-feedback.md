@@ -33,4 +33,10 @@ Board thread "RobinPath를 연구 하거나 개발했던 세션이 있었던 걸
 | An `if` with nothing in it had no place to add a step | done (`LOCAL-EDITS.md`). `shots/9-empty-if-takes-a-step.png` |
 | Why a step could not be added was told to the console only | done: shown above the button |
 | The language does not read a `for` with no line in it | a new one gets a blank line; deleting a loop's last step from the nodes is still refused |
+| A view, or the open part itself, went to another part when steps came or went above it | done: functions and events are followed by name, two of one name by their order; the horizontal layout does not touch the stored views |
+| `set $price as $total` typed in Add Node was written as `null`; lists, objects and `$( )` too; `[완료]` in a Log became an empty list | done (`LOCAL-EDITS.md`), with tests of what is typed and what is written (`page/lib/node-editor.test.ts`) |
+| An `if` or `together` opened on its own showed only its header, and an opened `if` lost its name | done (`LOCAL-EDITS.md`) |
+| The Delete key in a function's own view took the whole function out of the script | done: only steps inside it |
+| `outline` miscounted text for a model with a bracket, an apostrophe or a `;` in it, and `with $a, $b` | done, four scripts added to the fixtures |
+| A backslash typed in Add Node is not escaped (`C:\new` gets a line break), and `$5 off` typed in a Log is read as code | left |
 | Steps in `while`, after `catch` in a `do`, and in a `with` block are not counted | left: `@robinpath/core` 0.40.0 leaves them out of its tree, so the nodes do not show them either; `outline` counts the same |
