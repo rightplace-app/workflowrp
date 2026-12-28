@@ -15,7 +15,14 @@
 .comp-workflow-view .comp-workflow-view__description { flex: none; field-sizing: content; min-height: 32px; max-height: 120px; padding: 6px 16px; border: 0; border-bottom: 0.5px solid var(--border); border-radius: 0; background: transparent; box-shadow: none; resize: none; }
 .comp-workflow-view__editor { flex: 1; min-height: 0; }
 
-.comp-workflow-editor, .comp-workflow-editor__code { height: 100%; }
+.comp-workflow-editor { height: 100%; display: flex; flex-direction: column; }
+.comp-workflow-editor__nodes { flex: 1; min-height: 0; position: relative; }
+.comp-workflow-editor__problem { flex: none; padding: 6px 16px; background: var(--muted); color: var(--foreground); border-bottom: 0.5px solid var(--border); }
+.comp-workflow-code-loading { background: var(--muted); opacity: 0.7; }
+/* Hover and state changes are instant in RightPlace; the copied stylesheets animate them. */
+.comp-workflow-editor :is(button, input, textarea, [class*="comp-rp-"], [class*="panel-rp-"], [class*="pane-rp-"]) { transition: none !important; }
+/* The canvas dots sit behind the nodes: keep them faint (owner, 2026-12-28). */
+.comp-workflow-editor .react-flow { --xy-background-pattern-color: color-mix(in srgb, var(--robinpath-border-dim, var(--border)) 45%, transparent); }
 
 .comp-workflow-name-modal__field { display: flex; flex-direction: column; gap: 6px; }
 .comp-workflow-name-modal__error { margin-top: 8px; color: var(--destructive); }

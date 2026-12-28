@@ -1,65 +1,75 @@
-import { useEffect, useRef, useState } from "react";
-import { CodeEditor } from "@rightplace/code-editor";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { RobinPathEditor, RobinPathNodes, type Ast } from "../vendor/robinpath-react/entry.js";
+import { parse, print } from "../lib/robinpath-language.js";
+import { codeTheme, ROBINPATH_THEME } from "../lib/robinpath-theme.js";
+import type { EditorView } from "../lib/use-editor-view.js";
 
 export interface WorkflowEditorProps {
   /** The RobinPath script. */
   script: string;
   onChange(script: string): void;
-  readOnly?: boolean;
+  /** The view to begin with, and where the person's changes to it go. */
+  view: EditorView;
+  onViewChange(change: EditorView): void;
   /** Names the open script; two open workflows must not have the same one. */
   documentId: string;
 }
 
-/** What this file uses of the editor that CodeEditor hands to onMount. */
-interface MountedEditor {
-  getValue(): string;
-  getModel(): { getFullModelRange(): unknown } | null;
-  executeEdits(source: string, edits: { range: unknown; text: string }[]): unknown;
-  pushUndoStop(): unknown;
-}
-
-const lines = (text: string) => text.replace(/\r\n?/g, "\n");
-
 /** The one place that knows how a script is edited. The page around it only gives and takes the text. */
-export function WorkflowEditor({ script, onChange, readOnly = false, documentId }: WorkflowEditorProps) {
+export function WorkflowEditor({ script, onChange, view, onViewChange, documentId }: WorkflowEditorProps) {
   const dark = useDark();
-  const editor = useRef<MountedEditor | null>(null);
-  const applying = useRef(false);
+  const monacoTheme = useMemo(() => codeTheme(dark), [dark]);
+  const [problem, setProblem] = useState("");
 
-  // CodeEditor's own `value` skips every second change that comes from outside,
-  // so the text is given once and later changes are applied here.
-  useEffect(() => {
-    const mounted = editor.current;
-    const range = mounted?.getModel()?.getFullModelRange();
-    if (!mounted || !range || lines(mounted.getValue()) === lines(script)) return;
-    applying.current = true;
+  const latest = useRef({ script, onChange });
+  latest.current = { script, onChange };
+  // The editor also reports a script it was only given: that is not an edit.
+  const changed = useCallback((next: string) => {
+    if (next === latest.current.script) return;
+    latest.current.script = next;
+    latest.current.onChange(next);
+  }, []);
+
+  const parseShown = useCallback(async (text: string) => {
+    const whole = () => text === latest.current.script; // the editor also parses pieces of a script
     try {
-      mounted.executeEdits("workflow-changed-elsewhere", [{ range, text: script }]);
-      mounted.pushUndoStop();
-    } finally {
-      applying.current = false;
+      const ast = await parse(text);
+      if (whole()) setProblem("");
+      return ast;
+    } catch (error) {
+      if (whole()) setProblem(error instanceof Error ? error.message : String(error));
+      throw error;
     }
-  }, [script]);
+  }, []);
+  const format = useCallback(async (text: string) => print(text, await parse(text)), []);
 
   return (
     <div className="comp-workflow-editor">
-      <CodeEditor
-        key={documentId}
-        className="comp-workflow-editor__code"
-        defaultValue={script}
-        filePath={`workflow/${documentId}/index.rp`}
-        language="plaintext"
-        theme={dark ? "vs-dark" : "vs"}
-        readOnly={readOnly}
-        minimap={false}
-        hideStatusBar
-        onMount={(mounted) => {
-          editor.current = mounted as MountedEditor;
-        }}
-        onChange={(text) => {
-          if (!applying.current) onChange(text);
-        }}
-      />
+      {problem && (
+        <div className="comp-workflow-editor__problem" role="alert">
+          The nodes show the script as it was before this error: {problem}
+        </div>
+      )}
+      <div className="comp-workflow-editor__nodes">
+        <RobinPathNodes
+          key={documentId}
+          script={script}
+          onChange={changed}
+          onScriptChange={changed}
+          onParseAST={parseShown}
+          onFormatScript={format}
+          onAstToCode={print}
+          theme={ROBINPATH_THEME}
+          monacoTheme={monacoTheme}
+          customComponents={{ fullCodeEditor: <RobinPathEditor value={script} onChange={changed} height="100%" /> }}
+          initialSettings={view.settings}
+          onSettingsChange={(settings) => onViewChange({ settings })}
+          initialEditMode={view.mode}
+          onEditModeChange={(mode) => onViewChange({ mode })}
+          showDebugTab={false}
+          hideFooter
+        />
+      </div>
     </div>
   );
 }

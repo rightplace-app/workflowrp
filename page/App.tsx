@@ -10,6 +10,7 @@ import { WorkflowMenu } from "./components/WorkflowMenu.js";
 import { WorkflowSkeleton, WorkflowView } from "./components/WorkflowView.js";
 import { copyWorkflowContext, placeOf } from "./lib/copy-context.js";
 import { CopyContextIcon } from "./lib/CopyContextIcon.js";
+import { useEditorView } from "./lib/use-editor-view.js";
 import { buildWorkflowSidebarModel, LIST_BLOCK, NEW_WORKFLOW } from "./lib/workflow-host-sidebar.js";
 
 /** How long RightPlace may take to show the menu before the page draws its own. */
@@ -23,6 +24,7 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
   const confirm = useConfirm();
   const { data: rows, error } = useAppletQuery(ctx, useCallback(() => methods.list(), [methods]));
   const [openId, setOpenId] = useOpenWorkflow(ctx);
+  const [view, keepView] = useEditorView(ctx);
   const [naming, setNaming] = useState<"new" | WorkflowRow | null>(null);
   const flushOpen = useRef<(() => Promise<void>) | null>(null);
   /** Made here and not in the list yet. */
@@ -108,11 +110,11 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
         <WorkflowMenu rows={rows} openId={openId ?? null} resourceId={ctx.resourceId} onOpen={setOpenId} onNew={() => setNaming("new")} onRename={setNaming} />
       )}
       <main className="page-workflow__main">
-        {openId && rows ? (
-          <WorkflowView key={openId} ctx={ctx} methods={methods} id={openId} flushRef={flushOpen} onCopyContext={(row) => void copyContext(row)} onDelete={(row) => void remove(row)} />
+        {openId && rows && view ? (
+          <WorkflowView key={openId} ctx={ctx} methods={methods} id={openId} view={view} onViewChange={keepView} flushRef={flushOpen} onCopyContext={(row) => void copyContext(row)} onDelete={(row) => void remove(row)} />
         ) : !rows && error ? (
           <p className="page-workflow__message" role="alert">The workflows could not be read: {messageOf(error)}</p>
-        ) : !rows || openId === undefined || rows.length > 0 ? (
+        ) : !rows || !view || openId === undefined || rows.length > 0 ? (
           <WorkflowSkeleton />
         ) : (
           <div className="page-workflow__empty">

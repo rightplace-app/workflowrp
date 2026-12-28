@@ -1,11 +1,12 @@
 {
   "compilerOptions": {
     "target": "ES2022", "module": "ESNext", "moduleResolution": "bundler", "strict": true, "esModuleInterop": true,
-    "skipLibCheck": true, "jsx": "react-jsx", "lib": ["ES2022", "DOM", "DOM.Iterable"], "types": ["node"], "baseUrl": ".", "noEmit": true,
+    "skipLibCheck": true, "jsx": "react-jsx", "lib": ["ES2023", "DOM", "DOM.Iterable"], "types": ["node"], "baseUrl": ".", "noEmit": true, "allowImportingTsExtensions": true,
     "paths": {
       "react": ["./node_modules/@types/react"], "react/*": ["./node_modules/@types/react/*"],
       "react-dom": ["./node_modules/@types/react-dom"], "react-dom/*": ["./node_modules/@types/react-dom/*"]
     }
   },
-  "include": ["page"]
+  "include": ["page"],
+  "exclude": ["page/vendor/robinpath-react", "node_modules"]
 }

@@ -27,6 +27,9 @@ importers:
         specifier: 19.2.4
         version: 19.2.4(react@19.2.4)
     devDependencies:
+      '@robinpath/core':
+        specifier: 0.40.0
+        version: 0.40.0
       '@types/node':
         specifier: 25.5.2
         version: 25.5.2
@@ -42,6 +45,9 @@ importers:
 
 packages:
 
+  '@robinpath/core@0.40.0':
+    resolution: {integrity: sha512-JCnPwsy+t7F/Vpanz6C3EcvwlzI5zK1yWxaXucksK2g8imdb5/AzLXHLSeZ/QstXSQYSTGzw0jngz+ag2IT/6A==}
+
   '@types/node@25.5.2':
     resolution: {integrity: sha512-tO4ZIRKNC+MDWV4qKVZe3Ql/woTnmHDr5JD8UI5hn2pwBrHEwOEMZK7WlNb5RKB6EoJ02gwmQS9OrjuFnZYdpg==}
 
@@ -55,6 +61,11 @@ packages:
 
   csstype@3.2.4:
     resolution: {integrity: sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==}
+
+  json5@2.2.3:
+    resolution: {integrity: sha512-XmOWe7eyHYH14cLdVPoyg+GOH3rYX++KpzrylJwSW98t3Nk+U8XOl8FWKOgwtzdb8lXGf6zYwDUzeHMWfxasyg==}
+    engines: {node: '>=6'}
+    hasBin: true
 
   lucide-react@0.563.0:
     resolution: {integrity: sha512-8dXPB2GI4dI8jV4MgUDGBeLdGk8ekfqVZ0BdLcrRzocGgG75ltNEmWS+gE7uokKF/0oSUuczNDT+g9hFJ23FkA==}
@@ -83,6 +94,10 @@ packages:
 
 snapshots:
 
+  '@robinpath/core@0.40.0':
+    dependencies:
+      json5: 2.2.3
+
   '@types/node@25.5.2':
     dependencies:
       undici-types: 7.18.2
@@ -96,6 +111,8 @@ snapshots:
       csstype: 3.2.4
 
   csstype@3.2.4: {}
+
+  json5@2.2.3: {}
 
   lucide-react@0.563.0(react@19.2.4):
     dependencies:

@@ -4,17 +4,19 @@
   "type": "module",
   "packageManager": "pnpm@10.21.0",
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test page/lib/robinpath-language.test.ts"
   },
   "dependencies": {
     "@rightplace/applet-sdk": "link:../../rightplace-project/apps/rightplace-applet-sdk",
+    "@rightplace/code-editor": "link:../../rightplace-project/packages/code-editor",
     "@rightplace/ui": "link:../../rightplace-project/packages/ui",
     "lucide-react": "0.563.0",
     "react": "19.2.4",
-    "react-dom": "19.2.4",
-    "@rightplace/code-editor": "link:../../rightplace-project/packages/code-editor"
+    "react-dom": "19.2.4"
   },
   "devDependencies": {
+    "@robinpath/core": "0.40.0",
     "@types/node": "25.5.2",
     "@types/react": "19.2.10",
     "@types/react-dom": "19.2.3",

@@ -4,6 +4,7 @@ import { Trash2 } from "lucide-react";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import type { Api, WorkflowRow } from "../api.js";
 import { CopyContextIcon } from "../lib/CopyContextIcon.js";
+import type { EditorView } from "../lib/use-editor-view.js";
 import { useWorkflowDraft, type SaveState } from "../lib/use-workflow-draft.js";
 import { NAME_MAX } from "./NameModal.js";
 import { WorkflowEditor } from "./WorkflowEditor.js";
@@ -12,10 +13,12 @@ const DESCRIPTION_MAX = 2000;
 const STATE_TEXT: Record<SaveState, string> = { saved: "Saved", unsaved: "Not saved yet", saving: "Saving…", failed: "Not saved" };
 
 /** One workflow: its name, its description and its script. */
-export function WorkflowView({ ctx, methods, id, flushRef, onCopyContext, onDelete }: {
+export function WorkflowView({ ctx, methods, id, view, onViewChange, flushRef, onCopyContext, onDelete }: {
   ctx: AppletCtx;
   methods: Api;
   id: string;
+  view: EditorView;
+  onViewChange: (change: EditorView) => void;
   /** Lets the page save what is typed here before it renames or deletes. */
   flushRef: RefObject<(() => Promise<void>) | null>;
   onCopyContext: (workflow: WorkflowRow) => void;
@@ -92,7 +95,7 @@ export function WorkflowView({ ctx, methods, id, flushRef, onCopyContext, onDele
         onBlur={() => void flush()}
       />
       <div className="comp-workflow-view__editor" onBlur={() => void flush()}>
-        <WorkflowEditor documentId={`${ctx.resourceId}/${id}`} script={shown.script} onChange={(script) => draft.edit({ script })} />
+        <WorkflowEditor documentId={`${ctx.resourceId}/${id}`} script={shown.script} onChange={(script) => draft.edit({ script })} view={view} onViewChange={onViewChange} />
       </div>
     </section>
   );
