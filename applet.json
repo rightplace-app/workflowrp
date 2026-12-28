@@ -24,7 +24,7 @@
   "category": "Operations",
   "description": "Keep RobinPath workflows in a project: create, read, change and delete them.",
   "agent_instruction": "A Workflow Applet holds workflows. Each workflow is one RobinPath script plus a name, a description and an icon. Use list to see them, get to read one with its script, create and update to write one, delete to remove one. Every call names the Workflow Resource with resourceId. This Applet stores workflows; it does not run them.",
-  "maturity": "alpha",
+  "maturity": "stable",
   "published": false,
   "resourceTypes": [
     "rightplace.workflow.collection"
