@@ -36,6 +36,7 @@ workflow can run.
 |---|---|---|
 | `RobinPathEditor.tsx` | Monaco is imported as a type only, `loader.config` is gone | The shim loads Monaco |
 | `RobinPathEditor.tsx` | `monacoThemeProp` is a dependency of `handleEditorDidMount` | Without it the first code editor kept no theme and showed white on dark |
+| `components/NodeForm.tsx` | No reset while a change waits to be written | Typing a field back to what it was when the node was opened brought the value before that back |
 | `components/ui/Select.tsx` | Draws the package's own `CustomSelect` from the same `<option>` children | No native select in RightPlace |
 | `components/NodeEditor/editors/thinkBlock.tsx` | Uses `Select` | The same |
 | `components/MetadataDisplay.tsx` | The module name is text, not a link | It used `window.open` and `window.alert`; no module has an address |

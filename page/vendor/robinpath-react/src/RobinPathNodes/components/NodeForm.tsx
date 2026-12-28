@@ -280,7 +280,7 @@ export const NodeForm = React.memo(
         // Hard reset when switching nodes
         reset(defaultValues);
         prevNodeKeyRef.current = nodeKey;
-      } else if (!valuesMatch && !isDirty) {
+      } else if (!valuesMatch && !isDirty && !pendingSubmitRef.current) {
         // Only reset if values don't match AND form hasn't been touched by user
         // This prevents overwriting user's active typing while allowing external updates
         reset(defaultValues);
