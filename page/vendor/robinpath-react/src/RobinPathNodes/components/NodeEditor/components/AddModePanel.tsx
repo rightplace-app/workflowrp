@@ -90,6 +90,8 @@ interface AddModePanelProps {
   ast?: ASTNode[];
 
   handleAddNode: () => void;
+  /** Why the step could not be added. */
+  error?: string | null;
 
   availableNodeEditorPosition?: Array<"left" | "bottom" | "right" | "floating" | "mini">;
 
@@ -228,6 +230,7 @@ export function AddModePanel({
   fullAst,
   ast,
   handleAddNode,
+  error,
   availableNodeEditorPosition = [],
   previewNodeCode,
 }: AddModePanelProps) {
@@ -360,7 +363,7 @@ export function AddModePanel({
           </span>
           {(descText || (!isDrilldown && method.moduleName) || method.params) && (
             <span className="rp-add-row__desc">
-              {!isDrilldown && method.moduleName && (
+              {!isDrilldown && method.moduleName && method.moduleName !== "core" && (
                 <span className="rp-add-row__module-tag">{method.moduleName}</span>
               )}
               {descText ? (
@@ -440,6 +443,16 @@ export function AddModePanel({
         </span>
       </button>
     );
+  };
+
+  // The steps of the language itself (`log`, `if`, …) stand in the list by
+  // name, not behind a module row.
+  const renderModuleRows = (mod: ModuleInfo): React.ReactNode[] => {
+    if (mod.name !== "core") return [renderModuleRow(mod)];
+    return (ops?.moduleLookup.getModuleInfo("core")?.methods ?? []).map((name) => {
+      const meta = ops?.moduleLookup.getFunctionMetadata(`core.${name}`) as { title?: string; summary?: string } | null;
+      return renderMethodRow({ name, moduleName: "core", params: "", title: meta?.title, summary: meta?.summary }, null);
+    });
   };
 
   // Recent row — same layout as a module row, but with a method tag
@@ -712,6 +725,7 @@ export function AddModePanel({
                 {Object.entries(groupedModules).map(([category, modules]) => {
                   const title = getCategoryTitle(category, categoryRegistry);
                   const description = categoryRegistry?.[category]?.description;
+                  const rows = modules.flatMap(renderModuleRows);
                   const accentColor = categoryRegistry?.[category]?.color;
                   return (
                     <div key={category} className="panel-rp-node-editor__group">
@@ -728,7 +742,7 @@ export function AddModePanel({
                         <span className="panel-rp-node-editor__group-title">
                           {title}
                           <span className="panel-rp-node-editor__group-count">
-                            {modules.length}
+                            {rows.length}
                           </span>
                         </span>
                         <span className="panel-rp-node-editor__group-toggle">
@@ -739,7 +753,7 @@ export function AddModePanel({
                         <div className="comp-rp-add__category-desc">{description}</div>
                       )}
                       {expandedCategories[category] && (
-                        <div className="rp-add-list">{modules.map(renderModuleRow)}</div>
+                        <div className="rp-add-list">{rows}</div>
                       )}
                     </div>
                   );
@@ -809,6 +823,7 @@ export function AddModePanel({
                     )}
                   </div>
                 )}
+                {error && <div className="panel-rp-node-editor__error" role="alert">{error}</div>}
                 <div className="panel-rp-node-editor__footer">
                   <button className="panel-rp-node-editor__button-primary" onClick={handleAddNode}>
                     {labels.addButton}

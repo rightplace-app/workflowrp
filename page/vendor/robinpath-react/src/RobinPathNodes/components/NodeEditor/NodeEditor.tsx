@@ -33,7 +33,7 @@ import { MetadataDisplay } from "../MetadataDisplay";
 import RobinPathEditor from "../../../RobinPathEditor";
 import { formatValue, cleanTemplateString } from "../../utils/nodeUtils";
 import { reconstructCodeFromASTNode, astNodeToCode, findNodeInAST } from "../../utils/astUtils";
-import { createNode } from "./nodeFactory";
+import { blockStepCode, createNode } from "./nodeFactory";
 import { useRobinPathOps } from "../../contexts/RobinPathOpsContext";
 import { updateDecoratorValue, type DecoratorInfo } from "../../utils/metadataUtils";
 import {
@@ -260,6 +260,9 @@ export function NodeEditor({
     recordNodeUsage,
   } = useNodeEditorAddMode(addContext);
 
+  // Why one step could not be added says nothing about the next.
+  useEffect(() => setEditorError(null), [addContext, selectedModule, selectedMethod]);
+
   // Seed the expansion map from the hook's registry-derived defaults.
   // Only fill in keys the user hasn't toggled yet — once a key is set,
   // the user's choice wins over the registry default. This handles the
@@ -373,7 +376,13 @@ export function NodeEditor({
       // ship with `outputType: null`, `stream: false` instead of
       // undefined keys that surprised the Configure tab.
       let newNode: ASTNode;
-      if (selectedModule === "core" && selectedMethod === "think") {
+      const blockCode = selectedModule === "core" ? blockStepCode(selectedMethod, addFormValues) : null;
+      if (blockCode) {
+        // The parser would name an `endif` or a line the person never typed.
+        const steps = ((await onParseAST(blockCode).catch(() => [])) ?? []) as ASTNode[];
+        if (steps.length !== 1) throw new Error("This step cannot be read. Check what is typed.");
+        newNode = { ...steps[0], codePos: undefined } as ASTNode;
+      } else if (selectedModule === "core" && selectedMethod === "think") {
         const promptVal = addFormValues["prompt"];
         const intoVal = addFormValues["into"];
         newNode = createNode("think", {
@@ -752,7 +761,9 @@ export function NodeEditor({
       }
 
       // Generate code for the new node and insert it into the script
-      const newNodeCode = astNodeToCode(newNode);
+      const newNodeCode = blockCode ?? astNodeToCode(newNode);
+      // A block has several lines, each as far in as the first.
+      const indented = (indent: string) => newNodeCode.split('\n').map((line) => line && indent + line).join('\n');
       let newScript = script || '';
       console.log('[handleAddNode] Generated code for new node:', newNodeCode);
 
@@ -793,7 +804,7 @@ export function NodeEditor({
           // Drop the new code on the line immediately above the
           // parent's closing line (codePos.endRow points at that
           // closing line, eg `end`).
-          lines.splice(parentNode.codePos.endRow, 0, bodyIndent + newNodeCode);
+          lines.splice(parentNode.codePos.endRow, 0, indented(bodyIndent));
           newScript = lines.join('\n');
         } else {
           newScript = newScript ? newScript + '\n' + newNodeCode : newNodeCode;
@@ -853,7 +864,7 @@ export function NodeEditor({
             }
           }
           // Insert on the line immediately after the branch header.
-          lines.splice(headerRow + 1, 0, bodyIndent + newNodeCode);
+          lines.splice(headerRow + 1, 0, indented(bodyIndent));
           newScript = lines.join('\n');
         } else {
           newScript = newScript ? newScript + '\n' + newNodeCode : newNodeCode;
@@ -865,7 +876,7 @@ export function NodeEditor({
           const insertLineIdx = insertBefore ? origTargetNode.codePos.startRow : origTargetNode.codePos.endRow + 1;
           const refLine = lines[origTargetNode.codePos.startRow] || '';
           const indent = refLine.match(/^(\s*)/)?.[1] || '';
-          lines.splice(insertLineIdx, 0, indent + newNodeCode);
+          lines.splice(insertLineIdx, 0, indented(indent));
           newScript = lines.join('\n');
         } else {
           newScript = newScript ? newScript + '\n' + newNodeCode : newNodeCode;
@@ -1412,6 +1423,7 @@ export function NodeEditor({
         fullAst={fullAst}
         ast={ast}
         handleAddNode={handleAddNode}
+        error={editorError}
         availableNodeEditorPosition={availableNodeEditorPosition}
         previewNodeCode={previewNodeCode}
       />

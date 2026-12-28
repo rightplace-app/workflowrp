@@ -65,6 +65,22 @@ export function createNode(type: string, opts: CreateNodeOptions = {}): ASTNode 
 }
 
 /**
+ * The text of a new `if` or `for`. Both are blocks, which no command makes; the
+ * caller parses the text, so the step it adds is one the language can read.
+ * The language does not read a `for` with no line inside it.
+ */
+export function blockStepCode(method: string | null, values: Record<string, unknown>): string | null {
+  const text = (name: string, missing: string) => {
+    const typed = String(values[name] ?? "").trim();
+    if (!typed) throw new Error(missing);
+    return typed;
+  };
+  if (method === "if") return `if ${text("condition", "Fill in the condition first.")}\nendif`;
+  if (method === "for") return `for $${text("variable", "Give the item a name first.").replace(/^\$/, "")} in ${text("list", "Fill in the list first.")}\n\nendfor`;
+  return null;
+}
+
+/**
  * Create a Think node with explicit defaults.
  *
  * Why explicit defaults: without them, `outputType` and `stream` are

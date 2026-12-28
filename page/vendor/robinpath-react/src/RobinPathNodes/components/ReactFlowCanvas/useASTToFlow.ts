@@ -224,7 +224,8 @@ function astToFlowElements(
       // second redundant `if <cond>` label box stacked under a bare
       // `if` pill. Multi-branch keeps the plain `if` header + one label
       // per branch (each branch needs its own column).
-      const singleBranch = branches.length === 1;
+      // An empty one keeps its label, whose `+` adds the first step.
+      const singleBranch = branches.length === 1 && branches[0].body.length > 0;
 
       // If-block renders as a compact pill (matches the branch-label
       // visual but with an icon) — not a full ast node card.
