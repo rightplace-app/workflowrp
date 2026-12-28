@@ -8,8 +8,8 @@ Every call needs `resourceId`, the id of one Workflow Applet in a project. `rprp
 `rightplace.workflow.collection`), and a copied context names it. When there are several and the person did not say which,
 ask.
 
-A script is written in RobinPath. This skill does not teach the language: search for the RobinPath language guide
-(`rprp discover skill --query "write a RobinPath script"`) before you write or change a script, and do not guess its syntax.
+A script is written in RobinPath. How to write it is not in this skill: the language guide is a skill of its own, elsewhere.
+Do not guess the syntax.
 
 Look whether it is there already: `@rightplace/workflow.search` with `{ "resourceId", "query" }` and a word from its name. If one with the
 same purpose exists, ask whether to change that one instead.

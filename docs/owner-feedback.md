@@ -11,7 +11,10 @@ Board thread "RobinPath를 연구 하거나 개발했던 세션이 있었던 걸
 | F4 | Three things look like headers at the top (name + Save button; the description field; the editor's own bar). Bring them into one clean header. | done: one row with the step tree button, name, open part, save state, Edit/Code, Copy context, details, settings. The description is in "Name and description" (the details button, or the row's menu). Saving is automatic; Cmd+S saves at once. `shots/1-node-view-one-header.png` |
 | F5 | Work out what belongs in RightPlace's global footer and put it there. | done with `workspaces.setFooter`: workflow and open part, number of steps, "1 problem" (a click goes to its line in Code), and line and column while code is shown. The save state is in the header only. `shots/5-code-view-footer.png` |
 | F6 | RobinPath has its own tabs inside the editor (usually one, "main"). Move them into the left sidebar menu: each tab is a nested child under its workflow (the file) in the sidebar (owner's clarification). | done: main, every function and event, and the blocks opened on their own (with a close button) are rows under their workflow; the strip and the breadcrumb row are gone. `shots/2-sidebar-parts.png`, `3-opened-block.png`, `4-function-part.png` |
-| F7 | Use the RobinPath logo as the Applet logo. | done: `public/applet-icon.svg` (the coloured robin, in the project sidebar and wherever RightPlace draws the Applet's icon); the tab and the sidebar header show RightPlace's own one-colour RobinPath mark (`updateTab({ icon: "robinpath" })`). `shots/6-applet-icon-project-sidebar.png` |
+| F7 | First "use the RobinPath logo as the Applet logo", then (2026-12-28): the workflow icon, never the robin. | done: the tab no longer asks for RightPlace's RobinPath mark, and `public/applet-icon.svg` is the workflow drawing, because RightPlace does not know the name `Workflow` where it draws an Applet's icon (it drew its fallback). A tab that was open before keeps the robin until it is closed and opened again |
+| F8 | Keep each part's panning and zoom, per workflow and part, and delete it when the part is closed or the workflow is deleted ("지우는거 잊지 말고"). | done: `page/lib/canvas-views.ts`, one row of Applet State per Resource. Opened blocks come back too, with their view, until they are closed. Goes when a block is closed, when a function or event is gone from the script, and when a workflow is deleted, from here or from outside. When the Applet is not open at that moment, it goes the next time it is opened |
+| F9 | A few more tools strictly about workflows. | done: `duplicate`, `search`, `outline`. The outline is held to what the page shows by scripts both sides are tested with (`backend/src/outline-fixtures.json`) |
+| F10 | Skills strictly about workflows; the language skill lives elsewhere. | done: `skills/`: find and read, create from a script, change, copy or delete |
 
 ## Found on the way
 
@@ -22,8 +25,12 @@ Board thread "RobinPath를 연구 하거나 개발했던 세션이 있었던 걸
 | A number typed in Add Node was written as text; Add Node right after typing wrote `null` | done (`LOCAL-EDITS.md`) |
 | The Parameters field of a function was empty, and changes on the header card of a function's or event's own view were lost | done (`LOCAL-EDITS.md`) |
 | `list` failed 13 times with `METHOD_PERMISSION_DENIED` | not a fault of the page: calls with no or a wrong Resource id. None since |
-| With a syntax error in the script, the nodes stayed editable on the old text: deleting a node took another line out of the script | done (`LOCAL-EDITS.md`): the nodes are faded and cannot be used, a notice names the error and opens Code. `shots/7-script-cannot-be-read.png` |
+| With a syntax error in the script, the nodes stayed editable on the old text: deleting a node took another line out of the script | done (`LOCAL-EDITS.md`): the nodes are faded and cannot be used, but the canvas still pans and zooms; a notice names the error, and "Fix in Code" opens Code at its line. `shots/7-script-cannot-be-read.png` |
 | The footer counted all steps while a function was open, and old steps while the script could not be read | done: the steps of the open function or event; none while there is a problem |
 | The sidebar keeps the last known parts while the script cannot be read | left: they would come and go with every keystroke in Code |
 | The code editor's first opening was a blank area | done: a loading skeleton |
-| Add Node offers the 12 modules of the language, not `log`, `set`, `if`, `for` | open: the source package has no description of them |
+| Add Node offered the 12 modules of the language, not `log`, `set`, `if`, `for` | done: "Basic steps" stands first in the list, each opens its form. `shots/8-add-node-basic-steps.png` |
+| An `if` with nothing in it had no place to add a step | done (`LOCAL-EDITS.md`). `shots/9-empty-if-takes-a-step.png` |
+| Why a step could not be added was told to the console only | done: shown above the button |
+| The language does not read a `for` with no line in it | a new one gets a blank line; deleting a loop's last step from the nodes is still refused |
+| Steps in `while`, after `catch` in a `do`, and in a `with` block are not counted | left: `@robinpath/core` 0.40.0 leaves them out of its tree, so the nodes do not show them either; `outline` counts the same |
