@@ -1,0 +1,235 @@
+/* Custom styles for RobinPath Editor (Monaco) */
+
+.robinpath-editor-container {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+/* Monaco editor colors are controlled by the monacoTheme prop —
+   do NOT override them with CSS. */
+
+/* Kill the gutter current-line border (drawn in .margin-view-overlays).
+   WP admin CSS bleeds an orange focus color into Monaco's
+   --vscode-editor-lineHighlightBorder, producing a stray outline. */
+.robinpath-editor-container .monaco-editor .margin-view-overlays .current-line,
+.robinpath-editor-container .monaco-editor .view-overlays .current-line {
+  border: none !important;
+}
+
+/* Highlight for selected node (decoration). Whole-row, very subtle,
+   no border — barely-there tint that keeps the eye on the line
+   without painting an outline around the AST byte-range. */
+.robinpath-selected-node {
+  background-color: var(
+    --robinpath-code-selected-node,
+    rgba(74, 158, 255, 0.035)
+  ) !important;
+  border: none !important;
+  border-radius: 0 !important;
+}
+
+/* Parse-error line. Subtle neutral tint with a thin left accent so
+   the user can spot the offending line at a glance without the
+   editor screaming red at them. Hover exposes the raw parser
+   message via Monaco's hoverMessage. */
+.robinpath-error-line {
+  background-color: rgba(148, 163, 184, 0.08) !important;
+  box-shadow: inset 2px 0 0 rgba(148, 163, 184, 0.6) !important;
+}
+
+/* ─── Monaco suggestion popup (autocomplete) ──────────────────────────────
+   IMPORTANT: the RobinPathNodes theme system applies `--robinpath-*` tokens
+   to `document.documentElement` at runtime — AND the default editor theme
+   used by AutomationsPage is "light", so `var(--robinpath-bg-card)` resolves
+   to `#f8f9fa` (light) even on pages that want a dark editor popup.
+   Monaco itself always uses `vs-dark`, so the popup must always be dark
+   regardless of the surrounding theme. Hard-code the dark colors here
+   instead of referencing the RobinPath tokens. */
+
+.monaco-editor,
+.monaco-editor .suggest-widget,
+.monaco-editor .parameter-hints-widget,
+.monaco-editor .monaco-hover {
+  --vscode-editorSuggestWidget-background: #18181b !important;
+  --vscode-editorSuggestWidget-border: #3a3a3a !important;
+  --vscode-editorSuggestWidget-foreground: #e4e4e7 !important;
+  --vscode-editorSuggestWidget-selectedBackground: #27272a !important;
+  --vscode-editorSuggestWidget-selectedForeground: #fafafa !important;
+  --vscode-editorSuggestWidget-selectedIconForeground: #60a5fa !important;
+  --vscode-editorSuggestWidget-highlightForeground: #60a5fa !important;
+  --vscode-editorSuggestWidget-focusHighlightForeground: #60a5fa !important;
+  --vscode-editorSuggestWidgetStatus-foreground: #71717a !important;
+  /* List tokens — Monaco's list component uses these for row states. */
+  --vscode-list-focusBackground: #27272a !important;
+  --vscode-list-focusForeground: #fafafa !important;
+  --vscode-list-focusOutline: transparent !important;
+  --vscode-list-activeSelectionBackground: #27272a !important;
+  --vscode-list-activeSelectionForeground: #fafafa !important;
+  --vscode-list-inactiveSelectionBackground: #27272a !important;
+  --vscode-list-inactiveSelectionForeground: #fafafa !important;
+  --vscode-list-hoverBackground: #252525 !important;
+  --vscode-list-hoverForeground: #e4e4e7 !important;
+  --vscode-list-highlightForeground: #60a5fa !important;
+  --vscode-quickInputList-focusBackground: #27272a !important;
+  --vscode-quickInputList-focusForeground: #fafafa !important;
+  /* Editor widget tokens */
+  --vscode-editorWidget-background: #18181b !important;
+  --vscode-editorWidget-border: #3a3a3a !important;
+  --vscode-editorWidget-foreground: #e4e4e7 !important;
+  --vscode-editorHoverWidget-background: #18181b !important;
+  --vscode-editorHoverWidget-border: #3a3a3a !important;
+  --vscode-editorHoverWidget-foreground: #e4e4e7 !important;
+  --vscode-editorHoverWidget-statusBarBackground: #252525 !important;
+  --vscode-textCodeBlock-background: #252525 !important;
+  /* Focus border — the blue outline Monaco draws around focused elements */
+  --vscode-focusBorder: transparent !important;
+  --vscode-contrastActiveBorder: transparent !important;
+  --vscode-contrastBorder: transparent !important;
+}
+
+.monaco-editor .suggest-widget,
+.monaco-editor .suggest-details,
+.monaco-editor .parameter-hints-widget {
+  background: #18181b !important;
+  color: #e4e4e7 !important;
+  border: 1px solid #3a3a3a !important;
+  border-radius: 6px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important;
+}
+
+/* Details panel content — rendered as a sibling of the widget or inside */
+.monaco-editor .suggest-details .header,
+.monaco-editor .suggest-details .body,
+.monaco-editor .suggest-details .monaco-scrollable-element,
+.monaco-editor .suggest-details .docs,
+.monaco-editor .suggest-details .type {
+  background: transparent !important;
+  color: #e4e4e7 !important;
+}
+
+.monaco-editor .suggest-details code {
+  background: #252525 !important;
+  color: #60a5fa !important;
+  padding: 1px 4px !important;
+  border-radius: 3px !important;
+}
+
+/* The widget has internal containers that inherit background */
+.monaco-editor .suggest-widget > .monaco-list,
+.monaco-editor .suggest-widget .monaco-list-rows,
+.monaco-editor .suggest-widget .monaco-scrollable-element {
+  background: transparent !important;
+}
+
+/* Item rows */
+.monaco-editor .suggest-widget .monaco-list .monaco-list-row {
+  color: #e4e4e7 !important;
+  background: transparent !important;
+  padding: 2px 8px !important;
+  border-radius: 3px !important;
+  outline: none !important;
+}
+
+.monaco-editor .suggest-widget .monaco-list .monaco-list-row:hover {
+  background: #252525 !important;
+}
+
+/* Focused/selected row — Monaco applies `.focused`. No outline — a subtle
+   background shift is enough to show selection in a single-column popup. */
+.monaco-editor .suggest-widget .monaco-list .monaco-list-row.focused,
+.monaco-editor .suggest-widget .monaco-list:focus .monaco-list-row.focused,
+.monaco-editor .suggest-widget .monaco-list .monaco-list-row.selected,
+.monaco-editor .suggest-widget .monaco-list .monaco-list-row.focused.selected {
+  background: #27272a !important;
+  color: #fafafa !important;
+  outline: none !important;
+  border: none !important;
+}
+
+/* Matched prefix highlight — e.g. the "end" part when typing "end" */
+.monaco-editor .suggest-widget .monaco-list .monaco-list-row .monaco-highlighted-label .highlight {
+  color: #60a5fa !important;
+  font-weight: 600 !important;
+}
+
+/* Icon label + description */
+.monaco-editor .suggest-widget .monaco-icon-label,
+.monaco-editor .suggest-widget .monaco-icon-label .label-name {
+  color: #e4e4e7 !important;
+}
+
+.monaco-editor .suggest-widget .monaco-icon-label .label-description {
+  color: #71717a !important;
+}
+
+/* Trailing "type" tag on each row (e.g. "keyword", "snippet") */
+.monaco-editor .suggest-widget .monaco-list .monaco-list-row .type-label {
+  color: #71717a !important;
+  background: transparent !important;
+}
+
+/* Detail side-panel (renders when a row has extra info) */
+.monaco-editor .suggest-widget .details {
+  background: #252525 !important;
+  color: #a1a1aa !important;
+  border-left: 1px solid #27272a !important;
+}
+
+.monaco-editor .suggest-widget .details .monaco-scrollable-element,
+.monaco-editor .suggest-widget .details .body {
+  background: transparent !important;
+  color: inherit !important;
+}
+
+/* Hover tooltip (on symbol hover) */
+.monaco-editor .monaco-hover {
+  background: #18181b !important;
+  color: #e4e4e7 !important;
+  border: 1px solid #3a3a3a !important;
+  border-radius: 6px !important;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5) !important;
+}
+
+.monaco-editor .monaco-hover .hover-row {
+  background: transparent !important;
+  color: inherit !important;
+}
+
+.monaco-editor .monaco-hover code {
+  background: var(--robinpath-bg-section, #252525) !important;
+  color: var(--robinpath-accent-blue, #60a5fa) !important;
+  padding: 1px 4px !important;
+  border-radius: 3px !important;
+}
+
+/* Floating "Open Node" button */
+.robinpath-open-node-button {
+  position: absolute;
+  background-color: var(--robinpath-border-focus, #4a9eff);
+  color: #ffffff;
+  border: none;
+  border-radius: 4px;
+  padding: 4px 8px;
+  font-size: 0.8em;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+  transition: all 0.2s ease;
+  z-index: 10000;
+  font-family: inherit;
+  pointer-events: auto;
+  bottom: 10px;
+  right: 10px;
+}
+
+.robinpath-open-node-button:hover {
+  background-color: #3b8eef;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
+  transform: translateY(-1px);
+}
+
+.robinpath-open-node-button:active {
+  transform: translateY(0);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}

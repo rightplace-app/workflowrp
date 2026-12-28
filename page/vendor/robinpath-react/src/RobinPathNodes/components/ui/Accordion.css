@@ -1,0 +1,43 @@
+.comp-rp-accordion__group {
+  background-color: var(--robinpath-bg-section, #252525);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: var(--robinpath-radius-lg, 0.375rem);
+  overflow: hidden;
+}
+
+.comp-rp-accordion__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: var(--robinpath-spacing-3, 0.75rem)
+    var(--robinpath-padding-large, 1rem);
+  background-color: var(--robinpath-overlay-light, rgba(255, 255, 255, 0.03));
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease;
+}
+
+.comp-rp-accordion__header:hover {
+  background-color: var(--robinpath-overlay-medium, rgba(255, 255, 255, 0.06));
+}
+
+.comp-rp-accordion__title {
+  display: flex;
+  align-items: center;
+  gap: var(--robinpath-spacing-2, 0.5rem);
+  font-size: var(--robinpath-font-size-xxs, 0.75rem);
+  font-weight: var(--robinpath-font-weight-bold, 600);
+  color: var(--robinpath-text-main, #e4e4e7);
+  text-transform: uppercase;
+  letter-spacing: var(--robinpath-letter-spacing, 0.025em);
+}
+
+.comp-rp-accordion__toggle {
+  font-size: var(--robinpath-font-size-xxx, 0.65rem);
+  color: var(--robinpath-text-dim, #a1a1aa);
+}
+
+.comp-rp-accordion__content {
+  padding: var(--robinpath-padding-large, 1rem);
+  background-color: transparent;
+}

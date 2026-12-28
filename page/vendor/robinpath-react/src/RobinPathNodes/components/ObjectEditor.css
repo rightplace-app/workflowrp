@@ -1,0 +1,84 @@
+.robinpath-object-editor {
+  width: 100%;
+}
+
+.comp-rp-object-editor__label {
+  font-size: inherit;
+  font-weight: 600;
+  color: var(--robinpath-text-main, #d4d4d4);
+  margin-bottom: 0.5rem;
+}
+
+.comp-rp-object-editor__wrapper {
+  position: relative;
+  width: 100%;
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: 0.25rem;
+  overflow: hidden;
+}
+
+.comp-rp-object-editor__wrapper:focus-within {
+  border-color: var(--robinpath-border-focus, #60a5fa);
+  box-shadow: 0 0 0 1px var(--robinpath-border-focus, #60a5fa);
+}
+
+.comp-rp-object-editor__wrapper.invalid {
+  border-color: var(--robinpath-accent-red, #ef4444);
+}
+
+.comp-rp-object-editor__wrapper.invalid:focus-within {
+  border-color: var(--robinpath-accent-red, #ef4444);
+  box-shadow: 0 0 0 1px var(--robinpath-accent-red, #ef4444);
+}
+
+.comp-rp-object-editor__ace {
+  font-family: inherit !important;
+  width: 100% !important;
+}
+
+.comp-rp-object-editor__ace .ace_editor {
+  font-family: inherit !important;
+}
+
+.comp-rp-object-editor__ace .ace_content {
+  font-family: inherit !important;
+}
+
+.comp-rp-object-editor__ace .ace_text-layer {
+  font-family: inherit !important;
+}
+
+.comp-rp-object-editor__ace .ace_cursor {
+  font-family: inherit !important;
+}
+
+.comp-rp-object-editor__ace .ace_line {
+  font-family: inherit !important;
+}
+
+.comp-rp-object-editor__ace.invalid .ace_editor {
+  background-color: var(--robinpath-accent-red-dim, #2a1e1e) !important;
+}
+
+.comp-rp-object-editor__error {
+  margin-top: 0.5rem;
+  padding: 0.5rem;
+  background-color: var(--robinpath-accent-red-dim, #2a1e1e);
+  border: 1px solid var(--robinpath-accent-red, #ef4444);
+  border-radius: 0.25rem;
+  color: var(--robinpath-text-error, #fca5a5);
+  font-size: 0.9em;
+  font-family: inherit;
+}
+
+.comp-rp-object-editor__status {
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  background-color: var(--robinpath-accent-green-dim, #1e3a1e);
+  border: 1px solid var(--robinpath-accent-green, #3a5a3a);
+  border-radius: 0.25rem;
+  color: var(--robinpath-accent-green, #86efac);
+  font-size: 0.9em;
+  font-style: italic;
+  font-family: inherit;
+}

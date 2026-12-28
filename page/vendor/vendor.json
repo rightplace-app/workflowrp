@@ -1,0 +1,12 @@
+{
+  "@robinpath/core-react": {
+    "version": "0.1.1",
+    "author": "Ryan Lee <ryan@wiredwp.com>",
+    "license": "none stated in the source (private package of the same owner)",
+    "from": "robinpath-project/apps/robinpath-react",
+    "commit": "14c4176c3346a860065e172df30b3d928a09fa72",
+    "copied": "src/RobinPathNodes, src/modes, src/utils, src/RobinPathEditor.{tsx,css}; without tests, RobinPathChat, RobinPathChatHost, RobinPathInput and the demo app",
+    "path": "robinpath-react/src",
+    "localEdits": "robinpath-react/LOCAL-EDITS.md"
+  }
+}

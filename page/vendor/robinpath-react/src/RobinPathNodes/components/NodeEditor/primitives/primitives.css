@@ -1,0 +1,282 @@
+/*
+ * NodeEditor primitives — single source of truth for the per-kind form chrome.
+ * Tokens come from --robinpath-* (host theme); no inline styles in components.
+ */
+
+/* ─── Field ──────────────────────────────────────────────────────────────── */
+.rpne-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--robinpath-spacing-1);
+  margin-bottom: var(--robinpath-spacing-3);
+}
+
+.rpne-field:last-child {
+  margin-bottom: 0;
+}
+
+.rpne-field__label {
+  display: flex;
+  align-items: center;
+  gap: var(--robinpath-spacing-1);
+  font-size: var(--robinpath-font-size-xs);
+  font-weight: var(--robinpath-font-weight-medium);
+  color: var(--robinpath-text-soft, var(--robinpath-text-main));
+  letter-spacing: var(--robinpath-letter-spacing);
+}
+
+.rpne-field__required {
+  color: var(--robinpath-danger, #e57373);
+  font-weight: var(--robinpath-font-weight-bold);
+}
+
+.rpne-field__help-toggle {
+  background: transparent;
+  border: 0;
+  padding: 0;
+  margin-left: var(--robinpath-spacing-1);
+  color: var(--robinpath-text-soft, var(--robinpath-text-main));
+  opacity: 0.55;
+  cursor: pointer;
+  font-size: var(--robinpath-font-size-xs);
+  line-height: 1;
+}
+
+.rpne-field__help-toggle:hover {
+  opacity: 1;
+}
+
+.rpne-field__control {
+  display: flex;
+  align-items: stretch;
+  gap: var(--robinpath-spacing-1);
+}
+
+/* Force any direct child of a field control to fill the available width so
+   inputs, selects, drop-targets, and variable pickers all line up — no more
+   half-width TextInput next to full-width CustomSelect. */
+.rpne-field__control > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rpne-field__help {
+  font-size: var(--robinpath-font-size-xxs);
+  color: var(--robinpath-text-soft, var(--robinpath-text-main));
+  opacity: 0.7;
+  line-height: 1.4;
+}
+
+.rpne-field--inline > .rpne-field__label {
+  min-width: 6rem;
+}
+
+.rpne-field--inline {
+  flex-direction: row;
+  align-items: center;
+}
+
+/* ─── ReadOnly ───────────────────────────────────────────────────────────── */
+.rpne-readonly {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--robinpath-spacing-1);
+  padding: var(--robinpath-spacing-1) var(--robinpath-spacing-2);
+  background: transparent;
+  font-family: var(--robinpath-mono-font);
+  font-size: var(--robinpath-font-size-xs);
+  color: var(--robinpath-text-main);
+  border-bottom: 1px dashed var(--robinpath-border-soft, var(--robinpath-border-main));
+  user-select: text;
+}
+
+.rpne-readonly--empty {
+  color: var(--robinpath-text-soft, var(--robinpath-text-main));
+  opacity: 0.55;
+  font-style: italic;
+}
+
+.rpne-readonly__icon {
+  opacity: 0.5;
+  font-size: 0.85em;
+}
+
+/* ─── DeleteButton ───────────────────────────────────────────────────────── */
+.rpne-delete {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--robinpath-radius-md);
+  color: var(--robinpath-text-soft, var(--robinpath-text-main));
+  cursor: pointer;
+  opacity: 0.55;
+}
+
+.rpne-delete:hover {
+  background: var(--robinpath-danger-soft, rgba(229, 115, 115, 0.12));
+  border-color: var(--robinpath-danger, #e57373);
+  color: var(--robinpath-danger, #e57373);
+  opacity: 1;
+}
+
+.rpne-delete:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+/* ─── RowList ────────────────────────────────────────────────────────────── */
+.rpne-row-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--robinpath-spacing-1);
+}
+
+.rpne-row-list__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--robinpath-spacing-1);
+}
+
+.rpne-row-list__index {
+  flex: 0 0 auto;
+  min-width: 1.5rem;
+  padding-top: var(--robinpath-spacing-1);
+  font-family: var(--robinpath-mono-font);
+  font-size: var(--robinpath-font-size-xxs);
+  color: var(--robinpath-text-soft, var(--robinpath-text-main));
+  opacity: 0.55;
+  text-align: right;
+}
+
+.rpne-row-list__body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.rpne-row-list__add {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--robinpath-spacing-1);
+  padding: var(--robinpath-spacing-1) var(--robinpath-spacing-2);
+  background: transparent;
+  border: 1px dashed var(--robinpath-border-soft, var(--robinpath-border-main));
+  border-radius: var(--robinpath-radius-md);
+  color: var(--robinpath-text-soft, var(--robinpath-text-main));
+  font-size: var(--robinpath-font-size-xs);
+  cursor: pointer;
+}
+
+.rpne-row-list__add:hover {
+  border-color: var(--robinpath-accent-cyan, var(--robinpath-border-main));
+  color: var(--robinpath-text-main);
+}
+
+.rpne-row-list__add-icon {
+  font-weight: var(--robinpath-font-weight-bold);
+}
+
+.rpne-row-list__empty {
+  padding: var(--robinpath-spacing-2);
+  font-size: var(--robinpath-font-size-xs);
+  color: var(--robinpath-text-soft, var(--robinpath-text-main));
+  opacity: 0.55;
+  font-style: italic;
+}
+
+/* ─── TypedValueInput ────────────────────────────────────────────────────── */
+.rpne-typed-value {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: stretch;
+  gap: var(--robinpath-spacing-1);
+  min-width: 0;
+}
+
+.rpne-typed-value__type {
+  flex: 0 0 auto;
+  width: 7.5rem;
+}
+
+.rpne-typed-value__value {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: stretch;
+}
+
+.rpne-typed-value__value > * {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* ─── Section / FieldStack ───────────────────────────────────────────────── */
+.rpne-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--robinpath-spacing-2);
+  padding: var(--robinpath-spacing-3) 0;
+}
+
+.rpne-section + .rpne-section {
+  border-top: 1px solid var(--robinpath-border-soft, var(--robinpath-border-main));
+}
+
+.rpne-section__title {
+  font-size: var(--robinpath-font-size-xxs);
+  font-weight: var(--robinpath-font-weight-bold);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--robinpath-text-soft, var(--robinpath-text-main));
+  opacity: 0.6;
+  margin: 0;
+}
+
+.rpne-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--robinpath-spacing-2);
+}
+
+/* ─── Jump buttons (navigate to a related node / sub-tab) ────────────────── */
+.rpne-forloop-edit-body,
+.rpne-forloop-body-button {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--robinpath-spacing-1);
+  padding: var(--robinpath-spacing-1) var(--robinpath-spacing-2);
+  background: var(--robinpath-bg-input, transparent);
+  border: 1px solid var(--robinpath-border-soft, var(--robinpath-border-main));
+  border-radius: var(--robinpath-radius-md);
+  color: var(--robinpath-text-main);
+  font-size: var(--robinpath-font-size-xs);
+  cursor: pointer;
+  text-align: left;
+}
+
+.rpne-forloop-edit-body:hover,
+.rpne-forloop-body-button:hover {
+  border-color: var(--robinpath-accent-cyan, var(--robinpath-border-main));
+}
+
+.rpne-forloop-body-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--robinpath-spacing-1);
+  margin-top: var(--robinpath-spacing-1);
+}
+
+/* ─── Hint line (inline help/contextual prose) ───────────────────────────── */
+.rpne-hint-line {
+  margin-top: var(--robinpath-spacing-2);
+  font-size: var(--robinpath-font-size-xs);
+  color: var(--robinpath-text-soft, var(--robinpath-text-main));
+  opacity: 0.7;
+  line-height: 1.5;
+}

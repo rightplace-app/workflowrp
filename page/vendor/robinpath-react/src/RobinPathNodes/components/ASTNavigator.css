@@ -1,0 +1,548 @@
+.pane-rp-ast-navigator__panel {
+  display: flex;
+  flex-direction: column;
+  background: var(--robinpath-bg-main, #09090b);
+  height: 100%;
+  min-height: 0; /* Important for flex child scrolling */
+  width: 100%;
+  overflow: hidden;
+}
+
+.pane-rp-ast-navigator__header {
+  padding: 0 0.5rem;
+  font-size: var(--robinpath-font-size-xxx, 0.7rem);
+  font-weight: 600;
+  color: var(--robinpath-text-muted, #71717a);
+  border-bottom: 1px solid var(--robinpath-border-main, #27272a);
+  display: flex;
+  align-items: center;
+  justify-content: stretch;
+  height: var(--robinpath-editor-header-height, 2.25rem);
+  box-sizing: border-box;
+  flex-shrink: 0;
+}
+
+.pane-rp-ast-navigator__search {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  height: 24px;
+  padding: 0 0.5rem;
+  border: 1px solid var(--robinpath-border-main, #27272a);
+  border-radius: 4px;
+  background: var(--robinpath-bg-card, #18181b);
+  color: var(--robinpath-text-main, #fafafa);
+  transition: border-color 0.12s ease;
+}
+
+.pane-rp-ast-navigator__search:focus-within {
+  border-color: var(--robinpath-border-focus, #60a5fa);
+}
+
+.pane-rp-ast-navigator__search-icon {
+  flex-shrink: 0;
+  opacity: 0.7;
+  color: var(--robinpath-text-muted, #71717a);
+}
+
+.pane-rp-ast-navigator__search-input {
+  flex: 1;
+  min-width: 0;
+  /* WP admin's `wp-admin/css/forms.css` forces border/background/padding/
+     height on any `<input>` with high specificity. Without `!important`
+     the input renders as a separate bordered white box that pops out
+     of its (smaller) wrapper, leaving the magnifier icon visually
+     orphaned to the left. The overrides below mirror the icon+input
+     pair into a single seamless control. */
+  border: none !important;
+  outline: none;
+  background: transparent !important;
+  color: inherit;
+  font-family: inherit;
+  font-size: var(--robinpath-font-size-xs, 0.75rem);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+  padding: 0 !important;
+  height: auto !important;
+  box-shadow: none !important;
+  min-height: 0;
+}
+
+.pane-rp-ast-navigator__search-input::placeholder {
+  color: var(--robinpath-text-muted, #71717a);
+  opacity: 0.7;
+}
+
+.pane-rp-ast-navigator__search-clear {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--robinpath-text-muted, #71717a);
+  cursor: pointer;
+  opacity: 0.7;
+  padding: 0;
+}
+
+.pane-rp-ast-navigator__search-clear:hover {
+  opacity: 1;
+  background: var(--robinpath-bg-active, #27272a);
+}
+
+.pane-rp-ast-navigator__content {
+  flex: 1 1 0;
+  min-height: 0; /* Important for flex child scrolling */
+  max-height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 0.5rem;
+}
+
+.pane-rp-ast-navigator__tabs {
+  display: flex;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+  border-bottom: 1px solid var(--robinpath-border-main, #27272a);
+}
+
+.pane-rp-ast-navigator__tab {
+  padding: 0.375rem 0.75rem;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-family: inherit;
+  font-size: 0.75rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.pane-rp-ast-navigator__tab:hover {
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.pane-rp-ast-navigator__tab.active {
+  color: var(--robinpath-accent-blue, #60a5fa);
+  border-bottom-color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+.comp-rp-nav-list__item--value {
+  cursor: default;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+/* Form-builder rows in the Values tab — draggable into node input
+   fields (NodeForm accepts the `application/robinpath-variable` MIME).
+   Visual cue: grab cursor + light hover background to signal the
+   affordance without adding a separate "drag handle" icon.
+   Compound selector required because `.comp-rp-nav-list__item` (later
+   in this file) sets `cursor: pointer` at the same specificity. */
+.comp-rp-nav-list__item.comp-rp-nav-list__item--draggable {
+  cursor: grab;
+  user-select: none;
+}
+.comp-rp-nav-list__item.comp-rp-nav-list__item--draggable:active {
+  cursor: grabbing;
+}
+
+/* Section divider between Form / Runtime groups inside the Values
+   tab. Tiny uppercase header — same visual weight as the section
+   labels in the Nodes tab so the panel reads cohesively. */
+.comp-rp-nav-list__group-header {
+  padding: 0.5rem 0.75rem 0.25rem;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--robinpath-text-muted, #71717a);
+}
+.comp-rp-nav-list__group-header:not(:first-child) {
+  border-top: 1px solid var(--robinpath-border-dim, rgba(255, 255, 255, 0.06));
+  margin-top: 0.25rem;
+}
+
+/* JSON-tree row — wraps a multi-line tree value and disables the
+   default hover background so it doesn't fight with the tree's own
+   colors. */
+.comp-rp-nav-list__item--json {
+  display: block;
+  padding: 0.25rem 0;
+}
+.comp-rp-nav-list__item--json:hover {
+  background: transparent;
+  color: inherit;
+}
+
+.comp-rp-nav-list__value {
+  color: var(--robinpath-text-muted, #71717a);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 60%;
+}
+
+/* JSON tree */
+.comp-rp-json__node {
+  display: flex;
+  flex-direction: column;
+  font-family: var(--robinpath-mono-font, monospace);
+  font-size: var(--robinpath-font-size-xxs, 0.75rem);
+}
+
+.comp-rp-json__row {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.125rem 0.25rem;
+  background: transparent;
+  border: none;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  text-align: left;
+  width: 100%;
+  font-family: inherit;
+  font-size: inherit;
+  line-height: 1.4;
+}
+
+.comp-rp-json__row--toggle {
+  cursor: pointer;
+}
+
+.comp-rp-json__row--toggle:hover {
+  background: var(--robinpath-bg-active, #27272a);
+  border-radius: 0.25rem;
+}
+
+.comp-rp-json__chevron {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  flex-shrink: 0;
+  color: var(--robinpath-text-muted, #71717a);
+}
+
+.comp-rp-json__key {
+  color: var(--robinpath-accent-cyan, #00ffff);
+  flex-shrink: 0;
+}
+
+.comp-rp-json__summary {
+  color: var(--robinpath-text-muted, #71717a);
+  font-style: italic;
+}
+
+.comp-rp-json__value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comp-rp-json__string { color: var(--robinpath-accent-green, #86efac); }
+.comp-rp-json__number { color: var(--robinpath-accent-orange, #fb923c); }
+.comp-rp-json__boolean { color: var(--robinpath-accent-blue, #60a5fa); }
+.comp-rp-json__null { color: var(--robinpath-text-muted, #71717a); font-style: italic; }
+.comp-rp-json__primitive { color: var(--robinpath-text-dim, #a1a1aa); }
+
+.comp-rp-json__children {
+  display: flex;
+  flex-direction: column;
+}
+
+.comp-rp-json__expand-more {
+  display: flex;
+  align-items: center;
+  padding: 0.25rem;
+  background: transparent;
+  border: none;
+  border-radius: 0.25rem;
+  color: var(--robinpath-accent-blue, #60a5fa);
+  font-family: inherit;
+  font-size: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+
+.comp-rp-json__expand-more:hover {
+  background: var(--robinpath-bg-active, #27272a);
+  text-decoration: underline;
+}
+
+/* Scrollbar styling for navigator */
+.pane-rp-ast-navigator__content::-webkit-scrollbar {
+  width: 6px;
+}
+
+.pane-rp-ast-navigator__content::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.pane-rp-ast-navigator__content::-webkit-scrollbar-thumb {
+  background: var(--robinpath-scrollbar-thumb, #4a4a4a);
+  border-radius: 3px;
+}
+
+.pane-rp-ast-navigator__content::-webkit-scrollbar-thumb:hover {
+  background: var(--robinpath-scrollbar-thumb-hover, #5a5a5a);
+}
+
+.pane-rp-ast-navigator__empty {
+  padding: 1rem;
+  color: var(--robinpath-text-muted, #71717a);
+  font-size: var(--robinpath-font-size-xs, 0.825rem);
+  text-align: center;
+  font-style: italic;
+}
+
+/* Override accordion styles for navigator */
+.pane-rp-ast-navigator__panel .comp-rp-accordion__group {
+  border-bottom: 1px solid var(--robinpath-border-main, #27272a);
+  margin-bottom: 0.25rem;
+  overflow: visible; /* Allow content to flow for parent scrolling */
+  border: none;
+  border-radius: 0;
+  background: transparent;
+}
+
+.pane-rp-ast-navigator__panel .comp-rp-accordion__header {
+  padding: 0.375rem 0.5rem;
+  background: transparent;
+  border-radius: 0.25rem;
+}
+
+.pane-rp-ast-navigator__panel .comp-rp-accordion__header:hover {
+  background: var(--robinpath-bg-active, #27272a);
+}
+
+.pane-rp-ast-navigator__panel .comp-rp-accordion__title {
+  font-size: var(--robinpath-font-size-xxx, 0.65rem);
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--robinpath-text-muted, #71717a);
+}
+
+.pane-rp-ast-navigator__panel .comp-rp-accordion__content {
+  padding: 0;
+  background: transparent;
+}
+
+/* Section label with count */
+.comp-rp-nav__section-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.comp-rp-nav__count {
+  font-size: var(--robinpath-font-size-xxx, 0.65rem);
+  color: var(--robinpath-text-muted, #71717a);
+  background: var(--robinpath-bg-card, #18181b);
+  padding: 0.0625rem 0.375rem;
+  border-radius: var(--robinpath-radius-sm, 0.125rem);
+  border: 1px solid var(--robinpath-border-main, #27272a);
+}
+
+/* Tree nodes */
+.comp-rp-nav-tree {
+  padding: 0.125rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.comp-rp-nav-tree__node-wrapper {
+  display: flex;
+  flex-direction: column;
+}
+
+.comp-rp-nav-tree__node {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  width: 100%;
+  padding: 0.4rem 0.625rem;
+  border: 1px solid transparent;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-size: var(--robinpath-font-size-xs, 0.8125rem);
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.1s ease, color 0.1s ease;
+  overflow: hidden;
+}
+
+.comp-rp-nav-tree__node:hover {
+  background: var(--robinpath-bg-active, rgba(255, 255, 255, 0.05));
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-nav-tree__node.active {
+  background: var(--robinpath-bg-active, rgba(96, 165, 250, 0.08));
+  color: var(--robinpath-text-main, #fafafa);
+  border-color: var(--robinpath-accent-blue, #60a5fa);
+  font-weight: 500;
+}
+
+.comp-rp-nav-tree__node.active .comp-rp-nav-tree__label {
+  color: var(--robinpath-accent-cyan, #00ffff);
+}
+
+.comp-rp-nav-tree__expand {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--robinpath-text-muted, #71717a);
+}
+
+.comp-rp-nav-tree__expand:hover {
+  color: var(--robinpath-text-main, #fafafa);
+  background: var(--robinpath-overlay-medium, rgba(255, 255, 255, 0.06));
+  border-radius: 2px;
+}
+
+.comp-rp-nav-tree__label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comp-rp-nav-tree__type {
+  font-size: var(--robinpath-font-size-xxx, 0.65rem);
+  color: var(--robinpath-text-muted, #71717a);
+  background: var(--robinpath-bg-card, #18181b);
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
+  flex-shrink: 0;
+  font-family: var(--robinpath-mono-font, monospace);
+  opacity: 0.6;
+}
+
+.comp-rp-nav-tree__node.active .comp-rp-nav-tree__type {
+  opacity: 1;
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-nav-tree__children {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.robinpath-nav-all-nodes {
+  font-weight: 500;
+  padding-left: 0.5rem !important;
+}
+
+.robinpath-nav-all-nodes.active .comp-rp-nav-tree__label {
+  color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+/* List items (for non-tree sections) */
+.comp-rp-nav-list {
+  padding: 0.125rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.comp-rp-nav-list__item {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  background: transparent;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-size: var(--robinpath-font-size-xs, 0.825rem);
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.1s ease;
+  overflow: hidden;
+}
+
+.comp-rp-nav-list__item:hover {
+  background: var(--robinpath-bg-active, #27272a);
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-nav-list__item.active {
+  background: var(--robinpath-bg-active, #27272a);
+  color: var(--robinpath-text-main, #fafafa);
+  border-color: var(--robinpath-accent-cyan, #00ffff);
+  font-weight: 500;
+}
+
+.comp-rp-nav-list__item.active .comp-rp-nav-list__label {
+  color: var(--robinpath-accent-cyan, #00ffff);
+}
+
+.comp-rp-nav-list__label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comp-rp-nav__empty {
+  padding: 0.5rem 0.75rem;
+  color: var(--robinpath-text-muted, #71717a);
+  font-size: var(--robinpath-font-size-xxx, 0.65rem);
+  font-style: italic;
+}
+
+/* ── Flow execution badges in navigator ── */
+
+.comp-rp-nav__flow-badge {
+  margin-left: auto;
+  flex-shrink: 0;
+  font-size: 9px;
+  font-weight: 700;
+  width: 14px;
+  height: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  line-height: 1;
+}
+
+.nav-flow-running {
+  color: #22d3ee;
+  background: rgba(34, 211, 238, 0.15);
+  animation: robinpath-nav-pulse 1.2s ease-in-out infinite;
+}
+
+.nav-flow-done {
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.15);
+}
+
+.nav-flow-error {
+  color: #f87171;
+  background: rgba(239, 68, 68, 0.15);
+}
+
+.nav-flow-skipped {
+  color: #64748b;
+  background: rgba(100, 116, 139, 0.1);
+}
+
+@keyframes robinpath-nav-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.4; }
+}

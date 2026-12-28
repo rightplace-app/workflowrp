@@ -1,0 +1,5467 @@
+.comp-rp-ast-container {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background:
+    var(--robinpath-bg-main, #09090b);
+  color: var(--robinpath-text-main, #fafafa);
+  font-family: inherit;
+  font-size: inherit;
+  line-height: 1.5;
+  position: relative;
+}
+
+/* Global Scrollbar Styles */
+.comp-rp-ast-container *::-webkit-scrollbar {
+  width: var(--robinpath-scrollbar-width, 6px);
+  height: var(--robinpath-scrollbar-width, 6px);
+}
+
+.comp-rp-ast-container *::-webkit-scrollbar-track {
+  background: transparent;
+  border-radius: 3px;
+}
+
+.comp-rp-ast-container *::-webkit-scrollbar-thumb {
+  background: var(--robinpath-scrollbar-thumb-bg, rgba(255, 255, 255, 0.12));
+  border-radius: 3px;
+}
+
+.comp-rp-ast-container *::-webkit-scrollbar-thumb:hover {
+  background: var(--robinpath-scrollbar-thumb-hover-bg, rgba(255, 255, 255, 0.2));
+}
+
+.comp-rp-ast-container *::-webkit-scrollbar-corner {
+  background: var(--robinpath-scrollbar-track-bg, #18181b);
+}
+
+/* Firefox scrollbar support */
+.comp-rp-ast-container * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--robinpath-scrollbar-thumb-bg, #3f3f46) var(--robinpath-scrollbar-track-bg, #18181b);
+}
+
+.comp-rp-ast-incomplete-message {
+  position: absolute;
+  bottom: 1rem;
+  left: 1rem;
+  padding: 0.5rem 0.75rem;
+  background-color: var(--robinpath-accent-red-dim, rgba(239, 68, 68, 0.2));
+  border: 1px solid rgba(239, 68, 68, 0.4);
+  border-radius: 0.25rem;
+  color: var(--robinpath-text-error, #fca5a5);
+  font-size: 0.9em;
+  font-weight: 500;
+  z-index: 100;
+  pointer-events: none;
+}
+
+/* Dev-tool tabs strip surfaced into the main tab bar in Result view.
+   Steals the flex-1 slot the editor tab strip would otherwise take. */
+.comp-rp-graph-tab-bar__dev-tool-tabs {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+/* Match graph-tab font-size when dev-tool tabs are surfaced into the
+   graph tab bar — keeps the row visually uniform with regular tabs. */
+.comp-rp-graph-tab-bar__dev-tool-tabs .comp-rp-dev-tool__tab {
+  font-size: 0.75rem;
+}
+
+.comp-rp-graph-tab-bar {
+  display: flex;
+  gap: 0.375rem;
+  padding: 0 0.75rem;
+  height: var(--robinpath-editor-header-height, 2.25rem);
+  align-items: center;
+  background-color: var(--robinpath-bg-card, #141418);
+  border-bottom: 1px solid var(--robinpath-border-dim, #222228);
+  flex-shrink: 0;
+  box-sizing: border-box;
+  position: relative;
+  /* Toolbar itself no longer scrolls — only the tabs-strip does, so
+     the navigator toggle and right-side cluster stay pinned. */
+  overflow: visible;
+  min-width: 0;
+}
+
+/* VS Code-style tab strip: scrolls horizontally on its own (mouse
+   wheel handler in TabBar swaps deltaY → scrollLeft so a normal
+   trackpad / wheel always shifts tabs left/right when the strip
+   overflows). Hide the scrollbar — the wheel + drag are the only
+   intended scroll surfaces. */
+.comp-rp-graph-tab-bar__tabs-strip {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 100%;
+  margin-left: 3px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  align-items: stretch;
+}
+.comp-rp-graph-tab-bar__tabs-strip::-webkit-scrollbar {
+  display: none;
+}
+
+/* Single segmented-pill container (Linear/iOS pattern). The container
+   is the visible chip with a clear gray background; only the active
+   segment is white inside. Uses solid token colours instead of
+   color-mix() so it renders consistently regardless of the host's
+   --foreground / --background values. */
+.comp-rp-graph-tab-bar__view-toggle {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  background: var(--robinpath-bg-active, #f1f5f9);
+  border: 1px solid var(--robinpath-border-dim, #e5e7eb);
+  border-radius: 7px;
+  padding: 2px;
+  gap: 2px;
+}
+
+/* Sliding active "thumb" — replaces the per-button `--active` chip so
+   the highlight smoothly transitions between options instead of
+   snapping. Position + width are set imperatively from
+   `SegmentedToggle`'s layout effect. */
+.comp-rp-graph-tab-bar__view-toggle-thumb {
+  position: absolute;
+  top: 2px;
+  pointer-events: none;
+  background: var(--robinpath-bg-card, #ffffff);
+  border-radius: 5px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: left 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    width 200ms cubic-bezier(0.4, 0, 0.2, 1),
+    opacity 120ms ease;
+  z-index: 0;
+}
+
+/* Code toggle — sits to the left of the menu button. When active,
+   the canvas swaps to the code editor; otherwise the node canvas
+   stays visible. Mirrors the menu button's chrome with an active
+   accent state. */
+.comp-rp-graph-tab-bar__code-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--robinpath-text-muted, #6b7280);
+  cursor: pointer;
+}
+.comp-rp-graph-tab-bar__code-toggle:hover:not(:disabled) {
+  color: var(--robinpath-text-main, #fafafa);
+  background: var(--robinpath-bg-active, rgba(255, 255, 255, 0.04));
+}
+.comp-rp-graph-tab-bar__code-toggle--active {
+  color: var(--robinpath-text-main, #fafafa);
+  background: var(--robinpath-bg-active, rgba(255, 255, 255, 0.08));
+  border-color: var(--robinpath-border-dim, #222228);
+}
+.comp-rp-graph-tab-bar__code-toggle:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.comp-rp-graph-tab-bar__code-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+
+.comp-rp-graph-tab-bar__view-toggle-option {
+  /* Sits above the absolute `__view-toggle-thumb` (z-index: 0) so the
+     icon / label paint over the sliding highlight. */
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  /* Fixed height so the icon-only and text-only pills line up at the
+     same row-height regardless of glyph metrics. */
+  height: 22px;
+  padding: 0 10px;
+  border: none;
+  background: transparent;
+  color: var(--robinpath-text-muted, #6b7280);
+  cursor: pointer;
+  border-radius: 5px;
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  transition: color 0.12s ease;
+}
+
+/* Icon-only buttons (Node / Both / Code) — square-ish hit target. */
+.comp-rp-graph-tab-bar__view-toggle-option--icon {
+  padding: 0 8px;
+}
+
+.comp-rp-graph-tab-bar__view-toggle-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 14px;
+  line-height: 1;
+}
+
+.comp-rp-graph-tab-bar__view-toggle-option--active {
+  /* Background + shadow now come from the sliding `__view-toggle-thumb`
+     so the highlight animates between buttons. Active state only
+     bumps the text color here. */
+  color: var(--robinpath-text-main, #111827);
+}
+
+.comp-rp-graph-tab-bar__view-toggle-option:hover:not(.comp-rp-graph-tab-bar__view-toggle-option--active) {
+  color: var(--robinpath-text-main, #111827);
+}
+
+
+/* AI panel toggle — compact icon button next to the Node/Code view toggle.
+   Three visual states:
+     - disconnected: muted, subtle border        ("Connect AI" tooltip)
+     - connected:    brand purple outline        ("Ask AI" tooltip)
+     - active:       filled purple + glow        (panel is open) */
+/* AI toggle — accent sparkles pill (icon + label). Matches the
+   "Ask AI" affordance pattern used by Notion / Linear / Apple
+   Intelligence: cyan-tinted soft pill, sparkles icon, subtle hover
+   glow + icon pulse. Brand-accent without overpowering the toolbar.
+   See also: dev-app's .robinpath-ai-trigger (same recipe, host-
+   rendered when a custom button is preferred). */
+.comp-rp-ast-ai-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-right: 6px;
+  padding: 4px 10px;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  color: var(--robinpath-accent-cyan, #06b6d4);
+  background: rgba(6, 182, 212, 0.08);
+  border: 1px solid rgba(6, 182, 212, 0.35);
+  border-radius: 9999px;
+  cursor: pointer;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 120ms ease, border-color 120ms ease,
+    box-shadow 120ms ease, transform 120ms ease;
+}
+
+.comp-rp-ast-ai-toggle svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+.comp-rp-ast-ai-toggle__label {
+  display: inline-block;
+  line-height: 1;
+}
+
+.comp-rp-ast-ai-toggle:hover {
+  background: rgba(6, 182, 212, 0.14);
+  border-color: rgba(6, 182, 212, 0.6);
+  box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.08),
+    0 0 12px -2px rgba(6, 182, 212, 0.35);
+}
+
+.comp-rp-ast-ai-toggle:active {
+  transform: translateY(0.5px);
+}
+
+/* Connected but panel closed — slightly stronger border so the user
+   knows the AI is reachable, still soft. */
+.comp-rp-ast-ai-toggle.connected {
+  border-color: rgba(6, 182, 212, 0.5);
+}
+
+/* Panel open — filled accent (Notion's "AI is talking" state). */
+.comp-rp-ast-ai-toggle.active {
+  background: var(--robinpath-accent-cyan, #06b6d4);
+  border-color: var(--robinpath-accent-cyan, #06b6d4);
+  color: #fff;
+}
+.comp-rp-ast-ai-toggle.active:hover {
+  background: var(--robinpath-accent-cyan-strong, #0891b2);
+  border-color: var(--robinpath-accent-cyan-strong, #0891b2);
+  box-shadow: 0 0 0 3px rgba(6, 182, 212, 0.18),
+    0 0 14px -2px rgba(6, 182, 212, 0.5);
+}
+
+.comp-rp-ast-ai-toggle:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(6, 182, 212, 0.55),
+    0 0 0 4px rgba(6, 182, 212, 0.15);
+}
+
+/* Subtle icon pulse on hover — "AI is alive" signal, doesn't compete
+   with primary actions like Run All. Respects reduced-motion. */
+@keyframes comp-rp-ast-ai-toggle-pulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50%      { opacity: 0.85; transform: scale(1.1); }
+}
+.comp-rp-ast-ai-toggle:hover svg {
+  animation: comp-rp-ast-ai-toggle-pulse 1.4s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .comp-rp-ast-ai-toggle,
+  .comp-rp-ast-ai-toggle:hover svg {
+    transition: none;
+    animation: none;
+  }
+}
+
+.comp-rp-ast-devpanel-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--robinpath-text-muted, #6b7280);
+  cursor: pointer;
+  border-radius: 6px;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.comp-rp-ast-devpanel-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+
+.comp-rp-ast-devpanel-toggle:hover {
+  color: var(--robinpath-text-main, #111827);
+  background: var(--robinpath-bg-active, #f3f4f6);
+}
+
+.comp-rp-ast-devpanel-toggle.active {
+  color: var(--robinpath-text-main, #111827);
+  background: var(--robinpath-bg-active, #f3f4f6);
+}
+
+/* Tab — filled chip with NO visible border (avoids the "focused input"
+   look the user flagged). Active state is communicated via background
+   contrast and a bottom underline accent, not a coloured border. */
+/* VS Code-style tab. Flat surface, square corners, thin top accent
+   bar tinted by node type. Active tab pulls forward via background +
+   the accent bar saturating; inactive tabs fade their accent so the
+   row reads as a stack of identical chips. */
+.comp-rp-graph-tab-bar__tab {
+  --tab-accent: var(--robinpath-text-muted, #6b7280);
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.75rem;
+  height: 100%;
+  /* Uniform tab width — all tabs occupy the same slot regardless of
+     label length. Long labels truncate via the inner ellipsis on
+     `__tab-label`. Strip overflows horizontally; wheel scrolls. */
+  flex: 0 0 160px;
+  width: 160px;
+  min-width: 0;
+  background-color: transparent;
+  border: 0;
+  border-right: 1px solid var(--robinpath-border-dim, #222228);
+  border-top: 2px solid transparent;
+  border-radius: 0;
+  color: var(--robinpath-text-muted, #6b7280);
+  font-size: 0.75rem;
+  font-family: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+  user-select: none;
+  position: relative;
+  z-index: 1;
+  outline: none;
+}
+
+
+.comp-rp-graph-tab-bar__tab:first-child {
+  border-left: 1px solid var(--robinpath-border-dim, #222228);
+}
+
+.comp-rp-graph-tab-bar__tab:hover {
+  background-color: var(--robinpath-bg-active, rgba(255, 255, 255, 0.04));
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-graph-tab-bar__tab:focus-visible {
+  outline: 2px solid var(--robinpath-accent-blue, #2563eb);
+  outline-offset: -2px;
+}
+
+.comp-rp-graph-tab-bar__tab--drag-over {
+  background-color: var(--robinpath-bg-active, rgba(255, 255, 255, 0.06));
+  box-shadow: inset 2px 0 0 var(--tab-accent);
+}
+
+.comp-rp-graph-tab-bar__tab--active {
+  background-color: var(--robinpath-bg-main, #18181b);
+  color: var(--robinpath-text-main, #fafafa);
+  border-top-color: var(--tab-accent);
+  z-index: 2;
+}
+
+.comp-rp-graph-tab-bar__tab-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tab-accent);
+  flex-shrink: 0;
+}
+.comp-rp-graph-tab-bar__tab-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.comp-rp-graph-tab-bar__tab-label {
+  flex: 1 1 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+/* Per-type accent — mirrors the canvas's `rf-type-*` color map so a
+   "for" tab in the bar reads as the same node the user is looking
+   at. Falls back to the muted default for types without a dedicated
+   accent. */
+.comp-rp-graph-tab-bar__tab.node-type-command { --tab-accent: var(--rf-accent-green, #22c55e); }
+.comp-rp-graph-tab-bar__tab.node-type-assignment { --tab-accent: var(--rf-accent-blue, #3b82f6); }
+.comp-rp-graph-tab-bar__tab.node-type-forLoop,
+.comp-rp-graph-tab-bar__tab.node-type-forBlock { --tab-accent: var(--rf-accent-yellow, #eab308); }
+.comp-rp-graph-tab-bar__tab.node-type-define { --tab-accent: var(--rf-accent-purple, #a855f7); }
+.comp-rp-graph-tab-bar__tab.node-type-do,
+.comp-rp-graph-tab-bar__tab.node-type-doBlock,
+.comp-rp-graph-tab-bar__tab.node-type-node { --tab-accent: var(--rf-accent-cyan, #5cc4d4); }
+.comp-rp-graph-tab-bar__tab.node-type-onBlock { --tab-accent: var(--rf-accent-orange, #f97316); }
+.comp-rp-graph-tab-bar__tab.node-type-ifBlock { --tab-accent: var(--rf-accent-pink, #ec4899); }
+.comp-rp-graph-tab-bar__tab.node-type-together { --tab-accent: var(--rf-accent-teal, #14b8a6); }
+
+/* Inactive: the accent only shows as a faint underline-like tint
+   under the title, so users still scan tab type at a glance without
+   the tabs all looking like a rainbow. */
+.comp-rp-graph-tab-bar__tab:not(.comp-rp-graph-tab-bar__tab--active) .comp-rp-graph-tab-bar__tab-icon {
+  opacity: 0.7;
+}
+
+.comp-rp-graph-tab-bar__tab-close {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: var(--robinpath-text-muted, #71717a);
+  font-size: 0.85rem;
+  line-height: 1;
+  cursor: pointer;
+  border-radius: 3px;
+  flex-shrink: 0;
+  opacity: 0;
+}
+
+.comp-rp-graph-tab-bar__tab:hover .comp-rp-graph-tab-bar__tab-close,
+.comp-rp-graph-tab-bar__tab--active .comp-rp-graph-tab-bar__tab-close {
+  opacity: 1;
+}
+
+.comp-rp-graph-tab-bar__tab-close:hover {
+  background-color: rgba(239, 68, 68, 0.15);
+  color: var(--robinpath-accent-red, #ef4444);
+}
+
+
+.comp-rp-graph-tab-bar__menu-container {
+  position: relative;
+  margin-left: auto;
+  padding-right: 0.25rem;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  flex-shrink: 0;
+}
+
+.comp-rp-graph-tab-bar__menu-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--robinpath-text-muted, #6b7280);
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.comp-rp-graph-tab-bar__menu-button svg {
+  width: 14px;
+  height: 14px;
+}
+
+.comp-rp-graph-tab-bar__menu-button:hover {
+  background: var(--robinpath-bg-active, #f3f4f6);
+  color: var(--robinpath-text-main, #111827);
+}
+
+/* Node-tree (AST navigator) toggle — sits left in the tab bar, right
+   after the host's `headerLeft` injection. Replaces the old vertical
+   `pane-rp-ast-navigator__expand-strip` so the navigator panel can
+   fully unmount when collapsed instead of leaving a sliver behind. */
+.comp-rp-graph-tab-bar__nav-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  /* Optical nudge — pulls icon 3px toward the left edge without altering
+     the tab bar's own padding so other items stay put. */
+  margin-left: -3px;
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  color: var(--robinpath-text-muted, #6b7280);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.comp-rp-graph-tab-bar__nav-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+.comp-rp-graph-tab-bar__nav-toggle:hover {
+  background: var(--robinpath-bg-active, #f3f4f6);
+  color: var(--robinpath-text-main, #111827);
+}
+.comp-rp-graph-tab-bar__nav-toggle--active {
+  color: var(--robinpath-text-main, #111827);
+  background: var(--robinpath-bg-active, #f3f4f6);
+}
+/* Disabled state — used when host locks the toggle (e.g. while node
+   editor is open). No interaction at all: pointer-events:none kills
+   hover + click; opacity 0.35 reads as clearly inert. */
+.comp-rp-graph-tab-bar__nav-toggle:disabled {
+  opacity: 0.35;
+  pointer-events: none;
+}
+
+
+/* Settings dropdown — single segmented-pill design system applied to
+   every group (Navigator / View Style / Node Editor / Theme) so the
+   user reads ONE pattern, not three. */
+.comp-rp-graph-tab-bar__dropdown {
+  position: fixed;
+  background-color: var(--robinpath-bg-card, #ffffff);
+  border: 1px solid var(--robinpath-border-dim, #e5e7eb);
+  border-radius: 8px;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.08),
+    0 4px 12px rgba(0, 0, 0, 0.08);
+  min-width: 320px;
+  padding: 4px;
+  z-index: 99999;
+}
+
+.comp-rp-graph-tab-bar__menu-item {
+  display: block;
+  width: 100%;
+  padding: 0.5rem 0.75rem;
+  background: transparent;
+  border: none;
+  color: var(--robinpath-text-main, #111827);
+  font-size: 13px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background-color 0.12s ease;
+}
+
+.comp-rp-graph-tab-bar__menu-item:hover {
+  background-color: var(--robinpath-bg-active, #f3f4f6);
+}
+
+/* Group row — label on the left, segmented pill on the right. */
+.comp-rp-graph-tab-bar__view-style-group,
+.comp-rp-graph-tab-bar__theme-group {
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid var(--robinpath-border-dim, #f3f4f6);
+}
+.comp-rp-graph-tab-bar__theme-group {
+  border-bottom: none;
+}
+
+/* Sentence-case labels (no UPPERCASE), muted gray, fixed-width column. */
+.comp-rp-graph-tab-bar__view-style-label,
+.comp-rp-graph-tab-bar__theme-label {
+  font-size: 12px;
+  color: var(--robinpath-text-muted, #6b7280);
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 500;
+  white-space: nowrap;
+  min-width: 88px;
+}
+
+/* Segmented pill container — same gray bg as Node/Code toggle. */
+.comp-rp-graph-tab-bar__view-style-buttons {
+  display: inline-flex;
+  align-items: center;
+  background: var(--robinpath-bg-active, #f1f5f9);
+  border: 1px solid var(--robinpath-border-dim, #e5e7eb);
+  border-radius: 7px;
+  padding: 3px;
+  gap: 2px;
+  flex: 1;
+}
+
+.comp-rp-graph-tab-bar__view-style-button {
+  flex: 1;
+  padding: 5px 10px;
+  background-color: transparent;
+  border: none;
+  border-radius: 5px;
+  color: var(--robinpath-text-muted, #6b7280);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+  text-align: center;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 26px;
+}
+
+.comp-rp-graph-tab-bar__view-style-button:hover:not(.comp-rp-graph-tab-bar__view-style-button--active) {
+  color: var(--robinpath-text-main, #111827);
+  background-color: transparent;
+}
+
+/* Active = white inset (Linear / iOS segmented control), NOT a blue
+   focus border which reads as a focused input. */
+.comp-rp-graph-tab-bar__view-style-button--active {
+  background-color: var(--robinpath-bg-card, #ffffff);
+  color: var(--robinpath-text-main, #111827);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+}
+
+.comp-rp-graph-tab-bar__view-style-button--active:hover {
+  background-color: var(--robinpath-bg-card, #ffffff);
+}
+
+/* Theme button — matches the segmented-pill aesthetic so it doesn't
+   look like a separate widget at the bottom of the dropdown. */
+.comp-rp-graph-tab-bar__theme-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  padding: 5px 10px;
+  min-height: 26px;
+  background-color: var(--robinpath-bg-active, #f1f5f9);
+  border: 1px solid var(--robinpath-border-dim, #e5e7eb);
+  border-radius: 7px;
+  color: var(--robinpath-text-main, #111827);
+  font-size: 12px;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+  text-align: left;
+}
+
+.comp-rp-graph-tab-bar__theme-button:hover {
+  background-color: var(--robinpath-bg-section-highlight, #e5e7eb);
+  border-color: var(--robinpath-border-main, #d1d5db);
+}
+
+.comp-rp-ast-content-wrapper {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.comp-rp-ast-transform-container {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  position: relative;
+  background-color: var(--robinpath-bg-canvas, #0d0d11);
+}
+
+.comp-rp-ast-transform-container.space-panning {
+  cursor: grab !important;
+}
+
+.comp-rp-ast-transform-container.space-panning * {
+  cursor: grab !important;
+}
+
+.comp-rp-selection-box {
+  position: absolute;
+  border: 1px solid var(--robinpath-selection-box-border, var(--robinpath-accent-blue, #60a5fa));
+  background-color: var(--robinpath-selection-box-bg, rgba(96, 165, 250, 0.15));
+  pointer-events: none;
+  z-index: 1000;
+}
+
+.comp-rp-ast-node--multi-selected,
+.comp-rp-ast-node--selected {
+  position: relative;
+}
+
+.comp-rp-ast-node--multi-selected::after,
+.comp-rp-ast-node--selected::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--robinpath-accent-blue, #60a5fa);
+  border-radius: 13px;
+  pointer-events: none;
+  z-index: 10;
+}
+
+.comp-rp-ast-transform-container__wrapper {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 1rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+}
+
+.react-transform-wrapper {
+  flex: 1;
+  min-height: 0;
+  width: 100% !important;
+  height: 100% !important;
+  background-color: var(--robinpath-bg-canvas, #0d0d11);
+  cursor: default;
+}
+
+.react-transform-wrapper.space-panning {
+  cursor: grab;
+}
+
+.react-transform-wrapper.space-panning:active {
+  cursor: grabbing;
+}
+
+.comp-rp-ast-transform-container__wrapper {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 100% !important;
+  min-height: 100% !important;
+  background-color: var(--robinpath-bg-canvas, #0d0d11);
+}
+
+.react-transform-component,
+.comp-rp-ast-transform-container__content {
+  width: 100% !important;
+  height: 100% !important;
+  min-width: 100% !important;
+  min-height: 100% !important;
+}
+
+.comp-rp-ast-transform-container__content {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+}
+
+.horizontal-mode .comp-rp-ast-transform-container__content {
+  justify-content: flex-start;
+  align-items: flex-start;
+}
+
+.comp-rp-run__view {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--robinpath-bg-canvas, #0d0d11);
+  min-height: 0;
+  padding: 1rem;
+}
+
+.comp-rp-run__view .comp-rp-run__section {
+  height: 100%;
+}
+
+.comp-rp-run__output-container.full-height {
+  flex: 1;
+  height: auto;
+}
+
+.comp-rp-ast-nodes {
+  display: flex;
+  flex-direction: row;
+  position: relative;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 3rem;
+  /* Dot grid background (Figma-style) */
+  background-image: radial-gradient(
+    circle,
+    var(--robinpath-overlay-medium, rgba(255, 255, 255, 0.08)) 1px,
+    transparent 1px
+  );
+  background-size: 24px 24px;
+  /* Ensure background covers everything and extends beyond visible nodes */
+  padding: 5000px;
+  margin: -5000px;
+}
+
+.horizontal-mode .comp-rp-ast-nodes {
+  flex-direction: column;
+}
+
+/* Wrapper for main nodes (non-event nodes) */
+.comp-rp-ast-main-nodes-wrapper {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  align-items: center;
+  gap: 4.5rem;
+}
+
+.horizontal-mode .comp-rp-ast-main-nodes-wrapper {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.comp-rp-ast-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: var(--robinpath-node-width, 276px);
+  z-index: 1;
+}
+
+/* ── Connection ports (FigJam-style) ── */
+
+.robinpath-port {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--robinpath-border-main, #3f3f46);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+  border: 1.5px solid var(--robinpath-bg-card, #1a1a20);
+  z-index: 5;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.comp-rp-ast-node:hover .robinpath-port,
+.comp-rp-ast-node--selected .robinpath-port {
+  opacity: 1;
+}
+
+.robinpath-port:hover {
+  transform: scale(1.4);
+}
+
+/* Flow state ports — always visible during execution */
+.comp-rp-ast-node.node-flow-running .robinpath-port,
+.comp-rp-ast-node.node-flow-done .robinpath-port,
+.comp-rp-ast-node.node-flow-error .robinpath-port {
+  opacity: 1;
+}
+
+.comp-rp-ast-node.node-flow-running .robinpath-port {
+  background: #22d3ee;
+}
+
+.comp-rp-ast-node.node-flow-done .robinpath-port {
+  background: #4ade80;
+}
+
+.comp-rp-ast-node.node-flow-error .robinpath-port {
+  background: #f87171;
+}
+
+.comp-rp-port--top {
+  top: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.comp-rp-port--bottom {
+  bottom: -4px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.robinpath-port-left {
+  left: -4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.robinpath-port-right {
+  right: -4px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+/* ── Drag-to-reorder drop indicators ── */
+
+.comp-rp-ast-node[draggable="true"] {
+  cursor: grab;
+}
+
+.comp-rp-ast-node[draggable="true"]:active {
+  cursor: grabbing;
+}
+
+.robinpath-drop-before::before {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--robinpath-accent-blue, #60a5fa);
+  border-radius: 1px;
+  z-index: 20;
+  box-shadow: 0 0 6px rgba(96, 165, 250, 0.4);
+}
+
+.robinpath-drop-after::after {
+  content: '';
+  position: absolute;
+  bottom: -6px;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--robinpath-accent-blue, #60a5fa);
+  border-radius: 1px;
+  z-index: 20;
+  box-shadow: 0 0 6px rgba(96, 165, 250, 0.4);
+}
+
+.comp-rp-ast-node__wrapper {
+  display: flex;
+  align-items: flex-start;
+  position: relative;
+}
+
+.comp-rp-ast-node__box {
+  position: relative;
+  flex: 1;
+  background-color: var(--robinpath-bg-card, #1e1e24);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 0;
+  min-width: 0;
+  max-width: var(--robinpath-node-width, 300px);
+  overflow: visible;
+  padding: 0;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+  transition: box-shadow 0.15s ease, border-color 0.15s ease;
+}
+
+.comp-rp-ast-node__box:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.5);
+}
+
+
+.comp-rp-ast-node--selected.comp-rp-ast-if-cluster {
+  position: relative;
+}
+
+.comp-rp-ast-node--selected.comp-rp-ast-if-cluster::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 2px solid var(--robinpath-selection-box-border, var(--robinpath-accent-blue, #60a5fa));
+  border-radius: 0;
+  pointer-events: none;
+  z-index: 10;
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.12);
+}
+
+.comp-rp-ast-node.comp-rp-connection--highlight .comp-rp-ast-node__box {
+  border-color: var(--robinpath-accent-blue, #60a5fa);
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.2);
+  background-color: var(--robinpath-border-dim, #1e1e26);
+}
+
+/* Highlight nodes when their connection is hovered */
+.comp-rp-ast-node.comp-rp-connection--highlighted {
+  position: relative;
+}
+
+.comp-rp-ast-node.comp-rp-connection--highlighted .comp-rp-ast-node__box {
+  background-color: rgba(96, 165, 250, 0.08) !important;
+  border-color: rgba(96, 165, 250, 0.4) !important;
+}
+
+.comp-rp-ast-node.comp-rp-connection--highlighted.comp-rp-ast-if-cluster::before,
+.comp-rp-ast-node.comp-rp-connection--highlighted.comp-rp-ast-together-cluster::before,
+.comp-rp-ast-node.comp-rp-connection--highlighted.comp-rp-ast-onblock::before {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border: 2px solid rgba(0, 255, 255, 0.6);
+  border-radius: 0.5rem;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.comp-rp-ast-node__header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+
+.comp-rp-ast-node__expand {
+  width: 1.25rem;
+  height: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: transparent;
+  border: 1px solid var(--robinpath-border-main, rgba(255, 255, 255, 0.1));
+  border-radius: 0.25rem;
+  color: var(--robinpath-text-muted, #71717a);
+  font-size: 0.9em;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.12s ease;
+  font-family: var(--robinpath-mono-font, monospace);
+  line-height: 1;
+  padding: 0;
+}
+
+.comp-rp-ast-node__expand:hover {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.15);
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-ast-node__expand:active {
+  background-color: rgba(255, 255, 255, 0.12);
+}
+
+.comp-rp-ast-node__expand.comp-rp-ast-node__tab-icon {
+  background-color: rgba(96, 165, 250, 0.1);
+  border-color: rgba(96, 165, 250, 0.2);
+  color: #93c5fd;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.comp-rp-ast-node__expand.comp-rp-ast-node__tab-icon:hover {
+  background-color: rgba(96, 165, 250, 0.18);
+  border-color: rgba(96, 165, 250, 0.3);
+}
+
+.comp-rp-ast-tab-icon-svg {
+  width: 14px;
+  height: 14px;
+  display: block;
+}
+
+.comp-rp-ast-node__label {
+  padding: 0.25rem 0.5rem;
+  background-color: var(--robinpath-label-bg,
+      var(--robinpath-accent-blue-dim, rgba(37, 99, 235, 0.15)));
+  border: 1px solid var(--robinpath-label-border, rgba(37, 99, 235, 0.2));
+  border-radius: 4px;
+  font-size: 0.85em;
+  font-family: inherit;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.comp-rp-ast-node__value {
+  padding: 0.25rem 0.5rem;
+  background-color: var(--robinpath-accent-green-dim, rgba(22, 163, 74, 0.15));
+  color: var(--robinpath-accent-green, #86efac);
+  border: 1px solid rgba(22, 163, 74, 0.2);
+  border-radius: 4px;
+  font-size: 0.85em;
+  font-family: inherit;
+}
+
+.comp-rp-ast-node__details {
+  font-size: 0.8125em;
+  color: var(--robinpath-text-dim, #9ca3af);
+  font-family: inherit;
+  display: flex;
+  flex-direction: column;
+  gap: 0.1875rem;
+  line-height: 1.45;
+  letter-spacing: 0.005em;
+}
+
+.comp-rp-ast-node__command-args {
+  font-family: var(--robinpath-mono-font, monospace);
+  font-size: 0.8rem;
+  padding: 0.5rem 0.625rem;
+  background-color: var(--robinpath-bg-code, rgba(0, 0, 0, 0.2));
+  border-radius: 0.375rem;
+  color: var(--robinpath-text-main, #e4e4e7);
+  line-height: 1.6;
+  white-space: pre-wrap;
+  word-break: break-word;
+  border: 1px solid rgba(255, 255, 255, 0.04);
+}
+
+.comp-rp-ast-node__command-arg {
+  display: inline;
+  color: var(--robinpath-text-main, #fafafa);
+  font-weight: 400;
+}
+
+.comp-rp-ast-node__command-arg-separator {
+  color: var(--robinpath-text-dim, #71717a);
+  font-weight: 300;
+}
+
+.comp-rp-ast-node__children {
+  margin-top: 0.5rem;
+  margin-left: 2rem;
+  position: relative;
+  padding-left: 0;
+}
+
+/* Child node with dashed border */
+.comp-rp-ast-node__children>.comp-rp-ast-node .comp-rp-ast-node__box {
+  border-style: dashed;
+  border-color: var(--robinpath-border-main, #3f3f46);
+}
+
+/* Straight vertical line connecting parent to child */
+.comp-rp-ast-node:has(.comp-rp-ast-node__children) .comp-rp-ast-node__children::before {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: -0.5rem;
+  width: 2px;
+  height: 0.5rem;
+  background-color: var(--robinpath-bg-section-highlight, #3f3f46);
+  z-index: 1;
+}
+
+.comp-rp-ast-branch {
+  margin-bottom: 1rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  align-self: stretch;
+}
+
+.horizontal-mode .comp-rp-ast-branch {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 1rem;
+}
+
+.horizontal-mode .comp-rp-ast-node__wrapper {
+  align-items: center;
+}
+
+.comp-rp-ast-node__children--horizontal {
+  margin-left: 0;
+  padding-left: 0;
+}
+
+.comp-rp-ast-if-cluster {
+  position: relative;
+  background-color: transparent;
+  border-radius: 0.5rem;
+  padding: 1rem 0.75rem 1.5rem;
+  width: max-content;
+  min-width: fit-content;
+}
+
+.horizontal-mode .comp-rp-ast-if-cluster {
+  padding-left: 0;
+  padding-right: 0;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.horizontal-mode .comp-rp-ast-if-branches {
+  margin-bottom: 0;
+}
+
+.comp-rp-ast-if-branches {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  position: relative;
+  margin-top: 2rem;
+  margin-bottom: 2rem;
+  gap: 4.5rem;
+  width: max-content;
+}
+
+.horizontal-mode .comp-rp-ast-if-branches {
+  flex-direction: column;
+  align-items: flex-start;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.comp-rp-ast-if-cluster:last-child .comp-rp-ast-if-branches {
+  margin-bottom: 0;
+}
+
+.comp-rp-ast-if-branches.single-if-node {
+  margin-top: 0;
+}
+
+.comp-rp-ast-if-branches>.comp-rp-ast-branch {
+  flex: 0 0 auto;
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding-top: 0;
+}
+
+.comp-rp-ast-if-branches>.comp-rp-ast-branch .comp-rp-ast-branch__label {
+  position: relative;
+}
+
+.comp-rp-ast-branch__content {
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.75rem;
+  position: relative;
+  padding-top: 0.5rem;
+  padding-bottom: 2.5rem; /* Space for plus buttons at end of branch */
+  align-items: center;
+  gap: 4.5rem;
+}
+
+.horizontal-mode .comp-rp-ast-branch__content {
+  flex-direction: row;
+  align-items: center;
+  margin-top: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  padding-right: 2.5rem; /* Space for plus buttons at end of branch in horizontal mode */
+}
+
+.comp-rp-ast-branch__content>.comp-rp-ast-if-cluster {
+  width: fit-content;
+  align-self: center;
+}
+
+.comp-rp-ast-branch__content>.comp-rp-ast-if-cluster .comp-rp-ast-if-branches {
+  display: flex;
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 3rem;
+}
+
+.horizontal-mode .comp-rp-ast-branch__content>.comp-rp-ast-if-cluster .comp-rp-ast-if-branches {
+  flex-direction: column;
+  align-items: flex-start;
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+
+.comp-rp-ast-branch__label {
+  padding: 0.25rem 0.625rem;
+  border-radius: 6px;
+  font-size: 0.75em;
+  font-family: inherit;
+  margin-bottom: 0;
+  display: inline-block;
+  border: none;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  position: relative;
+  max-width: var(--robinpath-node-width, 300px);
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  text-transform: none;
+}
+
+.horizontal-mode .comp-rp-ast-branch__label {
+  margin-left: 0;
+  margin-right: 0;
+  width: 180px;
+}
+
+.comp-rp-ast-branch__label-wrapper {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.comp-rp-ast-branch__label.comp-rp-connection--highlight {
+  box-shadow: 0 0 0 3px rgba(3, 87, 223, 0.3);
+  opacity: 1;
+}
+
+.comp-rp-ast-branch--then {
+  background-color: rgba(6, 182, 212, 0.1);
+  color: #6dbfc8;
+}
+
+.comp-rp-ast-branch--elseif {
+  background-color: rgba(168, 85, 247, 0.08);
+  color: #a88ad0;
+}
+
+.comp-rp-ast-branch--else {
+  background-color: rgba(168, 85, 247, 0.08);
+  color: #a88ad0;
+}
+
+/* Empty body label for def/for/do blocks */
+.comp-rp-ast-empty-body__label {
+  background-color: rgba(100, 116, 139, 0.15);
+  color: var(--robinpath-text-dim, #a1a1aa);
+  border-color: rgba(100, 116, 139, 0.3);
+  text-align: center;
+}
+
+/* ── Together execution status ── */
+
+.comp-rp-together-execution {
+  margin: 0.5rem auto 0;
+  padding: 5px 16px;
+  border-radius: 20px;
+  overflow: hidden;
+  background: rgba(34, 197, 94, 0.08);
+  border: 1px solid rgba(34, 197, 94, 0.15);
+  text-align: center;
+  width: fit-content;
+}
+
+.comp-rp-together-execution__error {
+  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.15);
+}
+
+.comp-rp-together-execution__stripe {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #22d3ee, #06b6d4, transparent);
+  background-size: 200% 100%;
+  animation: robinpath-stripe-slide 1.5s ease-in-out infinite;
+}
+
+.comp-rp-together-execution__bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 5px 10px;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.comp-rp-together-execution__status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.comp-rp-together-execution__running .comp-rp-together-execution__status {
+  color: #22d3ee;
+}
+
+.comp-rp-together-execution__done .comp-rp-together-execution__status {
+  color: #4ade80;
+}
+
+.comp-rp-together-execution__error .comp-rp-together-execution__status {
+  color: #f87171;
+}
+
+.comp-rp-together-execution__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.comp-rp-together-execution__error {
+  padding: 3px 10px 5px;
+  font-size: 10px;
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.06);
+  border-top: 1px solid rgba(239, 68, 68, 0.08);
+  word-break: break-word;
+  line-height: 1.35;
+}
+
+/* Together cluster flow state — no border changes (transparent bg) */
+
+/* Shared cluster execution panel (if-cluster, together-cluster) */
+.comp-rp-cluster-execution {
+  margin: 0 0.75rem 0.5rem;
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.1);
+}
+
+.comp-rp-cluster-execution--running .comp-rp-together-execution__status {
+  color: #22d3ee;
+}
+
+.comp-rp-cluster-execution--done .comp-rp-together-execution__status {
+  color: #4ade80;
+}
+
+.comp-rp-cluster-execution--error .comp-rp-together-execution__status {
+  color: #f87171;
+}
+
+/* If-cluster flow state — no border changes (transparent bg) */
+
+/* Cluster exit anchor — tiny element at bottom of cluster for clean exit line */
+.comp-rp-cluster__exit-anchor {
+  display: block;
+  width: 4px;
+  height: 4px;
+  margin: 0 auto;
+  pointer-events: none;
+  visibility: hidden;
+}
+
+/* Together cluster styles - similar to if-cluster */
+.comp-rp-ast-together-cluster {
+  position: relative;
+  background-color: transparent;
+  border-radius: 0.5rem;
+  border: none;
+  padding: 1rem 0.75rem 1.5rem;
+  width: max-content;
+  min-width: fit-content;
+  cursor: pointer;
+}
+
+.horizontal-mode .comp-rp-ast-together-cluster {
+  padding-left: 0;
+  padding-right: 0;
+  padding-top: 0.75rem;
+  padding-bottom: 0.75rem;
+}
+
+.comp-rp-ast-together-blocks {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  position: relative;
+  margin-top: 1rem;
+  margin-bottom: 1rem;
+  width: max-content;
+}
+
+.comp-rp-ast-together-blocks>*:not(:last-child) {
+  margin-right: 4.5rem;
+}
+
+.horizontal-mode .comp-rp-ast-together-blocks {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.horizontal-mode .comp-rp-ast-together-blocks>*:not(:last-child) {
+  margin-right: 0;
+  margin-bottom: 4.5rem;
+}
+
+.horizontal-mode .comp-rp-ast-together-block {
+  flex-direction: row !important;
+  align-items: center;
+  gap: 1rem;
+}
+
+.comp-rp-ast-together-cluster:last-child .comp-rp-ast-together-blocks {
+  margin-bottom: 0;
+}
+
+.comp-rp-ast-together-blocks>.comp-rp-ast-together-block {
+  flex: 0 0 auto;
+  min-width: 0;
+  margin-bottom: 0;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  padding-top: 0;
+}
+
+.comp-rp-ast-together-blocks>.comp-rp-ast-together-block .comp-rp-ast-together-block__label {
+  position: relative;
+}
+
+.comp-rp-ast-together-block__content {
+  display: flex;
+  flex-direction: column;
+  margin-top: 0.75rem;
+  position: relative;
+  padding-top: 0.5rem;
+  align-items: center;
+}
+
+.comp-rp-ast-together-block__content>*:not(:last-child) {
+  margin-bottom: 4.5rem;
+}
+
+.horizontal-mode .comp-rp-ast-together-block__content {
+  flex-direction: row;
+  align-items: center;
+  margin-top: 0;
+  padding-top: 0;
+}
+
+.horizontal-mode .comp-rp-ast-together-block__content>*:not(:last-child) {
+  margin-bottom: 0;
+  margin-right: 3rem;
+}
+
+.comp-rp-ast-onblock-label-text {
+  font-size: 0.9em;
+  font-weight: 600;
+  color: #fdba74;
+}
+
+.comp-rp-ast-together-block__label {
+  padding: 0.25rem 0.625rem;
+  border-radius: 6px;
+  font-size: 0.75em;
+  font-family: inherit;
+  margin-bottom: 0;
+  display: inline-block;
+  border: none;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  position: relative;
+  max-width: var(--robinpath-node-width, 276px);
+  width: 100%;
+  margin-left: auto;
+  margin-right: auto;
+  background-color: rgba(13, 148, 136, 0.1);
+  color: #5aada0;
+  text-transform: uppercase;
+}
+
+.horizontal-mode .comp-rp-ast-together-block__label {
+  margin-left: 0;
+  margin-right: 0;
+  width: 180px;
+}
+
+.comp-rp-ast-together-block__label-wrapper {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.comp-rp-ast-node--selected.comp-rp-ast-together-cluster {
+  background-color: rgba(0, 200, 255, 0.1);
+  position: relative;
+}
+
+.comp-rp-ast-node--selected.comp-rp-ast-together-cluster::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 2px solid var(--robinpath-selection-box-border, var(--robinpath-accent-blue, #60a5fa));
+  border-radius: calc(0.5rem + 4px);
+  pointer-events: none;
+  z-index: 10;
+}
+
+.robinpath-ast-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 200px;
+  padding: 1rem;
+  color: #a1a1aa;
+  font-size: inherit;
+}
+
+.comp-rp-ast-empty-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 3rem;
+  border: 1.5px dashed rgba(255, 255, 255, 0.1);
+  border-radius: 0.75rem;
+  color: var(--robinpath-text-muted, #6b7280);
+  cursor: pointer;
+  background-color: rgba(255, 255, 255, 0.02);
+  gap: 0.75rem;
+  user-select: none;
+  max-width: 280px;
+  margin: 2rem auto;
+  transition: all 0.15s ease;
+}
+
+.comp-rp-ast-empty-box:hover {
+  border-color: rgba(96, 165, 250, 0.3);
+  color: var(--robinpath-text-dim, #a1a1aa);
+  background-color: rgba(96, 165, 250, 0.04);
+}
+
+.comp-rp-ast-empty-box__icon {
+  font-size: 2rem;
+  color: var(--robinpath-text-muted, #6b7280);
+  opacity: 0.6;
+}
+
+.comp-rp-ast-empty-box:hover .comp-rp-ast-empty-box__icon {
+  color: var(--robinpath-accent-blue, #60a5fa);
+  opacity: 0.8;
+}
+
+.comp-rp-ast-empty-box__text {
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-align: center;
+}
+
+/* Empty body box variant (smaller, for inside def/for/do tabs) */
+.comp-rp-ast-empty-box--body {
+  padding: 1rem 1.5rem;
+  margin: 0.5rem auto;
+  max-width: 180px;
+  gap: 0.5rem;
+}
+
+.comp-rp-ast-empty-box--body .comp-rp-ast-empty-box__icon {
+  font-size: 1.5rem;
+}
+
+.comp-rp-ast-empty-box--body .comp-rp-ast-empty-box__text {
+  font-size: 0.85rem;
+}
+
+.comp-rp-ast-loading {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.comp-rp-ast-loading__spinner {
+  width: 32px;
+  height: 32px;
+  border: 3px solid #3f3f46;
+  border-top-color: #71717a;
+  border-radius: 50%;
+  animation: robinpath-spin 0.8s linear infinite;
+}
+
+.comp-rp-ast-loading__text {
+  color: #71717a;
+  font-size: 0.9em;
+}
+
+@keyframes robinpath-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.comp-rp-ast-comment .comp-rp-ast-node__box {
+  background-color: var(--robinpath-bg-card, #1e1e24);
+  border-color: var(--robinpath-border-main, #2a2a32);
+  opacity: 0.6;
+}
+
+.comp-rp-ast-comment .comp-rp-ast-node__box:hover {
+  opacity: 0.8;
+}
+
+.comp-rp-ast-comment__text {
+  color: var(--robinpath-text-dim, #8a8a94);
+  font-size: 0.85em;
+  font-family: inherit;
+  font-style: italic;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.comp-rp-ast-comment-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: var(--robinpath-node-width, 230px);
+  cursor: pointer;
+}
+
+/* Reduce spacing after comment groups */
+.comp-rp-ast-nodes>.comp-rp-ast-comment-group:not(:last-child) {
+  margin-bottom: 1rem;
+}
+
+.horizontal-mode .comp-rp-ast-nodes>.comp-rp-ast-comment-group:not(:last-child) {
+  margin-bottom: 0;
+  margin-right: 1rem;
+}
+
+.comp-rp-ast-branch__content>.comp-rp-ast-comment-group:not(:last-child) {
+  margin-bottom: 1rem;
+}
+
+.horizontal-mode .comp-rp-ast-branch__content>.comp-rp-ast-comment-group:not(:last-child) {
+  margin-bottom: 0;
+  margin-right: 1rem;
+}
+
+.comp-rp-ast-comment-group .comp-rp-ast-node__box {
+  background-color: #18181b;
+  border-color: #27272a;
+  opacity: 1;
+  transition: opacity 0.2s, border-color 0.2s;
+}
+
+.comp-rp-ast-comment-group:hover .comp-rp-ast-node__box {
+  opacity: 0.9;
+  border-color: #3f3f46;
+}
+
+.comp-rp-ast-comment__text-container {
+  max-height: 120px;
+  overflow: hidden;
+  position: relative;
+}
+
+.comp-rp-ast-comment__text-container.has-overflow::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 20px;
+  background: linear-gradient(to bottom, transparent, #18181b);
+  pointer-events: none;
+}
+
+.comp-rp-ast-comment-popup-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  padding: 1rem;
+}
+
+.comp-rp-ast-comment-popup {
+  background-color: #18181b;
+  border: 1px solid #3f3f46;
+  border-radius: 0.5rem;
+  width: 100%;
+  max-width: 600px;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.5),
+    0 10px 10px -5px rgba(0, 0, 0, 0.2);
+}
+
+.comp-rp-ast-comment-popup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.5rem;
+  border-bottom: 1px solid #27272a;
+}
+
+.comp-rp-ast-comment-popup-header h3 {
+  margin: 0;
+  font-size: 1.1em;
+  font-weight: 600;
+  color: #fafafa;
+  font-family: inherit;
+}
+
+.comp-rp-ast-comment-popup-close {
+  background: transparent;
+  border: none;
+  color: #71717a;
+  font-size: 1.5rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0.25rem;
+  width: 2rem;
+  height: 2rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.25rem;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.comp-rp-ast-comment-popup-close:hover {
+  background-color: #27272a;
+  color: #fafafa;
+}
+
+.comp-rp-ast-comment-popup-content {
+  padding: 1.5rem;
+  flex: 1;
+  overflow: auto;
+}
+
+.comp-rp-ast-comment__textarea {
+  width: 100%;
+  min-height: 200px;
+  padding: 0.75rem;
+  background-color: #09090b;
+  border: 1px solid #3f3f46;
+  border-radius: 0.375rem;
+  color: #fafafa;
+  font-family: var(--robinpath-mono-font, monospace);
+  font-size: inherit;
+  line-height: 1.5;
+  resize: vertical;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.comp-rp-ast-comment__textarea:focus {
+  border-color: #52525b;
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.1);
+}
+
+.comp-rp-ast-comment__textarea::placeholder {
+  color: #71717a;
+}
+
+.comp-rp-ast-comment-popup-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.75rem;
+  padding: 1rem 1.5rem;
+  border-top: 1px solid #27272a;
+}
+
+.comp-rp-ast-comment-popup-button {
+  padding: 0.5rem 1rem;
+  border-radius: 0.375rem;
+  font-size: 0.9em;
+  font-weight: 500;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s, color 0.2s;
+  border: 1px solid;
+}
+
+.comp-rp-ast-comment-popup-button-cancel {
+  background-color: transparent;
+  border-color: #3f3f46;
+  color: #a1a1aa;
+}
+
+.comp-rp-ast-comment-popup-button-cancel:hover {
+  background-color: #27272a;
+  border-color: #52525b;
+  color: #fafafa;
+}
+
+.comp-rp-ast-comment-popup-button-save {
+  background-color: rgba(37, 99, 235, 0.2);
+  border-color: rgba(37, 99, 235, 0.3);
+  color: #93c5fd;
+}
+
+.comp-rp-ast-comment-popup-button-save:hover {
+  background-color: rgba(37, 99, 235, 0.3);
+  border-color: rgba(37, 99, 235, 0.4);
+  color: #bfdbfe;
+}
+
+.comp-rp-nodes__footer {
+  min-height: 26px;
+  background-color: var(--robinpath-bg-card, #141418);
+  border-top: 1px solid var(--robinpath-border-dim, #222228);
+  flex-shrink: 0;
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  padding: 0 0.75rem;
+  color: var(--robinpath-text-dim, #6b7280);
+  font-size: 0.8em;
+  font-family: var(--robinpath-mono-font, monospace);
+  position: relative;
+  overflow: hidden;
+}
+
+/* Run progress bar — thin track that lives directly under the tab
+   bar / header. Slides L→R while a run is in flight, flashes the
+   accent color on success, and pins red on error before fading. The
+   exact timing constants live in `RunProgressBar.tsx`. Absolutely
+   positioned so it overlays the canvas without shifting layout — its
+   anchor is `.comp-rp-nodes__wrapper` (position: relative) and its
+   top offset matches the tab bar height so it pins directly under
+   the header chrome. */
+.comp-rp-run-progress {
+  position: absolute;
+  top: var(--robinpath-editor-header-height, 2.25rem);
+  left: 0;
+  right: 0;
+  /* Container itself doesn't clip — the inner track does — so the
+     error toast sibling can render below the 2px bar without being
+     chopped. */
+  overflow: visible;
+  pointer-events: none;
+  z-index: 60;
+}
+
+.comp-rp-run-progress__track {
+  position: relative;
+  height: 2px;
+  width: 100%;
+  overflow: hidden;
+  background-color: transparent;
+}
+
+.comp-rp-run-progress__bar {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 40%;
+  background-color: var(--robinpath-accent, var(--robinpath-accent-blue, #3b82f6));
+  will-change: transform, opacity;
+}
+
+.comp-rp-run-progress--running .comp-rp-run-progress__bar {
+  animation: rp-run-progress-slide 1s linear infinite;
+}
+
+.comp-rp-run-progress--success .comp-rp-run-progress__bar {
+  width: 100%;
+  background-color: var(--robinpath-accent, var(--robinpath-accent-blue, #3b82f6));
+  animation: rp-run-progress-fade 400ms ease-out forwards;
+}
+
+.comp-rp-run-progress--error .comp-rp-run-progress__bar {
+  width: 100%;
+  background-color: var(--robinpath-accent-red, #ef4444);
+  animation: rp-run-progress-fade 400ms ease-out 2600ms forwards;
+}
+
+@keyframes rp-run-progress-slide {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(250%);
+  }
+}
+
+@keyframes rp-run-progress-fade {
+  to {
+    opacity: 0;
+  }
+}
+
+/* Centralized toast viewport — stacks notifications bottom-right.
+   All run / app-level toasts route through `useToast()` so they share
+   timing, layout, and dismiss behavior. */
+.comp-rp-toast-viewport {
+  position: fixed;
+  bottom: 1rem;
+  right: 1rem;
+  z-index: 9000;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  pointer-events: none;
+  max-width: min(90vw, 420px);
+}
+
+.comp-rp-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding: 0.625rem 0.75rem;
+  border-radius: 6px;
+  background-color: var(--robinpath-bg-card, #141418);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  color: var(--robinpath-text-main, #fafafa);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  animation: rp-toast-in 180ms ease-out;
+}
+
+.comp-rp-toast--error {
+  border-color: var(--robinpath-accent-red, #ef4444);
+}
+.comp-rp-toast--error .comp-rp-toast__icon {
+  color: var(--robinpath-accent-red, #ef4444);
+}
+
+.comp-rp-toast--success {
+  border-color: var(--robinpath-accent-green, #22c55e);
+}
+.comp-rp-toast--success .comp-rp-toast__icon {
+  color: var(--robinpath-accent-green, #22c55e);
+}
+
+.comp-rp-toast--warning {
+  border-color: var(--robinpath-accent-yellow, #eab308);
+}
+.comp-rp-toast--warning .comp-rp-toast__icon {
+  color: var(--robinpath-accent-yellow, #eab308);
+}
+
+.comp-rp-toast--info {
+  border-color: var(--robinpath-accent-blue, #3b82f6);
+}
+.comp-rp-toast--info .comp-rp-toast__icon {
+  color: var(--robinpath-accent-blue, #3b82f6);
+}
+
+.comp-rp-toast__icon {
+  flex-shrink: 0;
+  font-weight: 700;
+  font-size: 0.95rem;
+  line-height: 1;
+  margin-top: 1px;
+}
+
+.comp-rp-toast__body {
+  flex: 1;
+  min-width: 0;
+}
+
+.comp-rp-toast__message {
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.comp-rp-toast__detail {
+  margin-top: 0.25rem;
+  opacity: 0.75;
+  font-size: 0.72rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.comp-rp-toast__close {
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 0.25rem;
+  opacity: 0.7;
+}
+.comp-rp-toast__close:hover {
+  opacity: 1;
+}
+
+@keyframes rp-toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* Floating success toast — fixed to viewport, not canvas */
+.comp-rp-success__toast {
+  position: fixed;
+  bottom: 3rem;
+  right: 1rem;
+  z-index: 9000;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+  background-color: var(--robinpath-bg-card, #18181b);
+  border: 1px solid var(--robinpath-accent-green, #86efac);
+  border-radius: var(--robinpath-radius-lg, 0.375rem);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  z-index: 100;
+  animation: toast-fade-in 0.3s ease-out;
+}
+
+.comp-rp-success__icon {
+  width: 24px;
+  height: 24px;
+  color: var(--robinpath-accent-green, #86efac);
+  flex-shrink: 0;
+}
+
+.comp-rp-success__text {
+  font-size: var(--robinpath-font-size-sm, 0.9em);
+  color: var(--robinpath-text-main, #e4e4e7);
+  line-height: 1.4;
+}
+
+.comp-rp-success__text div:last-child {
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-style: italic;
+}
+
+@keyframes toast-fade-in {
+  0% {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.comp-rp-ast-zoom-controls {
+  position: absolute;
+  bottom: 1rem;
+  right: 1rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  z-index: 50;
+  pointer-events: none;
+  background-color: var(--robinpath-bg-button-canvas, #1a1a20);
+  border: 1px solid var(--robinpath-border-button-canvas, #2e2e38);
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2), 0 4px 16px rgba(0, 0, 0, 0.1);
+  overflow: hidden;
+}
+
+.comp-rp-ast-zoom-button {
+  width: 2.25rem;
+  height: 2.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: transparent;
+  border: none;
+  border-bottom: 1px solid var(--robinpath-border-button-canvas, #2e2e38);
+  border-radius: 0;
+  color: var(--robinpath-text-button-canvas, #a1a1aa);
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+  pointer-events: auto;
+  padding: 0;
+}
+
+.comp-rp-ast-zoom-button:last-child {
+  border-bottom: none;
+}
+
+.comp-rp-ast-zoom__percent {
+  font-size: 0.6rem;
+  letter-spacing: -0.02em;
+  width: 2.25rem;
+  min-width: 0;
+  color: var(--robinpath-text-dim, #71717a);
+  overflow: hidden;
+}
+
+.comp-rp-ast-zoom__percent:hover {
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-ast-zoom-button:hover {
+  background-color: var(--robinpath-bg-button-canvas-hover, rgba(255, 255, 255, 0.06));
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-ast-zoom-button:active {
+  background-color: var(--robinpath-bg-button-canvas-active, rgba(255, 255, 255, 0.1));
+}
+
+.comp-rp-ast-zoom-button svg {
+  display: block;
+  width: 14px;
+  height: 14px;
+}
+
+.comp-rp-connections-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 0;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.comp-rp-connection__path-hover-area {
+  cursor: pointer;
+  pointer-events: all;
+}
+
+.robinpath-node-connections-layer .comp-rp-connection__path--visible {
+  stroke: #52525b;
+  stroke-width: 2px;
+  fill: none;
+  pointer-events: none;
+}
+
+.robinpath-node-connections-layer .comp-rp-connection__path--visible.comp-rp-connection__path--hovered {
+  stroke: #4fd8fa;
+}
+
+.robinpath-node-connections-layer .comp-rp-connection__path-hover-detector {
+  stroke: transparent;
+  stroke-width: 20px;
+  fill: none;
+  pointer-events: auto;
+}
+
+/* OnBlock (event handler) styles - special rendering with orange/amber theme */
+.comp-rp-ast-onblock {
+  position: relative;
+  background-color: transparent;
+  border-radius: var(--robinpath-radius-xl, 0.5rem);
+  padding: var(--robinpath-spacing-4, 1rem);
+  border: none;
+}
+
+.comp-rp-ast-onblock__wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 3rem;
+}
+
+.horizontal-mode .comp-rp-ast-onblock__wrapper {
+  flex-direction: row;
+  align-items: center;
+}
+
+.comp-rp-ast-onblock-label {
+  padding: var(--robinpath-spacing-2, 0.5rem) var(--robinpath-spacing-4, 1rem);
+  border-radius: var(--robinpath-radius-lg, 0.375rem);
+  font-size: 0.9em;
+  font-family: inherit;
+  font-weight: 600;
+  background-color: var(--robinpath-accent-orange-dim, rgba(251, 146, 60, 0.2));
+  color: #fdba74;
+  border: 1px solid rgba(251, 146, 60, 0.4);
+  text-align: center;
+  max-width: none;
+  margin-left: auto;
+  margin-right: auto;
+  cursor: pointer;
+}
+
+.comp-rp-ast-onblock__content {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3rem;
+  position: relative;
+}
+
+.horizontal-mode .comp-rp-ast-onblock__content {
+  flex-direction: row;
+  align-items: center;
+  gap: 3rem;
+}
+
+.comp-rp-ast-node--selected.comp-rp-ast-onblock {
+  position: relative;
+}
+
+.comp-rp-ast-node--selected.comp-rp-ast-onblock::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 2px solid rgba(251, 146, 60, 0.6);
+  border-radius: calc(var(--robinpath-radius-xl, 0.5rem) + 4px);
+  pointer-events: none;
+  z-index: 10;
+}
+
+/* Node Title Bar and Type Styles */
+.comp-rp-ast-node__title-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.25rem 0.625rem;
+  background-color: transparent;
+  border-bottom: 1px solid var(--robinpath-border-dim, rgba(255, 255, 255, 0.08));
+  font-size: 0.8125em;
+  font-weight: 600;
+  color: var(--robinpath-text-main, #e4e4e7);
+  letter-spacing: 0;
+  min-height: 1.625rem;
+  position: relative;
+  border-radius: 0;
+}
+
+/* Accent left bar — picks up color from the node-type-* class */
+.comp-rp-ast-node__title-bar::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  border-radius: 0;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+.comp-rp-ast-node__type-label {
+  display: inline-block;
+  text-transform: uppercase;
+  font-size: 0.625rem;
+  font-weight: 600;
+  padding: 0.125rem 0.5rem;
+  background-color: rgba(255, 255, 255, 0.05);
+  border-radius: 10px;
+  border: none;
+  white-space: nowrap;
+  letter-spacing: 0.04em;
+  color: var(--robinpath-text-muted, #71717a);
+  opacity: 1;
+}
+
+.comp-rp-ast-node__type-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.1em;
+  color: var(--robinpath-text-muted, #a1a1aa);
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.comp-rp-ast-node__content-padding {
+  padding: 0.625rem 0.75rem 0.75rem;
+}
+
+/* Empty content padding should collapse */
+.comp-rp-ast-node__content-padding:empty {
+  padding: 0;
+}
+
+.u-flex-center {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.robinpath-flex-column {
+  display: flex;
+  flex-direction: column;
+}
+
+.u-justify-center {
+  justify-content: center;
+}
+
+.u-icon-lg {
+  font-size: 1.1em;
+}
+
+.u-flex-1 {
+  flex: 1;
+}
+
+.u-cursor-pointer {
+  cursor: pointer;
+}
+
+.u-pointer-events-none {
+  pointer-events: none;
+}
+
+.comp-rp-ast-node__label--small {
+  font-size: 0.8125em;
+  padding: 0;
+  background: none;
+  border: none;
+  font-weight: 500;
+  color: var(--robinpath-text-main, #e4e4e7);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 160px;
+}
+
+.comp-rp-ast-node__expand-button {
+  width: 1.2rem;
+  height: 1.2rem;
+  font-size: 1em;
+}
+
+.comp-rp-ast-onblock__event-name {
+  margin-left: auto;
+  font-size: 0.85em;
+  padding: 0.15rem 0.5rem;
+}
+
+.robinpath-full-height {
+  height: 100%;
+}
+
+.robinpath-full-width {
+  width: 100%;
+}
+
+.robinpath-relative {
+  position: relative;
+}
+
+.comp-rp-nodes__wrapper {
+  /* Single source of truth for the height of every chrome row in the
+     node editor — graph tab bar, breadcrumb, navigator header, code
+     editor toolbar, dev-tool tabs, node editor header / tabs. They all
+     pin to this var so chrome rows align edge-to-edge. 36px = 2.25rem,
+     same as the existing graph tab bar. */
+  --robinpath-editor-header-height: 2.25rem;
+  height: 100%;
+  min-width: 720px;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+/* Portal container for modals and popups - sits above all content */
+.comp-rp-portal-container > * {
+  pointer-events: auto;
+}
+
+.comp-rp-nodes__content {
+  display: flex;
+  flex-direction: row;
+  gap: 0;
+  flex: 1 1 0;
+  min-height: 0;
+  background-color: var(--robinpath-bg-section, #252525);
+}
+
+.comp-rp-dev-tool__column {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  height: 100%;
+  background-color: var(--robinpath-bg-main, #09090b);
+}
+
+.comp-rp-editor__box {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+  width: 100%;
+  border: none;
+  overflow: hidden;
+  /* Anchor for floatingActions (Run / Stop in code mode) so they
+     follow the editor box rather than the canvas chrome above. */
+  position: relative;
+}
+
+/* Floating-actions overlay sits above Monaco's stacking contexts so
+   the Run / Stop buttons reliably receive clicks. The overlay itself
+   is `pointer-events: none` so the rest of the editor surface stays
+   interactive — only the buttons inside it (re-enabled via the `*`
+   rule) capture pointer events. */
+.comp-rp-editor__floating-actions {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+}
+.comp-rp-editor__floating-actions > * {
+  pointer-events: auto;
+}
+
+/* Code-editor toolbar — Apply / Discard sit above the Monaco surface
+   so edits stay local until the user explicitly commits them to the
+   parser + node graph. */
+.comp-rp-editor__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--robinpath-editor-header-height, 2.25rem);
+  padding: 0 0.5rem;
+  border-bottom: 1px solid var(--robinpath-border-dim, #222228);
+  background-color: var(--robinpath-bg-card, #141418);
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.comp-rp-editor__status {
+  font-size: 0.7rem;
+  color: var(--robinpath-text-muted, #71717a);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.comp-rp-editor__status--dirty {
+  color: var(--robinpath-accent-yellow, #eab308);
+}
+
+.comp-rp-editor__toolbar-actions {
+  display: flex;
+  gap: 0.25rem;
+}
+
+/* Left-most split toggle — flips between full code and split (code
+   beside nodes). Active state highlights when split is on. */
+.comp-rp-editor__split-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--robinpath-text-muted, #71717a);
+  cursor: pointer;
+  margin-right: 0.5rem;
+}
+.comp-rp-editor__split-toggle:hover {
+  color: var(--robinpath-text-main, #fafafa);
+  background-color: var(--robinpath-bg-section-highlight, #2a2a30);
+}
+.comp-rp-editor__split-toggle--active {
+  color: var(--robinpath-text-main, #fafafa);
+  background-color: var(--robinpath-bg-section-highlight, #2a2a30);
+  border-color: var(--robinpath-border-main, #3a3a3a);
+}
+.comp-rp-editor__split-toggle svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Right-most close button — turns off the code editor. */
+.comp-rp-editor__close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  color: var(--robinpath-text-muted, #71717a);
+  cursor: pointer;
+  margin-left: 0.25rem;
+}
+.comp-rp-editor__close-btn:hover {
+  color: var(--robinpath-text-main, #fafafa);
+  background-color: var(--robinpath-bg-section-highlight, #2a2a30);
+}
+.comp-rp-editor__close-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.comp-rp-editor__apply-btn,
+.comp-rp-editor__discard-btn {
+  padding: 0.25rem 0.625rem;
+  border-radius: 4px;
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  background-color: transparent;
+  color: var(--robinpath-text-main, #fafafa);
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-family: inherit;
+}
+.comp-rp-editor__apply-btn:hover:not(:disabled),
+.comp-rp-editor__discard-btn:hover:not(:disabled) {
+  background-color: var(--robinpath-bg-section-highlight, #2a2a30);
+}
+.comp-rp-editor__apply-btn:disabled,
+.comp-rp-editor__discard-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.comp-rp-editor__apply-btn:not(:disabled) {
+  border-color: var(--robinpath-accent-blue, #3b82f6);
+  color: var(--robinpath-accent-blue, #3b82f6);
+}
+.comp-rp-editor__apply-btn:not(:disabled):hover {
+  background-color: var(--robinpath-accent-blue, #3b82f6);
+  color: var(--robinpath-bg-main, #09090b);
+}
+
+.comp-rp-run__section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.comp-rp-run__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.comp-rp-run__label {
+  font-weight: 500;
+}
+
+.comp-rp-run__button {
+  padding: var(--robinpath-spacing-3-half, 0.375rem) var(--robinpath-spacing-3, 0.75rem);
+  background-color: var(--robinpath-bg-active, #27272a);
+  color: var(--robinpath-text-main, #e4e4e7);
+  border: 1px solid var(--robinpath-border-main, #3f3f46);
+  border-radius: var(--robinpath-radius-md, 0.25rem);
+  font-size: var(--robinpath-font-size-xxs, 0.75rem);
+  font-weight: var(--robinpath-font-weight-medium, 500);
+  cursor: pointer;
+  transition: opacity 0.2s;
+}
+
+.comp-rp-run__button:disabled {
+  background-color: var(--robinpath-bg-card, #18181b);
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.comp-rp-run__output-container {
+  height: 192px;
+  border: 1px solid var(--robinpath-border-main, #3f3f46);
+  border-radius: var(--robinpath-radius-lg, 0.375rem);
+  overflow: hidden;
+  background-color: var(--robinpath-bg-card, #18181b);
+  overflow-y: auto;
+}
+
+.comp-rp-run__output-content {
+  padding: var(--robinpath-spacing-4, 1rem);
+}
+
+.comp-rp-run__error {
+  margin-bottom: var(--robinpath-spacing-4, 1rem);
+  padding: var(--robinpath-spacing-3, 0.75rem);
+  background-color: var(--robinpath-accent-red-dim, rgba(239, 68, 68, 0.2));
+  border: 1px solid var(--robinpath-accent-red, #ef4444);
+  border-radius: var(--robinpath-radius-lg, 0.375rem);
+  color: var(--robinpath-text-error, #fca5a5);
+}
+
+.comp-rp-run__log-container {
+  margin-bottom: 1rem;
+}
+
+.comp-rp-run__log-label {
+  font-size: var(--robinpath-font-size-xxs, 0.75rem);
+  color: var(--robinpath-text-dim, #a1a1aa);
+  margin-bottom: var(--robinpath-spacing-2, 0.5rem);
+  font-weight: var(--robinpath-font-weight-bold, 600);
+}
+
+.comp-rp-run__log-box {
+  padding: var(--robinpath-spacing-3, 0.75rem);
+  background-color: var(--robinpath-bg-main, #09090b);
+  border: 1px solid var(--robinpath-border-dim, #27272a);
+  border-radius: var(--robinpath-radius-lg, 0.375rem);
+  font-family: var(--robinpath-mono-font, monospace);
+  color: var(--robinpath-text-main, #e4e4e7);
+}
+
+.comp-rp-run__log-item {
+  margin-bottom: 0.25rem;
+}
+
+.comp-rp-run__result-container {
+  margin-bottom: 1rem;
+}
+
+.comp-rp-run__result-label {
+  font-size: var(--robinpath-font-size-xxs, 0.75rem);
+  color: var(--robinpath-text-dim, #a1a1aa);
+  margin-bottom: var(--robinpath-spacing-2, 0.5rem);
+  font-weight: var(--robinpath-font-weight-bold, 600);
+}
+
+.comp-rp-run__result-pre {
+  padding: var(--robinpath-spacing-3, 0.75rem);
+  background-color: var(--robinpath-bg-main, #09090b);
+  border: 1px solid var(--robinpath-border-dim, #27272a);
+  border-radius: var(--robinpath-radius-lg, 0.375rem);
+  font-family: var(--robinpath-mono-font, monospace);
+  color: var(--robinpath-text-main, #e4e4e7);
+  overflow: auto;
+  margin: 0;
+}
+
+.comp-rp-run__empty-text {
+  color: var(--robinpath-text-muted, #71717a);
+  font-size: var(--robinpath-font-size-s, 0.875rem);
+  font-style: italic;
+}
+
+.comp-rp-run__loading-text {
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-size: var(--robinpath-font-size-s, 0.875rem);
+}
+
+.comp-rp-nodes-view__column {
+  flex: 1 1 0;
+  position: relative;
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  background-color: var(--robinpath-bg-main, #09090b);
+}
+
+.comp-rp-nodes-view__column.placement-top,
+.comp-rp-nodes-view__column.placement-bottom {
+  flex-direction: column;
+}
+
+.comp-rp-nodes-view__column.placement-left,
+.comp-rp-nodes-view__column.placement-right {
+  flex-direction: row;
+}
+
+.comp-rp-nodes-view__main-area {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: column;
+  /* Main area is column to handle top/bottom editor */
+  min-width: 0;
+  min-height: 0;
+}
+
+.robinpath-nodes-view-sub-area {
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: row;
+  /* Sub area is row to handle left/right editor + sidebar + graph */
+  min-width: 0;
+  min-height: 0;
+}
+
+.comp-rp-nodes-view__graph-area-inner {
+  flex: 1 1 0;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.comp-rp-ast-transform-container__inner {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  position: relative;
+}
+
+.comp-rp-nodes-view__column .comp-rp-dev-tool__column {
+  padding: 0;
+}
+
+.comp-rp-nodes-view__column.placement-left .comp-rp-dev-tool__column {
+  border-right: 1px solid var(--robinpath-border-main, #3f3f46);
+}
+
+.comp-rp-nodes-view__column.placement-right .comp-rp-dev-tool__column {
+  border-left: 1px solid var(--robinpath-border-main, #3f3f46);
+}
+
+.comp-rp-nodes-view__column.placement-top .comp-rp-dev-tool__column {
+  border-bottom: 1px solid var(--robinpath-border-main, #3f3f46);
+}
+
+.comp-rp-nodes-view__column.placement-bottom .comp-rp-dev-tool__column {
+  border-top: 1px solid var(--robinpath-border-main, #3f3f46);
+}
+
+.comp-rp-graph-tab-bar__view-style-buttons.grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.25rem;
+}
+
+.comp-rp-graph-tab-bar__view-style-buttons.grid-3 .comp-rp-graph-tab-bar__view-style-button {
+  padding: 0.375rem 0.25rem;
+  font-size: 0.75em;
+}
+
+.comp-rp-graph-tab-bar__view-style-buttons.compact {
+  justify-content: flex-start;
+  gap: 2px;
+  flex-wrap: nowrap;
+}
+
+.comp-rp-graph-tab-bar__view-style-buttons.compact .comp-rp-graph-tab-bar__view-style-button {
+  flex: 0 0 28px;
+  padding: 0;
+  width: 28px;
+  height: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 0;
+}
+
+.comp-rp-graph-tab-bar__view-style-buttons.compact svg {
+  width: 14px;
+  height: 14px;
+}
+
+.comp-rp-graph-tab-bar__view-style-buttons-wrap {
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.comp-rp-graph-tab-bar__view-style-buttons-wrap .comp-rp-graph-tab-bar__view-style-button {
+  flex: 0 0 auto;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.7em;
+}
+
+.comp-rp-nodes__sidebar-layout {
+  position: relative;
+  flex: 1 1 0;
+  display: flex;
+  flex-direction: row;
+  min-height: 0;
+  width: 100%;
+}
+
+.comp-rp-nodes__sidebar-layout.has-sidebar {
+  padding-left: 0;
+}
+
+.pane-rp-ast-navigator {
+  background-color: var(--robinpath-bg-card, #18181b);
+  padding: 0;
+  z-index: 10;
+  position: relative;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Floating Navigator Styles */
+.pane-rp-ast-navigator__floating-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 100;
+  pointer-events: none;
+}
+
+.pane-rp-ast-navigator__floating-container > * {
+  pointer-events: auto;
+}
+
+.pane-rp-ast-navigator__floating-toggle {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  width: 1.75rem;
+  height: 1.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background-color: var(--robinpath-bg-section, #1a1a1a);
+  border: 1px solid var(--robinpath-border-dim, #27272a);
+  border-radius: var(--robinpath-radius-sm, 0.25rem);
+  color: var(--robinpath-text-dim, #a1a1aa);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.pane-rp-ast-navigator__floating-toggle:hover {
+  background-color: var(--robinpath-bg-active, #27272a);
+  color: var(--robinpath-text-main, #fafafa);
+  border-color: var(--robinpath-border-main, #3a3a3a);
+}
+
+.pane-rp-ast-navigator__floating-toggle--expanded {
+  background-color: var(--robinpath-accent-blue-dim, rgba(59, 130, 246, 0.15));
+  border-color: var(--robinpath-accent-blue, #60a5fa);
+  color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+.pane-rp-ast-navigator__floating-toggle svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.pane-rp-ast-navigator--floating {
+  position: absolute;
+  top: 3rem;
+  left: 0.75rem;
+  height: calc(100% - 3.5rem);
+  border-radius: var(--robinpath-radius-md, 0.375rem);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+}
+
+.comp-rp-sidebar__header {
+  font-size: var(--robinpath-font-size-xs, 0.825rem);
+  font-weight: var(--robinpath-font-weight-bold, 600);
+  color: var(--robinpath-text-muted, #71717a);
+  margin-bottom: var(--robinpath-spacing-3, 0.75rem);
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.robinpath-sidebar-item {
+  padding: var(--robinpath-spacing-2, 0.5rem);
+  margin-bottom: var(--robinpath-spacing-2, 0.5rem);
+  background-color: var(--robinpath-bg-section, #252525);
+  border: 1px solid transparent;
+  border-radius: var(--robinpath-radius-md, 0.25rem);
+  cursor: pointer;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.robinpath-sidebar-item:hover {
+  background-color: var(--robinpath-bg-active, #27272a);
+}
+
+.robinpath-sidebar-item.active {
+  background-color: var(--robinpath-bg-active, #27272a);
+  border-color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+.robinpath-sidebar-item-title {
+  font-size: var(--robinpath-font-size-s, 0.875rem);
+  font-weight: var(--robinpath-font-weight-medium, 500);
+  color: var(--robinpath-text-main, #e4e4e7);
+  margin-bottom: var(--robinpath-spacing-1, 0.25rem);
+}
+
+.robinpath-sidebar-item-params {
+  font-size: var(--robinpath-font-size-xs, 0.825rem);
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-family: var(--robinpath-mono-font, monospace);
+}
+
+.comp-rp-footer__project-title {
+  font-weight: bold;
+  margin-right: 0.5rem;
+}
+
+.robinpath-footer-pan-location {
+  color: var(--robinpath-text-muted, #71717a);
+  font-size: 0.8em;
+}
+
+.comp-rp-loading-overlay {
+  position: absolute;
+  inset: 0;
+  background-color: var(--robinpath-bg-main, #09090b);
+  background-image: linear-gradient(to right,
+      var(--robinpath-overlay-medium, rgba(255, 255, 255, 0.06)) 1px,
+      transparent 1px),
+    linear-gradient(to bottom,
+      var(--robinpath-overlay-medium, rgba(255, 255, 255, 0.06)) 1px,
+      transparent 1px);
+  background-size: 40px 40px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.comp-rp-dev-tool__column {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.comp-rp-dev-tool__layout {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.comp-rp-dev-tool__content {
+  flex: 1;
+  display: flex;
+  flex-direction: row;
+  min-height: 0;
+  background-color: var(--robinpath-bg-main, #09090b);
+  overflow: hidden;
+}
+
+.comp-rp-dev-tool__sidebar {
+  display: flex;
+  flex-direction: column;
+  background-color: transparent;
+  border-right: 1px solid var(--robinpath-border-main, #3a3a3a);
+  height: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.comp-rp-dev-tool__sidebar-header {
+  padding: 0.75rem;
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--robinpath-text-muted, #71717a);
+  border-bottom: 1px solid var(--robinpath-border-dim, #27272a);
+}
+
+.comp-rp-dev-tool__node-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0.25rem;
+}
+
+.comp-rp-dev-tool__node-item {
+  display: block;
+  width: 100%;
+  padding: 0.375rem 0.75rem;
+  text-align: left;
+  font-size: 0.75rem;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  cursor: pointer;
+  margin-bottom: 0.125rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-family: var(--robinpath-font-family, sans-serif);
+}
+
+.comp-rp-dev-tool__node-item:hover {
+  background-color: var(--robinpath-bg-active, #27272a);
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-dev-tool__node-item.active {
+  background-color: var(--robinpath-bg-active, #27272a);
+  color: var(--robinpath-text-main, #fafafa);
+  font-weight: 500;
+}
+
+.comp-rp-dev-tool__node-item[data-all="true"].active {
+  color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+.comp-rp-dev-tool__tree-section {
+  margin-top: 0.75rem;
+}
+
+.comp-rp-dev-tool__tree-section-header {
+  padding: 0.25rem 0.75rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--robinpath-text-muted, #71717a);
+  letter-spacing: 0.05em;
+}
+
+.comp-rp-dev-tool__node-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.comp-rp-dev-tool__node-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comp-rp-dev-tool__node-type-tag {
+  font-size: 0.6rem;
+  padding: 0.125rem 0.375rem;
+  background-color: var(--robinpath-bg-card, #18181b);
+  color: var(--robinpath-text-muted, #71717a);
+  border-radius: 0.25rem;
+  font-family: var(--robinpath-mono-font, monospace);
+  opacity: 0.6;
+}
+
+.comp-rp-dev-tool__node-item.active .comp-rp-dev-tool__node-type-tag {
+  opacity: 1;
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-dev-tool__expand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  color: var(--robinpath-text-muted, #71717a);
+  cursor: pointer;
+  border-radius: 2px;
+}
+
+.comp-rp-dev-tool__expand-icon:hover {
+  color: var(--robinpath-text-main, #fafafa);
+  background-color: var(--robinpath-bg-active, #27272a);
+}
+
+.comp-rp-dev-tool__node-item.active .comp-rp-dev-tool__expand-icon {
+  color: var(--robinpath-text-dim, #a1a1aa);
+}
+
+.comp-rp-dev-tool__node-item.active .comp-rp-dev-tool__expand-icon:hover {
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-dev-tool__empty-nav {
+  padding: 1rem 0.75rem;
+  font-size: 0.75rem;
+  color: var(--robinpath-text-muted, #71717a);
+  font-style: italic;
+}
+
+.comp-rp-dev-tool__viewport {
+  flex: 1;
+  height: 100%;
+  overflow-y: auto;
+  min-width: 0;
+}
+
+/* Dev tool in left/right mode - navigation on top */
+.comp-rp-dev-tool__column.placement-left .comp-rp-dev-tool__content,
+.comp-rp-dev-tool__column.placement-right .comp-rp-dev-tool__content {
+  flex-direction: column;
+}
+
+.comp-rp-dev-tool__column.placement-left .comp-rp-dev-tool__sidebar,
+.comp-rp-dev-tool__column.placement-right .comp-rp-dev-tool__sidebar {
+  width: 100% !important;
+  flex: 0 0 auto !important;
+  max-height: 150px;
+  border-right: none;
+  border-bottom: 1px solid var(--robinpath-border-main, #3a3a3a);
+}
+
+.comp-rp-dev-tool__column.placement-left .comp-rp-dev-tool__viewport,
+.comp-rp-dev-tool__column.placement-right .comp-rp-dev-tool__viewport {
+  flex: 1;
+  min-height: 0;
+}
+
+.comp-rp-dev-tool__main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+  min-width: 0;
+}
+
+.comp-rp-dev-tool__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.comp-rp-dev-tool__filter-buttons {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.comp-rp-dev-tool__filter-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-size: 0.7rem;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.comp-rp-dev-tool__filter-btn:hover {
+  background-color: var(--robinpath-bg-active, #27272a);
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-dev-tool__filter-btn.active {
+  background-color: var(--robinpath-bg-active, #27272a);
+  border-color: var(--robinpath-accent-blue, #60a5fa);
+  color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+.comp-rp-dev-tool__filter-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.comp-rp-dev-tool__filter-label {
+  font-size: 0.75rem;
+  color: var(--robinpath-accent-cyan, #00ffff);
+  padding: 0.25rem 0.5rem;
+  background-color: var(--robinpath-accent-cyan-dim, rgba(0, 255, 255, 0.15));
+  border: 1px solid var(--robinpath-accent-cyan, #00ffff);
+  border-radius: 0.25rem;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comp-rp-dev-tool__node-selector {
+  background-color: var(--robinpath-bg-input, #2a2a2a);
+  color: var(--robinpath-text-main, #fafafa);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  outline: none;
+  cursor: pointer;
+}
+
+.comp-rp-dev-tool__node-selector:hover {
+  border-color: var(--robinpath-border-focus, #60a5fa);
+}
+
+.comp-rp-dev-tool__result {
+  margin-top: 1rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--robinpath-border-dim, #27272a);
+}
+
+.comp-rp-dev-tool__json {
+  background-color: var(--robinpath-bg-code, rgba(0, 0, 0, 0.3));
+  padding: 0.75rem;
+  border-radius: 0.375rem;
+  font-size: 0.8rem;
+  margin-top: 0.5rem;
+  overflow: auto;
+  max-height: 300px;
+}
+
+.comp-rp-dev-tool__section-header {
+  font-size: 0.7rem;
+  text-transform: uppercase;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+}
+
+/* Generic dev tool table styles */
+.comp-rp-dev-tool__table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.comp-rp-dev-tool__table th {
+  text-align: left;
+  padding: 0.5rem 1rem;
+  background-color: var(--robinpath-bg-card, #18181b);
+  font-size: 0.75rem;
+  color: var(--robinpath-text-muted, #71717a);
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--robinpath-border-main, #3a3a3a);
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.comp-rp-dev-tool__table td {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--robinpath-border-dim, #27272a);
+  vertical-align: top;
+}
+
+.comp-rp-dev-tool__table tbody tr {
+  transition: background-color 0.1s;
+  cursor: grab;
+}
+
+.comp-rp-dev-tool__table tbody tr:hover {
+  background-color: var(--robinpath-bg-active, #27272a);
+}
+
+.comp-rp-dev-tool__table tbody tr:active {
+  cursor: grabbing;
+}
+
+.comp-rp-dev-tool__table pre {
+  margin: 0;
+  font-family: var(--robinpath-mono-font, monospace);
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Result tab styles */
+.comp-rp-dev-tool__result-tab {
+  padding: 0;
+}
+
+.comp-rp-result__nodekey {
+  background: rgba(0, 255, 255, 0.1);
+  border: 1px solid rgba(0, 255, 255, 0.2);
+  border-radius: 0.25rem;
+  padding: 0.125rem 0.5rem;
+  font-size: 0.75rem;
+  font-family: var(--robinpath-mono-font, monospace);
+  color: var(--robinpath-accent-cyan, #00ffff);
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.comp-rp-result__nodekey:hover {
+  background-color: rgba(0, 255, 255, 0.2);
+  border-color: rgba(0, 255, 255, 0.4);
+}
+
+.comp-rp-result__timestamp {
+  color: var(--robinpath-text-muted, #71717a);
+  font-size: 0.75rem;
+  font-family: var(--robinpath-mono-font, monospace);
+}
+
+.comp-rp-layout-icon.vertical {
+  transform: rotate(90deg);
+}
+
+/* Specific node type styles — muted palette */
+.node-type-assignment {
+  color: #7da8e0;
+  background-color: rgba(59, 130, 246, 0.05);
+  border-bottom-color: rgba(59, 130, 246, 0.08);
+}
+
+.node-type-assignment .comp-rp-ast-node__type-label {
+  color: #7da8e0;
+  background-color: rgba(59, 130, 246, 0.08);
+}
+
+.node-type-command {
+  color: #6ec99e;
+  background-color: rgba(34, 197, 94, 0.05);
+  border-bottom-color: rgba(34, 197, 94, 0.08);
+}
+
+.node-type-command .comp-rp-ast-node__type-label {
+  color: #6ec99e;
+  background-color: rgba(34, 197, 94, 0.08);
+}
+
+.node-type-ifBlock,
+.node-type-inlineIf {
+  color: #b08de0;
+  background-color: rgba(168, 85, 247, 0.05);
+  border-bottom-color: rgba(168, 85, 247, 0.08);
+}
+
+.node-type-ifBlock .comp-rp-ast-node__type-label,
+.node-type-inlineIf .comp-rp-ast-node__type-label {
+  color: #b08de0;
+  background-color: rgba(168, 85, 247, 0.08);
+}
+
+.node-type-forLoop {
+  color: #d4b85c;
+  background-color: rgba(251, 191, 36, 0.05);
+  border-bottom-color: rgba(251, 191, 36, 0.08);
+}
+
+.node-type-forLoop .comp-rp-ast-node__type-label {
+  color: #d4b85c;
+  background-color: rgba(251, 191, 36, 0.08);
+}
+
+/* Make forLoop nodes wider to prevent label wrapping */
+.comp-rp-ast-node:has(.node-type-forLoop) {
+  min-width: 280px;
+}
+
+.comp-rp-ast-node__box:has(.node-type-forLoop) {
+  max-width: 280px;
+}
+
+.node-type-define {
+  color: #5cc4d4;
+  background-color: rgba(6, 182, 212, 0.04);
+  border-bottom-color: rgba(6, 182, 212, 0.08);
+}
+
+.node-type-define .comp-rp-ast-node__type-label {
+  color: #5cc4d4;
+  background-color: rgba(6, 182, 212, 0.08);
+}
+
+.node-type-together {
+  color: #d48cb8;
+  background-color: rgba(236, 72, 153, 0.04);
+  border-bottom-color: rgba(236, 72, 153, 0.08);
+}
+
+.node-type-together .comp-rp-ast-node__type-label {
+  color: #d48cb8;
+  background-color: rgba(236, 72, 153, 0.08);
+}
+
+.node-type-onBlock {
+  color: #d4a064;
+  background-color: rgba(251, 146, 60, 0.04);
+  border-bottom-color: rgba(251, 146, 60, 0.08);
+}
+
+.node-type-onBlock .comp-rp-ast-node__type-label {
+  color: #d4a064;
+  background-color: rgba(251, 146, 60, 0.08);
+}
+
+/* Per-type title bar tints */
+.node-type-command .comp-rp-ast-node__title-bar {
+  background: linear-gradient(135deg, rgba(34, 197, 94, 0.06), transparent);
+}
+.node-type-assignment .comp-rp-ast-node__title-bar {
+  background: linear-gradient(135deg, rgba(59, 130, 246, 0.06), transparent);
+}
+.node-type-ifBlock .comp-rp-ast-node__title-bar,
+.node-type-inlineIf .comp-rp-ast-node__title-bar {
+  background: linear-gradient(135deg, rgba(168, 85, 247, 0.06), transparent);
+}
+.node-type-forLoop .comp-rp-ast-node__title-bar {
+  background: linear-gradient(135deg, rgba(251, 191, 36, 0.06), transparent);
+}
+.node-type-define .comp-rp-ast-node__title-bar {
+  background: linear-gradient(135deg, rgba(6, 182, 212, 0.06), transparent);
+}
+.node-type-together .comp-rp-ast-node__title-bar {
+  background: linear-gradient(135deg, rgba(236, 72, 153, 0.06), transparent);
+}
+.node-type-onBlock .comp-rp-ast-node__title-bar {
+  background: linear-gradient(135deg, rgba(251, 146, 60, 0.06), transparent);
+}
+
+.node-type-comment {
+  color: var(--robinpath-text-muted, #71717a);
+  background-color: transparent;
+  border-bottom-color: rgba(113, 113, 122, 0.06);
+}
+
+.node-type-comment .comp-rp-ast-node__type-label {
+  color: var(--robinpath-text-muted, #71717a);
+  background-color: rgba(113, 113, 122, 0.06);
+}
+
+.node-type-end {
+  color: var(--robinpath-text-dim, #94a3b8);
+  background-color: transparent;
+  border-bottom-color: rgba(148, 163, 184, 0.06);
+}
+
+.node-type-prompt_block {
+  color: #9580cc;
+  background-color: rgba(139, 92, 246, 0.04);
+  border-bottom-color: rgba(139, 92, 246, 0.08);
+}
+
+.node-type-prompt_block .comp-rp-ast-node__type-label {
+  color: #9580cc;
+  background-color: rgba(139, 92, 246, 0.08);
+}
+
+/* ── Think Block (AI Reasoning) ── */
+
+.node-type-think {
+  color: #c084fc;
+  background-color: rgba(192, 132, 252, 0.04);
+  border-bottom-color: rgba(192, 132, 252, 0.08);
+}
+
+.node-type-think .comp-rp-ast-node__type-label {
+  color: #c084fc;
+  background-color: rgba(192, 132, 252, 0.10);
+}
+
+.comp-rp-ast-think {
+  position: relative;
+  background-color: transparent;
+  border-radius: var(--robinpath-radius-xl, 0.5rem);
+  padding: var(--robinpath-spacing-4, 1rem);
+  border: none;
+}
+
+.comp-rp-ast-think-wrapper {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.comp-rp-ast-think-label {
+  padding: var(--robinpath-spacing-2, 0.5rem) var(--robinpath-spacing-4, 1rem);
+  border-radius: var(--robinpath-radius-lg, 0.375rem);
+  font-size: 0.9em;
+  font-family: inherit;
+  font-weight: 600;
+  background-color: rgba(192, 132, 252, 0.08);
+  color: #c084fc;
+  border: 1px solid rgba(192, 132, 252, 0.20);
+  cursor: pointer;
+  max-width: none;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.comp-rp-ast-think-header {
+  font-size: 0.8em;
+  font-weight: 400;
+  opacity: 0.7;
+  margin-left: 0.5rem;
+}
+
+.comp-rp-ast-think__body {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.8em;
+  line-height: 1.5;
+  color: var(--robinpath-text-dim, #94a3b8);
+  font-style: italic;
+  border-left: 2px solid rgba(192, 132, 252, 0.15);
+  margin: 0.25rem 0.5rem;
+}
+
+.comp-rp-ast-think__body-line {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 300px;
+}
+
+.comp-rp-ast-think__body-more {
+  color: rgba(192, 132, 252, 0.5);
+}
+
+.comp-rp-ast-think-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.comp-rp-ast-think-tag {
+  font-size: 0.7em;
+  padding: 0.1rem 0.4rem;
+  border-radius: 0.25rem;
+  background-color: rgba(192, 132, 252, 0.08);
+  color: rgba(192, 132, 252, 0.7);
+  border: 1px solid rgba(192, 132, 252, 0.12);
+}
+
+.comp-rp-ast-node--selected.comp-rp-ast-think {
+  position: relative;
+}
+
+.comp-rp-ast-node--selected.comp-rp-ast-think::before {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  border: 2px solid rgba(192, 132, 252, 0.6);
+  border-radius: calc(var(--robinpath-radius-xl, 0.5rem) + 4px);
+  pointer-events: none;
+}
+
+.node-type-do,
+.node-type-node {
+  color: var(--robinpath-text-main, #c8c8cc);
+  background-color: transparent;
+  border-bottom-color: rgba(255, 255, 255, 0.04);
+}
+
+.node-type-do .comp-rp-ast-node__type-label,
+.node-type-node .comp-rp-ast-node__type-label {
+  color: var(--robinpath-text-dim, #94a3b8);
+  background-color: rgba(255, 255, 255, 0.04);
+}
+
+/* ══════════════════════════════════════════════════════════
+   Connection Flow Animations
+   ══════════════════════════════════════════════════════════ */
+
+/* Flowing dashes along running connections */
+.comp-rp-connection__flow-animation {
+  animation: robinpath-flow-dash 0.8s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes robinpath-flow-dash {
+  0% { stroke-dashoffset: 12; }
+  100% { stroke-dashoffset: 0; }
+}
+
+/* Travel dot fades after arriving */
+.comp-rp-connection__travel-dot {
+  animation: robinpath-dot-fade 0.5s ease-out forwards;
+}
+
+@keyframes robinpath-dot-fade {
+  0% { opacity: 0.7; }
+  70% { opacity: 0.5; }
+  100% { opacity: 0; }
+}
+
+/* ══════════════════════════════════════════════════════════
+   Execution Toolbar — always visible on canvas
+   ══════════════════════════════════════════════════════════ */
+
+.comp-rp-execution-toolbar {
+  position: absolute;
+  top: 0.75rem;
+  right: 0.75rem;
+  display: flex;
+  gap: 4px;
+  z-index: 50;
+  pointer-events: auto;
+}
+
+/* Push the toolbar below the breadcrumb when one is visible so the
+   primary actions don't overlap the path. Breadcrumb is 2.25rem tall
+   plus 0.5rem breathing room. The canvas-mounted copy is a direct
+   child of `.comp-rp-ast-transform-container__inner`, so the `>`
+   combinator scopes the offset to it only — the code-mode copy lives
+   inside `.comp-rp-editor__box` and is anchored to that box, so it
+   must not pick up this nudge. */
+.comp-rp-ast-transform-container__inner:has(.comp-rp-breadcrumb) > .comp-rp-execution-toolbar {
+  top: calc(2.25rem + 0.5rem);
+}
+
+/* Code-only edit mode: the canvas slot is replaced by the code editor.
+   The Run-All / Stop cluster is rendered inside the editor box (not
+   the canvas wrapper) so its position is anchored to the editor and
+   the breadcrumb above the canvas is irrelevant. The zoom controls
+   only make sense for the React Flow surface, so hide them in code
+   mode where there's no graph to zoom. */
+.comp-rp-ast-transform-container__inner--code-mode .comp-rp-ast-zoom-controls {
+  display: none;
+}
+
+.comp-rp-execution-toolbar button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 14px;
+  border: none;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  letter-spacing: 0.01em;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+.comp-rp-execution-toolbar__partial-run {
+  background: rgba(34, 211, 238, 0.15);
+  color: #22d3ee;
+  border: 1px solid rgba(34, 211, 238, 0.3) !important;
+}
+
+.comp-rp-execution-toolbar__clear {
+  background: var(--robinpath-bg-card, #1f1f23);
+  color: var(--robinpath-text-muted, #a1a1aa);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a) !important;
+}
+
+.comp-rp-execution-toolbar__clear:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-execution-toolbar__partial-run:hover {
+  background: rgba(34, 211, 238, 0.25);
+}
+
+.comp-rp-execution-toolbar__run {
+  background: var(--robinpath-accent-blue, #2563eb);
+  color: #fff;
+  border: 1px solid transparent !important;
+}
+
+.comp-rp-execution-toolbar__run:hover {
+  background: #1d4ed8;
+}
+
+.comp-rp-execution-toolbar__stop {
+  background: #ef4444;
+  color: #fff;
+  border: 1px solid transparent !important;
+}
+
+.comp-rp-execution-toolbar__stop:hover {
+  background: #dc2626;
+}
+
+/* ── Toolbar-embedded Run / Stop / Partial ──
+   Used when Run lives in the TabBar (not as a floating canvas overlay).
+   Heights and font-size match the other toolbar controls (Node/Code
+   pill, AI icon, devpanel icon, menu button) so the toolbar reads as
+   one row of equal-weight controls with Run as the only accent.
+   Hardened against WP-admin `.button` global styles (drop shadow,
+   border, text-shadow) which would otherwise leak in and produce a
+   3D-looking 2000s button — explicit resets win the cascade. */
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__run-button,
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__stop-button,
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__partial-run-button {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 32px;
+  min-height: 32px;
+  padding: 0 12px;
+  margin: 0;
+  border: none;
+  border-radius: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  font-family: inherit;
+  line-height: 1;
+  cursor: pointer;
+  letter-spacing: 0;
+  flex-shrink: 0;
+  text-shadow: none;
+  box-shadow: none;
+  outline: none;
+  vertical-align: middle;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__run-button {
+  background: var(--robinpath-accent-blue, #2563eb);
+  color: #ffffff;
+}
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__run-button:hover {
+  background: #1d4ed8;
+  color: #ffffff;
+  box-shadow: none;
+  border: none;
+}
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__run-button:focus,
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__run-button:focus-visible,
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__run-button:active {
+  background: #1d4ed8;
+  color: #ffffff;
+  box-shadow: none;
+  border: none;
+  outline: none;
+}
+
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__stop-button {
+  background: #ef4444;
+  color: #ffffff;
+}
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__stop-button:hover,
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__stop-button:focus,
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__stop-button:active {
+  background: #dc2626;
+  color: #ffffff;
+  box-shadow: none;
+  border: none;
+  outline: none;
+}
+
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__partial-run-button {
+  background: transparent;
+  color: var(--robinpath-text-muted, #6b7280);
+  border: 1px solid var(--robinpath-border-dim, #e5e7eb);
+}
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__partial-run-button:hover,
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__partial-run-button:focus {
+  color: var(--robinpath-text-main, #111827);
+  background: var(--robinpath-bg-active, #f3f4f6);
+  box-shadow: none;
+  outline: none;
+}
+
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__run-button svg,
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__stop-button svg,
+.comp-rp-graph-tab-bar button.comp-rp-graph-tab-bar__partial-run-button svg {
+  width: 11px;
+  height: 11px;
+  flex-shrink: 0;
+  display: block;
+}
+
+/* ══════════════════════════════════════════════════════════
+   Flow Execution States — Enterprise
+   ══════════════════════════════════════════════════════════ */
+
+/* ── Node border glow per state ── */
+
+.comp-rp-ast-node.node-flow-running .comp-rp-ast-node__box {
+  border-color: rgba(6, 182, 212, 0.5);
+  box-shadow: 0 0 16px rgba(6, 182, 212, 0.2), 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.comp-rp-ast-node.node-flow-done .comp-rp-ast-node__box {
+  border-color: rgba(74, 222, 128, 0.4);
+  box-shadow: 0 0 12px rgba(34, 197, 94, 0.15), 0 2px 8px rgba(0, 0, 0, 0.2);
+}
+
+.comp-rp-ast-node.node-flow-error .comp-rp-ast-node__box {
+  border-color: rgba(248, 113, 113, 0.5);
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.2), 0 2px 8px rgba(0, 0, 0, 0.25);
+}
+
+.comp-rp-ast-node.node-flow-skipped .comp-rp-ast-node__box,
+.comp-rp-ast-node.node-disabled .comp-rp-ast-node__box {
+  opacity: 0.35;
+}
+
+.comp-rp-ast-node.node-disabled .comp-rp-ast-node__title-bar::after {
+  content: 'DISABLED';
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: #94a3b8;
+  background: rgba(148, 163, 184, 0.1);
+  padding: 1px 5px;
+  border-radius: 3px;
+  margin-left: 6px;
+}
+
+/* ── Execution panel inside node ── */
+
+.comp-rp-node-execution {
+  border-top: 1px solid var(--robinpath-border-dim, rgba(255, 255, 255, 0.06));
+  position: relative;
+  overflow: hidden;
+}
+
+/* Animated accent stripe at top of running nodes */
+.comp-rp-node-execution__stripe {
+  height: 2px;
+  background: linear-gradient(90deg, transparent, #22d3ee, #06b6d4, transparent);
+  background-size: 200% 100%;
+  animation: robinpath-stripe-slide 1.5s ease-in-out infinite;
+}
+
+@keyframes robinpath-stripe-slide {
+  0% { background-position: 100% 0; }
+  100% { background-position: -100% 0; }
+}
+
+.comp-rp-node-execution__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  gap: 8px;
+  min-height: 26px;
+}
+
+.comp-rp-node-execution__status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.comp-rp-node-execution__running .comp-rp-node-execution__status {
+  color: #22d3ee;
+}
+
+.comp-rp-node-execution__done .comp-rp-node-execution__status {
+  color: #4ade80;
+}
+
+.comp-rp-node-execution__error .comp-rp-node-execution__status {
+  color: #f87171;
+}
+
+.comp-rp-node-execution__skipped .comp-rp-node-execution__status {
+  color: #64748b;
+}
+
+.comp-rp-node-execution__meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.comp-rp-node-execution__time {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--robinpath-text-dim, #94a3b8);
+  background: rgba(255, 255, 255, 0.05);
+  padding: 1px 6px;
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+.comp-rp-node-execution__count {
+  font-size: 10px;
+  font-weight: 500;
+  color: #4ade80;
+  background: rgba(34, 197, 94, 0.1);
+  padding: 1px 6px;
+  border-radius: 3px;
+}
+
+/* Progress badge (running — inline counter) */
+.comp-rp-node-execution__progress-badge {
+  font-size: 10px;
+  font-weight: 600;
+  color: #22d3ee;
+  background: rgba(6, 182, 212, 0.12);
+  padding: 1px 7px;
+  border-radius: 3px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Circular spinner ── */
+
+.comp-rp-node__spinner {
+  display: inline-block;
+  width: 13px;
+  height: 13px;
+  position: relative;
+  flex-shrink: 0;
+}
+
+.comp-rp-node__spinner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid rgba(34, 211, 238, 0.12);
+}
+
+.comp-rp-node__spinner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  border: 1.5px solid transparent;
+  border-top-color: #22d3ee;
+  animation: robinpath-clock 0.9s linear infinite;
+}
+
+@keyframes robinpath-clock {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+/* ── Check / Error / Skip icons ── */
+
+.comp-rp-node__check {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: rgba(34, 197, 94, 0.18);
+  color: #4ade80;
+  flex-shrink: 0;
+}
+
+.comp-rp-node__error-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  border-radius: 50%;
+  background: rgba(239, 68, 68, 0.18);
+  color: #f87171;
+  flex-shrink: 0;
+}
+
+.comp-rp-node__skip-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #64748b;
+  flex-shrink: 0;
+}
+
+/* ── Progress bar ── */
+
+.robinpath-node-progress {
+  position: relative;
+  height: 3px;
+  background: rgba(255, 255, 255, 0.05);
+  margin: 0 10px 4px;
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.comp-rp-node-progress__fill {
+  height: 100%;
+  background: linear-gradient(90deg, #06b6d4, #22d3ee);
+  border-radius: 2px;
+  transition: width 0.25s ease-out;
+  position: relative;
+}
+
+/* Shimmer on active progress bar */
+.comp-rp-node-execution__running .comp-rp-node-progress__fill::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.25) 50%, transparent 100%);
+  background-size: 200% 100%;
+  animation: robinpath-progress-shimmer 1.5s ease-in-out infinite;
+}
+
+@keyframes robinpath-progress-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.comp-rp-node-progress__fill.progress-done {
+  background: linear-gradient(90deg, #22c55e, #4ade80);
+}
+
+/* ── Error message banner ── */
+
+.comp-rp-node-execution__error {
+  padding: 4px 10px 5px;
+  background: rgba(239, 68, 68, 0.06);
+  border-top: 1px solid rgba(239, 68, 68, 0.08);
+}
+
+.comp-rp-node-execution__error-text {
+  font-size: 10px;
+  color: #fca5a5;
+  line-height: 1.35;
+  word-break: break-word;
+  display: block;
+}
+
+/* ── Output preview (done state) ── */
+
+.comp-rp-node-execution__output {
+  border-top: 1px solid var(--robinpath-border-dim, rgba(255, 255, 255, 0.06));
+  padding: 4px 10px 5px;
+  max-height: 72px;
+  overflow: hidden;
+}
+
+.comp-rp-node-execution__output-line {
+  font-size: 10px;
+  color: var(--robinpath-text-dim, #94a3b8);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.comp-rp-node-execution__output-more {
+  font-size: 9px;
+  color: #64748b;
+  margin-top: 2px;
+  font-style: italic;
+}
+
+/* ── Node pulse animation (minimal) ── */
+
+@keyframes robinpath-node-pulse {
+  0%, 100% { border-color: rgba(6, 182, 212, 0.3); }
+  50% { border-color: rgba(6, 182, 212, 0.55); }
+}
+
+/* Simplified node view - icon with label */
+.comp-rp-ast-node__simplified {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  width: 5rem;
+  min-width: 5rem;
+  padding: 0.5rem 0.25rem;
+  border-radius: 0.5rem;
+  background-color: var(--robinpath-bg-card, #18181b);
+  border: 2px solid var(--robinpath-border-main, #3f3f46);
+  cursor: pointer;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+
+.comp-rp-ast-node__simplified:hover {
+  border-color: var(--robinpath-text-muted, #71717a);
+  transform: scale(1.05);
+  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
+}
+
+.comp-rp-ast-node__simplified--selected {
+  border-color: var(--robinpath-accent-cyan, #00ffff) !important;
+}
+
+.comp-rp-ast-node__simplified-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.5rem;
+  color: var(--robinpath-text-main, #fafafa);
+  flex-shrink: 0;
+}
+
+.comp-rp-ast-node__simplified-icon--small {
+  font-size: 1.25rem;
+}
+
+.comp-rp-dev-tool__tabs-container {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: var(--robinpath-editor-header-height, 2.25rem);
+  background-color: var(--robinpath-bg-card, #18181b);
+  border-bottom: 1px solid var(--robinpath-border-main, #3a3a3a);
+  padding: 0 0.5rem;
+  flex-shrink: 0;
+  box-sizing: border-box;
+}
+
+.comp-rp-dev-tool__tabs {
+  display: flex;
+  gap: 0.25rem;
+}
+
+.comp-rp-dev-tool__tab {
+  padding: 0.5rem 1rem;
+  background: transparent;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-size: var(--robinpath-font-size-sm, 0.875rem);
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.comp-rp-dev-tool__tab:hover {
+  color: var(--robinpath-text-main, #fafafa);
+  background-color: var(--robinpath-bg-active, #27272a);
+}
+
+.comp-rp-dev-tool__tab.active {
+  color: var(--robinpath-accent-blue, #60a5fa);
+  border-bottom-color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+/* Errors tab — inherit base tab geometry but get a warning accent so
+   the user notices it without reading. Badge sits inline next to the
+   label and uses the same red so the count reads as "this many issues". */
+.comp-rp-dev-tool__tab--errors {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  color: var(--robinpath-accent-red, #ef4444);
+}
+.comp-rp-dev-tool__tab--errors:hover {
+  color: var(--robinpath-accent-red, #ef4444);
+}
+.comp-rp-dev-tool__tab--errors.active {
+  color: var(--robinpath-accent-red, #ef4444);
+  border-bottom-color: var(--robinpath-accent-red, #ef4444);
+}
+.comp-rp-dev-tool__tab-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.4rem;
+  border-radius: 999px;
+  background-color: var(--robinpath-accent-red, #ef4444);
+  color: #fff;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* Errors tab body — list of error rows with a "Fix in Code" button. */
+.comp-rp-dev-tool__errors {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+.comp-rp-dev-tool__error-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  background-color: var(--robinpath-bg-card, #18181b);
+  border: 1px solid var(--robinpath-border-main, #27272a);
+  border-left: 3px solid var(--robinpath-accent-red, #ef4444);
+  border-radius: 0.25rem;
+}
+.comp-rp-dev-tool__error-item--orphan-decorator {
+  border-left-color: var(--robinpath-accent-orange, #f59e0b);
+}
+.comp-rp-dev-tool__error-icon {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--robinpath-accent-red, #ef4444);
+  font-size: 1rem;
+}
+.comp-rp-dev-tool__error-item--orphan-decorator .comp-rp-dev-tool__error-icon {
+  color: var(--robinpath-accent-orange, #f59e0b);
+}
+.comp-rp-dev-tool__error-body {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.comp-rp-dev-tool__error-message {
+  color: var(--robinpath-text-main, #fafafa);
+  line-height: 1.4;
+  word-break: break-word;
+}
+.comp-rp-dev-tool__error-hint {
+  margin-top: 0.25rem;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  opacity: 0.8;
+}
+.comp-rp-dev-tool__error-fix-btn {
+  flex-shrink: 0;
+  padding: 0.375rem 0.75rem;
+  background-color: var(--robinpath-accent-blue, #3b82f6);
+  border: none;
+  border-radius: 0.25rem;
+  color: #fff;
+  font-weight: 500;
+  cursor: pointer;
+}
+.comp-rp-dev-tool__error-fix-btn:hover {
+  background-color: var(--robinpath-accent-blue-hover, #2563eb);
+}
+.comp-rp-dev-tool__error-action-btn {
+  flex-shrink: 0;
+  padding: 0.375rem 0.75rem;
+  background-color: var(--robinpath-accent-emerald, #10b981);
+  border: none;
+  border-radius: 0.25rem;
+  color: #fff;
+  font-weight: 500;
+  text-decoration: none;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.comp-rp-dev-tool__error-action-btn:hover {
+  background-color: var(--robinpath-accent-emerald-hover, #059669);
+  text-decoration: none;
+  color: #fff;
+}
+
+.comp-rp-dev-tool__menu-button {
+  padding: 0 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  font-size: 1.1rem;
+  border-bottom: 2px solid transparent;
+}
+
+.comp-rp-dev-tool__clear-button {
+  padding: 0 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  font-size: 1rem;
+  border-bottom: 2px solid transparent;
+  color: var(--robinpath-text-dim, #a1a1aa);
+}
+
+.comp-rp-dev-tool__clear-button:hover {
+  color: var(--robinpath-accent-red, #ef4444);
+}
+
+.comp-rp-dev-tool__close-button {
+  padding: 0 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: stretch;
+  font-size: 1rem;
+  border-bottom: 2px solid transparent;
+  color: var(--robinpath-text-dim, #a1a1aa);
+}
+
+.comp-rp-dev-tool__close-button:hover {
+  color: var(--robinpath-text-main, #111827);
+}
+
+/* Dev-tool dropdown holds a single placement-picker group; suppress the
+   shared bottom border that's only meaningful when groups stack. */
+.comp-rp-dev-tool__dropdown .comp-rp-graph-tab-bar__view-style-group {
+  border-bottom: none;
+}
+
+.comp-rp-dev-tool__run-button {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.625rem;
+  background-color: var(--robinpath-accent-green-dim, rgba(34, 197, 94, 0.1));
+  color: var(--robinpath-accent-green, #86efac);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+  border-radius: 0.25rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  height: 1.5rem;
+}
+
+.comp-rp-dev-tool__run-button:hover {
+  background-color: rgba(34, 197, 94, 0.2);
+  border-color: rgba(34, 197, 94, 0.4);
+}
+
+.comp-rp-dev-tool__run-button:active {
+  transform: translateY(1px);
+}
+
+.comp-rp-dev-tool__run-button.running {
+  background-color: rgba(34, 197, 94, 0.3);
+  animation: robinpath-pulse-green 2s infinite;
+}
+
+/* Result Utility Toolbar */
+.comp-rp-dev-tool__result-toolbar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0 0.5rem;
+  height: var(--robinpath-editor-header-height, 2.25rem);
+  background-color: var(--robinpath-bg-section, #252525);
+  border-bottom: 1px solid var(--robinpath-border-dim, #27272a);
+  flex-shrink: 0;
+  box-sizing: border-box;
+  position: relative;
+  z-index: 10;
+}
+
+.comp-rp-dev-tool__result-toolbar-left,
+.comp-rp-dev-tool__result-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.comp-rp-dev-tool__result-toolbar-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0.25rem;
+  color: var(--robinpath-text-muted, #71717a);
+  font-size: 0.6rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.comp-rp-dev-tool__result-toolbar-btn:hover {
+  color: var(--robinpath-text-main, #fafafa);
+  background-color: var(--robinpath-bg-active, #27272a);
+}
+
+.comp-rp-dev-tool__result-toolbar-btn.active {
+  color: var(--robinpath-accent-blue, #60a5fa);
+  background-color: var(--robinpath-accent-blue-dim, rgba(59, 130, 246, 0.2));
+  border-color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+.comp-rp-dev-tool__result-toolbar-btn svg {
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
+}
+
+.comp-rp-dev-tool__result-toolbar-btn span {
+  pointer-events: none;
+}
+
+.comp-rp-dev-tool__result-filter-label {
+  font-size: 0.7rem;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  padding: 0.125rem 0.375rem;
+  background-color: var(--robinpath-bg-active, #27272a);
+  border-radius: 0.125rem;
+  max-width: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Result JSON View */
+.comp-rp-dev-tool__result-json-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+}
+
+.comp-rp-dev-tool__result-json-item {
+  background-color: var(--robinpath-bg-card, #18181b);
+  border: 1px solid var(--robinpath-border-dim, #27272a);
+  border-radius: 0.25rem;
+  overflow: hidden;
+}
+
+.comp-rp-dev-tool__result-json-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+  background-color: var(--robinpath-bg-active, #27272a);
+  border-bottom: 1px solid var(--robinpath-border-dim, #27272a);
+}
+
+.comp-rp-dev-tool__result-json-content {
+  margin: 0;
+  padding: 0.75rem;
+  font-family: var(--robinpath-mono-font, monospace);
+  font-size: 0.75rem;
+  color: var(--robinpath-text-main, #fafafa);
+  overflow-x: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Result Raw View */
+.comp-rp-dev-tool__result-raw-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem;
+  font-family: var(--robinpath-mono-font, monospace);
+  font-size: 0.75rem;
+}
+
+.comp-rp-dev-tool__result-raw-item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.375rem 0.5rem;
+  margin: 0 -0.5rem;
+  border-radius: 0.25rem;
+}
+
+.comp-rp-dev-tool__result-raw-item:hover {
+  background-color: var(--robinpath-bg-active, #27272a);
+}
+
+.robinpath-result-raw-value {
+  flex: 1;
+  min-width: 0;
+  color: var(--robinpath-text-main, #fafafa);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.comp-rp-dev-tool__content {
+  flex: 1;
+  min-height: 0;
+  background-color: var(--robinpath-bg-main, #09090b);
+  overflow: auto;
+}
+
+.comp-rp-dev-tool__log {
+  padding: 1rem;
+  font-family: var(--robinpath-mono-font, monospace);
+  font-size: 0.825rem;
+}
+
+.comp-rp-dev-tool__log-item {
+  display: flex;
+  align-items: center;
+  padding: 0.375rem 0.5rem;
+  margin: 0 -0.5rem;
+  border-radius: 0.25rem;
+  gap: 0.5rem;
+}
+
+.comp-rp-dev-tool__log-item:hover {
+  background-color: var(--robinpath-bg-active, #27272a);
+}
+
+.comp-rp-log__message {
+  flex: 1;
+  min-width: 0;
+  color: var(--robinpath-text-main, #fafafa);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.comp-rp-log__nodekey {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--robinpath-accent-cyan, #00ffff);
+  background-color: rgba(0, 255, 255, 0.1);
+  border: 1px solid rgba(0, 255, 255, 0.2);
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.25rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  font-family: var(--robinpath-mono-font, monospace);
+  transition: background-color 0.15s, border-color 0.15s;
+}
+
+.comp-rp-log__nodekey:hover {
+  background-color: rgba(0, 255, 255, 0.2);
+  border-color: rgba(0, 255, 255, 0.4);
+}
+
+.comp-rp-log__timestamp {
+  flex-shrink: 0;
+  color: var(--robinpath-text-muted, #71717a);
+  font-size: 0.7rem;
+  font-family: var(--robinpath-mono-font, monospace);
+}
+
+.comp-rp-dev-tool__variables {
+  padding: 0;
+}
+
+.robinpath-variable-name {
+  color: var(--robinpath-code-variable, #93c5fd);
+  font-family: var(--robinpath-mono-font, monospace);
+  font-weight: 600;
+  width: 30%;
+}
+
+.robinpath-variable-type {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.1rem 0.4rem;
+  font-size: 0.65rem;
+  font-weight: 500;
+  font-family: var(--robinpath-font-family, system-ui, sans-serif);
+  background: var(--robinpath-bg-active, #27272a);
+  color: var(--robinpath-text-dim, #a1a1aa);
+  border-radius: var(--robinpath-radius-sm, 3px);
+  text-transform: lowercase;
+  vertical-align: middle;
+}
+
+.robinpath-variable-value pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font-family: var(--robinpath-mono-font, monospace);
+  font-size: 0.825rem;
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.robinpath-variable-description {
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-size: 0.8rem;
+  max-width: 200px;
+}
+
+.robinpath-variable-initial {
+  opacity: 0.6;
+  font-style: italic;
+}
+
+.robinpath-variable-unset {
+  color: var(--robinpath-text-muted, #71717a);
+}
+
+/* Variable table row */
+.robinpath-variable-row {
+  transition: background-color 0.15s ease;
+}
+
+.robinpath-variable-row:hover {
+  background-color: var(--robinpath-bg-active, #27272a);
+}
+
+.robinpath-variable-row.expanded {
+  background-color: var(--robinpath-bg-card, #18181b);
+}
+
+.robinpath-variable-name-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+/* Accordion expand button */
+.robinpath-variable-expand-btn {
+  background: none;
+  border: none;
+  padding: 0.25rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+}
+
+.robinpath-variable-expand-btn.no-usages {
+  cursor: default;
+  opacity: 0.3;
+}
+
+.robinpath-variable-arrow {
+  display: inline-block;
+  font-size: 0.6rem;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  transition: transform 0.15s ease;
+}
+
+.robinpath-variable-arrow.expanded {
+  transform: rotate(90deg);
+}
+
+/* Usage expansion row */
+.robinpath-variable-usages-row td {
+  padding: 0;
+  background-color: var(--robinpath-bg-section, #252525);
+  border-bottom: 1px solid var(--robinpath-border-main, #3a3a3a);
+}
+
+.robinpath-variable-usages {
+  padding: 0.75rem 1rem 0.75rem 2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.robinpath-variable-usage-section {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+}
+
+.robinpath-variable-usage-badge {
+  display: inline-block;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.65rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+  border-radius: var(--robinpath-radius-sm, 3px);
+  flex-shrink: 0;
+  min-width: 3.5rem;
+  text-align: center;
+}
+
+.robinpath-variable-usage-set {
+  background-color: rgba(251, 146, 60, 0.15);
+  color: var(--robinpath-accent-orange, #fb923c);
+  border: 1px solid rgba(251, 146, 60, 0.3);
+}
+
+.robinpath-variable-usage-referred {
+  background-color: rgba(96, 165, 250, 0.15);
+  color: var(--robinpath-accent-blue, #60a5fa);
+  border: 1px solid rgba(96, 165, 250, 0.3);
+}
+
+.robinpath-variable-usage-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.robinpath-variable-usage-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  background: var(--robinpath-bg-active, #27272a);
+  border: 1px solid var(--robinpath-border-dim, #27272a);
+  border-radius: var(--robinpath-radius-sm, 3px);
+  padding: 0.2rem 0.5rem;
+  cursor: pointer;
+  font-size: 0.75rem;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.robinpath-variable-usage-item:hover {
+  background-color: var(--robinpath-bg-card, #18181b);
+  border-color: var(--robinpath-accent-cyan, #00ffff);
+}
+
+.robinpath-variable-usage-line {
+  color: var(--robinpath-accent-cyan, #00ffff);
+  font-family: var(--robinpath-mono-font, monospace);
+  font-weight: 600;
+  font-size: 0.7rem;
+}
+
+.robinpath-variable-usage-context {
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-size: 0.7rem;
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.comp-rp-dev-tool__empty {
+  padding: 2rem;
+  text-align: center;
+  color: var(--robinpath-text-muted, #71717a);
+  font-style: italic;
+  font-size: 0.875rem;
+}
+
+/* Context Menu - Disable transitions when open */
+.comp-rp-context-menu__open,
+.comp-rp-context-menu__open *,
+.comp-rp-context-menu__open *::before,
+.comp-rp-context-menu__open *::after {
+  transition: none !important;
+  animation-duration: 0s !important;
+}
+
+/* Context Menu */
+.comp-rp-context-menu {
+  background: var(--robinpath-bg-card, #18181b);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: var(--robinpath-radius-md, 6px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  min-width: 180px;
+  max-width: 280px;
+  padding: 4px;
+  animation: comp-rp-context-menu__fade-in 0.1s ease-out;
+}
+
+@keyframes comp-rp-context-menu__fade-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.comp-rp-context-menu__content {
+  display: flex;
+  flex-direction: column;
+}
+
+.comp-rp-context-menu__item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  border: none;
+  background: transparent;
+  color: var(--robinpath-text-main, #fafafa);
+  font-size: 0.8125rem;
+  cursor: pointer;
+  border-radius: 4px;
+  text-align: left;
+  width: 100%;
+}
+
+.comp-rp-context-menu__item:hover {
+  background: var(--robinpath-bg-active, #27272a);
+}
+
+.comp-rp-context-menu__item-danger:hover {
+  background: rgba(239, 68, 68, 0.15);
+  color: var(--robinpath-accent-red, #ef4444);
+}
+
+.comp-rp-context-menu__icon {
+  flex-shrink: 0;
+  width: 14px;
+  height: 14px;
+  color: var(--robinpath-text-dim, #a1a1aa);
+}
+
+.comp-rp-context-menu__item:hover .comp-rp-context-menu__icon {
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-context-menu__item-danger:hover .comp-rp-context-menu__icon {
+  color: var(--robinpath-accent-red, #ef4444);
+}
+
+.comp-rp-context-menu__item span:first-of-type {
+  flex: 1;
+}
+
+.comp-rp-context-menu__shortcut {
+  font-size: 0.7rem;
+  color: var(--robinpath-text-muted, #71717a);
+  font-family: var(--robinpath-mono-font, monospace);
+}
+
+.comp-rp-context-menu__divider {
+  height: 1px;
+  background: var(--robinpath-border-main, #3a3a3a);
+  margin: 4px 0;
+}
+
+/* Context Menu Wide variant for group input */
+.comp-rp-context-menu__wide {
+  min-width: 320px;
+}
+
+/* Context Menu Inline Group Input */
+.comp-rp-context-menu__group-input {
+  padding: 0.5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.comp-rp-context-menu__group-input-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.8rem;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  padding-bottom: 0.25rem;
+  border-bottom: 1px solid var(--robinpath-border-main, #3a3a3a);
+  margin-bottom: 0.125rem;
+}
+
+.comp-rp-context-menu__group-input-title {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.8rem;
+  color: var(--robinpath-text-main, #e4e4e7);
+  background-color: var(--robinpath-bg-input, #1f1f23);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: 0.25rem;
+  outline: none;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.comp-rp-context-menu__group-input-title:focus {
+  border-color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+.comp-rp-context-menu__group-input-title::placeholder {
+  color: var(--robinpath-text-muted, #71717a);
+}
+
+.comp-rp-context-menu__group-input-desc {
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  color: var(--robinpath-text-main, #e4e4e7);
+  background-color: var(--robinpath-bg-input, #1f1f23);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: 0.25rem;
+  outline: none;
+  resize: none;
+  width: 100%;
+  box-sizing: border-box;
+  font-family: inherit;
+  min-height: 50px;
+}
+
+.comp-rp-context-menu__group-input-desc:focus {
+  border-color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+.comp-rp-context-menu__group-input-desc::placeholder {
+  color: var(--robinpath-text-muted, #71717a);
+}
+
+.comp-rp-context-menu__group-input-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  margin-top: 0.125rem;
+}
+
+.comp-rp-context-menu__group-input-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: none;
+  border-radius: 0.25rem;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.comp-rp-context-menu__group-input-btn-cancel {
+  background-color: transparent;
+  color: var(--robinpath-text-dim, #a1a1aa);
+}
+
+.comp-rp-context-menu__group-input-btn-cancel:hover {
+  background-color: rgba(255, 255, 255, 0.1);
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-context-menu__group-input-btn-confirm {
+  background-color: var(--robinpath-accent-blue, #60a5fa);
+  color: #fff;
+}
+
+.comp-rp-context-menu__group-input-btn-confirm:hover:not(:disabled) {
+  background-color: var(--robinpath-accent-blue-hover, #3b82f6);
+  color: #fff;
+}
+
+.comp-rp-context-menu__group-input-btn-confirm:disabled {
+  background-color: var(--robinpath-bg-active, #3a3a3a);
+  color: var(--robinpath-text-muted, #71717a);
+  cursor: not-allowed;
+}
+
+/* Context Menu Submenu Support */
+.comp-rp-context-menu__item-with-submenu {
+  position: relative;
+}
+
+.comp-rp-context-menu__chevron {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  color: var(--robinpath-text-muted, #71717a);
+  margin-left: auto;
+}
+
+.comp-rp-context-menu__item:hover .comp-rp-context-menu__chevron {
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-context-menu__submenu {
+  position: absolute;
+  left: 100%;
+  top: 0;
+  background: var(--robinpath-bg-card, #18181b);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: var(--robinpath-radius-md, 6px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  min-width: 120px;
+  padding: 4px;
+  z-index: 10001;
+  animation: comp-rp-context-menu__fade-in 0.1s ease-out;
+}
+
+.comp-rp-context-menu__module {
+  font-size: 0.7rem;
+  color: var(--robinpath-text-muted, #71717a);
+  margin-left: auto;
+}
+
+/* Add submenu - wider for method names */
+.comp-rp-context-menu__submenu-add {
+  min-width: 180px;
+}
+
+/* Submenu labels */
+.comp-rp-context-menu__submenu-label {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--robinpath-text-main, #fafafa);
+  padding: 6px 12px 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.comp-rp-context-menu__submenu-section-label {
+  font-size: 0.65rem;
+  color: var(--robinpath-text-muted, #71717a);
+  padding: 4px 12px 2px;
+  border-top: 1px solid var(--robinpath-border-main, #3a3a3a);
+  margin-top: 2px;
+}
+
+/* Add New button in submenu */
+.comp-rp-context-menu__add-new-btn {
+  color: var(--robinpath-accent-blue, #60a5fa) !important;
+  font-weight: 500;
+}
+
+.comp-rp-context-menu__add-new-btn .comp-rp-context-menu__icon {
+  color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+/* Recently Used Grid in Context Menu */
+.comp-rp-context-menu__recent-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+}
+
+.comp-rp-context-menu__recent-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-width: 70px;
+  padding: 8px 12px;
+  background: var(--robinpath-bg-input, #2a2a2a);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: var(--robinpath-radius-md, 6px);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.comp-rp-context-menu__recent-btn:hover {
+  background: var(--robinpath-bg-active, #27272a);
+  border-color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+.comp-rp-context-menu__recent-module {
+  font-size: 0.65rem;
+  color: var(--robinpath-text-muted, #71717a);
+  margin-bottom: 2px;
+}
+
+.comp-rp-context-menu__recent-method {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--robinpath-text-main, #e4e4e7);
+}
+
+.comp-rp-context-menu__recent-btn:hover .comp-rp-context-menu__recent-method {
+  color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+/* Context Menu Search */
+.comp-rp-context-menu__search-container {
+  display: flex;
+  align-items: center;
+  background-color: var(--robinpath-bg-active, #2a2a2a);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: 0.25rem;
+  padding: 0.35rem 0.5rem;
+  margin: 6px 8px;
+}
+
+.comp-rp-context-menu__search-icon {
+  color: var(--robinpath-text-muted, #71717a);
+  font-size: 0.75rem;
+  margin-right: 0.4rem;
+  flex-shrink: 0;
+}
+
+.comp-rp-context-menu__search-input {
+  background: transparent;
+  border: none;
+  color: var(--robinpath-text-main, #fafafa);
+  font-size: 0.75rem;
+  width: 140px;
+  outline: none;
+}
+
+.comp-rp-context-menu__search-input::placeholder {
+  color: var(--robinpath-text-muted, #71717a);
+  font-size: 0.75rem;
+}
+
+.comp-rp-context-menu__search-clear {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--robinpath-text-muted, #71717a);
+  cursor: pointer;
+  padding: 2px;
+  margin-left: 4px;
+  border-radius: 2px;
+  flex-shrink: 0;
+}
+
+.comp-rp-context-menu__search-clear:hover {
+  color: var(--robinpath-text-main, #e4e4e7);
+  background: var(--robinpath-bg-card, #18181b);
+}
+
+.comp-rp-context-menu__no-results {
+  padding: 12px 16px;
+  color: var(--robinpath-text-muted, #71717a);
+  font-size: 0.825rem;
+  text-align: center;
+}
+
+/* Plus Button Context Menu - fixed width for search */
+.comp-rp-plus-button-context-menu {
+  width: 320px;
+  max-width: 320px;
+}
+
+.comp-rp-plus-button-context-menu .comp-rp-context-menu__search-input {
+  width: 100%;
+}
+
+/* Delete Confirmation Container - centers modal in RobinPathNodes */
+.comp-rp-delete-confirm-container {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3000;
+  background-color: rgba(0, 0, 0, 0.5);
+}
+
+.comp-rp-delete-confirm-container .comp-rp-confirmation__overlay {
+  position: relative;
+  background-color: transparent;
+}
+
+/* Floating Node Editor */
+.pane-rp-floating-editor-modal__overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 5000;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.pane-rp-floating-editor-modal {
+  position: absolute;
+  min-width: 400px;
+  min-height: 400px;
+  background-color: var(--robinpath-bg-main, #18181b);
+  border: 1px solid var(--robinpath-border-main, #27272a);
+  border-radius: 0;
+  overflow: hidden;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  overscroll-behavior: contain;
+}
+
+/* Add-mode dialog — command-palette feel. Shrinks to content, capped
+   at 80vh with internal scroll. Overrides the base rule's fixed
+   min-height and inline `height` (removed at the JSX level). */
+.pane-rp-floating-editor-modal--addmode {
+  min-height: 0 !important;
+  max-height: min(80vh, 720px) !important;
+  height: fit-content !important;
+  /* Let the flex column shrink to children's natural size — without
+     this the modal still fills its grid cell. */
+  align-self: flex-start;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.08),
+    0 4px 12px rgba(0, 0, 0, 0.08);
+}
+.pane-rp-floating-editor-modal--addmode .panel-rp-node-editor {
+  height: fit-content !important;
+  max-height: 80vh !important;
+  min-height: 0 !important;
+}
+.pane-rp-floating-editor-modal--addmode .panel-rp-node-editor__content {
+  /* Fill remaining space inside the capped modal column and scroll
+     internally. Earlier this used flex: 0 0 auto + max-height: calc(80vh - 4rem)
+     which could exceed the modal's min(80vh, 720px) cap on tall viewports
+     and let the bottom of the list get clipped by the modal's overflow:hidden. */
+  flex: 1 1 auto !important;
+  overflow-y: auto;
+  min-height: 0 !important;
+  max-height: none !important;
+  /* Trap wheel/touch scroll inside the modal — without this, hitting
+     the top or bottom of the list passes the wheel delta to the page
+     behind the modal and scrolls the canvas/host. */
+  overscroll-behavior: contain;
+}
+.pane-rp-floating-editor-modal--addmode .panel-rp-node-editor__footer {
+  flex: 0 0 auto;
+  min-height: 0;
+}
+
+.pane-rp-floating-editor-modal .panel-rp-node-editor__header {
+  cursor: grab;
+  user-select: none;
+}
+
+.pane-rp-floating-editor-modal .panel-rp-node-editor__header:active {
+  cursor: grabbing;
+}
+
+.pane-rp-floating-editor-modal .panel-rp-node-editor {
+  overflow: hidden;
+}
+
+.pane-rp-floating-editor-modal__resize-edge {
+  position: absolute;
+  z-index: 200;
+  user-select: none;
+  touch-action: none;
+  /* Transparent — only the cursor changes on hover. The edges should
+     be invisible affordances, not visible boxes. */
+  background: transparent;
+  border: none;
+}
+
+.pane-rp-floating-editor-modal__resize-edge--right {
+  top: 0;
+  right: -3px;
+  width: 6px;
+  height: 100%;
+  cursor: ew-resize;
+}
+
+.pane-rp-floating-editor-modal__resize-edge--bottom {
+  bottom: -3px;
+  left: 0;
+  width: 100%;
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.pane-rp-floating-editor-modal__resize-edge--corner {
+  bottom: -3px;
+  right: -3px;
+  width: 14px;
+  height: 14px;
+  cursor: nwse-resize;
+}
+
+.pane-rp-floating-editor-modal .panel-rp-node-editor {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.pane-rp-floating-editor-modal .panel-rp-node-editor__panel {
+  border: none;
+  border-radius: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.pane-rp-floating-editor-modal .panel-rp-node-editor__content {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+/* Scrollbar styles for floating modal */
+.pane-rp-floating-editor-modal *::-webkit-scrollbar {
+  width: var(--robinpath-scrollbar-width, 8px);
+  height: var(--robinpath-scrollbar-width, 8px);
+}
+
+.pane-rp-floating-editor-modal *::-webkit-scrollbar-track {
+  background: var(--robinpath-scrollbar-track-bg, #18181b);
+  border-radius: var(--robinpath-scrollbar-thumb-radius, 4px);
+}
+
+.pane-rp-floating-editor-modal *::-webkit-scrollbar-thumb {
+  background: var(--robinpath-scrollbar-thumb-bg, #3f3f46);
+  border-radius: var(--robinpath-scrollbar-thumb-radius, 4px);
+}
+
+.pane-rp-floating-editor-modal *::-webkit-scrollbar-thumb:hover {
+  background: var(--robinpath-scrollbar-thumb-hover-bg, #52525b);
+}
+
+.pane-rp-floating-editor-modal *::-webkit-scrollbar-corner {
+  background: var(--robinpath-scrollbar-track-bg, #18181b);
+}
+
+/* Firefox scrollbar support */
+.pane-rp-floating-editor-modal * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--robinpath-scrollbar-thumb-bg, #3f3f46) var(--robinpath-scrollbar-track-bg, #18181b);
+}
+
+/* Mini Node Editor Popup */
+.comp-rp-mini-node-editor-popup {
+  width: 450px;
+  max-height: 500px;
+  background-color: var(--robinpath-bg-secondary, #18181b);
+  border: 1px solid var(--robinpath-border, #27272a);
+  border-radius: 8px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.4);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  pointer-events: auto;
+  transform: scale(0.82);
+  transform-origin: top left;
+  animation: robinpath-mini-popup-slidein 0.15s ease-out;
+}
+
+@keyframes robinpath-mini-popup-slidein {
+  from {
+    opacity: 0;
+    transform: scale(0.72);
+  }
+  to {
+    opacity: 1;
+    transform: scale(0.82);
+  }
+}
+
+.comp-rp-mini-node-editor-popup .panel-rp-node-editor {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.comp-rp-mini-node-editor-popup .panel-rp-node-editor__panel {
+  border: none;
+  border-radius: 0;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.comp-rp-mini-node-editor-popup .panel-rp-node-editor__content {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  /* Explicit height for code tab content */
+  height: 0;
+}
+
+/* Code tab content needs explicit sizing in mini popup */
+.comp-rp-mini-node-editor-popup .panel-rp-node-editor__tab-content-full {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.comp-rp-mini-node-editor-popup .panel-rp-node-editor__code-container {
+  flex: 1;
+  min-height: 200px;
+  height: 0;
+}
+
+/* Scrollbar styles for mini popup */
+.comp-rp-mini-node-editor-popup *::-webkit-scrollbar {
+  width: var(--robinpath-scrollbar-width, 8px);
+  height: var(--robinpath-scrollbar-width, 8px);
+}
+
+.comp-rp-mini-node-editor-popup *::-webkit-scrollbar-track {
+  background: var(--robinpath-scrollbar-track-bg, #18181b);
+  border-radius: var(--robinpath-scrollbar-thumb-radius, 4px);
+}
+
+.comp-rp-mini-node-editor-popup *::-webkit-scrollbar-thumb {
+  background: var(--robinpath-scrollbar-thumb-bg, #3f3f46);
+  border-radius: var(--robinpath-scrollbar-thumb-radius, 4px);
+}
+
+.comp-rp-mini-node-editor-popup *::-webkit-scrollbar-thumb:hover {
+  background: var(--robinpath-scrollbar-thumb-hover-bg, #52525b);
+}
+
+.comp-rp-mini-node-editor-popup *::-webkit-scrollbar-corner {
+  background: var(--robinpath-scrollbar-track-bg, #18181b);
+}
+
+/* Firefox scrollbar support */
+.comp-rp-mini-node-editor-popup * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--robinpath-scrollbar-thumb-bg, #3f3f46) var(--robinpath-scrollbar-track-bg, #18181b);
+}

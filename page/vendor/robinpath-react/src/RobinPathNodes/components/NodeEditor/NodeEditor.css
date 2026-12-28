@@ -1,0 +1,3053 @@
+.panel-rp-node-editor {
+  position: relative;
+  background-color: var(--robinpath-bg-main, #09090b);
+  display: flex;
+  flex-direction: column;
+  z-index: 100;
+  overflow: hidden;
+  border-left: 1px solid var(--robinpath-border-main, #27272a);
+  font-size: var(--robinpath-font-size-base, 0.8125rem);
+  min-width: 360px;
+}
+
+.panel-rp-node-editor.placement-left {
+  border-left: none;
+  border-right: 1px solid var(--robinpath-border-main, #27272a);
+}
+
+.panel-rp-node-editor.placement-bottom {
+  border-left: none;
+  border-top: 1px solid var(--robinpath-border-main, #27272a);
+  min-width: 0;
+}
+
+/* Floating placement — no own shadow; the outer
+   `.pane-rp-floating-editor-modal` wrapper owns the border and
+   the command-palette shadow (see RobinPathNodes.css). The inner panel
+   shrinks to fit content (per user request) so the dialog hugs its
+   actual content instead of leaving an empty white rectangle. */
+.panel-rp-node-editor.placement-floating {
+  height: fit-content;
+  max-height: 80vh;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* Unified resize handle. Used by every resizable column (node editor,
+   dev tool panel, code side panel). 10px transparent hit area with a
+   2px guide line painted in the center, in a slate tint that reads
+   against both light and dark backgrounds. On hover the guide
+   thickens and tints to the focus blue; the surrounding hit area
+   fills with a translucent halo of the same color. */
+.panel-rp-node-editor__resize-handle {
+  position: absolute;
+  background-color: transparent;
+  z-index: 1001;
+  transition: background-color 0.2s;
+}
+
+.panel-rp-node-editor__resize-handle::before {
+  content: "";
+  position: absolute;
+  background-color: var(--robinpath-border-main, #27272a);
+  pointer-events: none;
+  transition: background-color 0.2s, width 0.2s, height 0.2s;
+}
+
+/* Vertical guide for left/right placements (col-resize). */
+.panel-rp-node-editor__resize-handle[style*="col-resize"]::before {
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  transform: translateX(-50%);
+}
+
+/* Horizontal guide for top/bottom placements (row-resize). */
+.panel-rp-node-editor__resize-handle[style*="row-resize"]::before {
+  left: 0;
+  right: 0;
+  top: 50%;
+  height: 1px;
+  transform: translateY(-50%);
+}
+
+.panel-rp-node-editor__resize-handle:hover {
+  background-color: var(--comp-rp-resize-handle--hover,
+      var(--robinpath-border-focus, #3b82f6));
+  opacity: 0.5;
+}
+
+.panel-rp-node-editor__resize-handle:hover::before {
+  background-color: var(--comp-rp-resize-handle--hover,
+      var(--robinpath-border-focus, #3b82f6));
+}
+
+.panel-rp-node-editor__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  height: var(--robinpath-editor-header-height, 2.25rem);
+  padding: 0 var(--robinpath-editor-header-px, 0.75rem);
+  border-bottom: 1px solid var(--robinpath-border-main, #27272a);
+  background-color: var(--robinpath-bg-main, #09090b);
+  gap: 0.5rem;
+  box-sizing: border-box;
+}
+
+.panel-rp-node-editor__header-content {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel-rp-node-editor__header-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.panel-rp-node-editor__module {
+  font-size: var(--robinpath-font-size-xxx, 0.65rem);
+  font-weight: 600;
+  color: var(--robinpath-accent-blue, #60a5fa);
+  padding: 0.125rem 0.375rem;
+  background-color: rgba(96, 165, 250, 0.1);
+  border-radius: 0.25rem;
+  border: 1px solid rgba(96, 165, 250, 0.2);
+  white-space: nowrap;
+  text-transform: uppercase;
+  letter-spacing: 0.025em;
+}
+
+.panel-rp-node-editor__nodekey {
+  font-size: 0.65rem;
+  color: var(--robinpath-text-dim, #71717a);
+  font-family: var(--robinpath-mono-font,
+      ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      Monaco,
+      Consolas,
+      monospace);
+  opacity: 0.8;
+}
+
+.panel-rp-node-editor__tabs {
+  display: flex;
+  padding: 0 0.5rem;
+  height: var(--robinpath-editor-header-height, 2.25rem);
+  border-bottom: 1px solid var(--robinpath-border-main, #27272a);
+  background-color: var(--robinpath-bg-main, #09090b);
+  gap: 0.25rem;
+  box-sizing: border-box;
+}
+
+.panel-rp-node-editor__tab {
+  padding: 0 var(--robinpath-editor-tab-px, 0.75rem);
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-size: var(--robinpath-font-size-sm, 0.875rem);
+  font-weight: 500;
+  cursor: pointer;
+  margin-bottom: -1px;
+}
+
+.panel-rp-node-editor__tab:hover {
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.panel-rp-node-editor__tab.active {
+  color: var(--robinpath-text-main, #fafafa);
+  border-bottom-color: var(--robinpath-border-focus, #3b82f6);
+}
+
+/* Title block — wraps the human-readable title + module subtitle so
+   they stack vertically inside the header row. */
+.panel-rp-node-editor__title-block {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+
+.panel-rp-node-editor__subtitle {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--robinpath-text-muted, #6b7280);
+  line-height: 1.2;
+  margin-top: 1px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.panel-rp-node-editor__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--robinpath-text-main, #111827);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.panel-rp-node-editor__close {
+  background: none;
+  border: none;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  cursor: pointer;
+  padding: 0.375rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.375rem;
+  transition: all 0.2s;
+}
+
+.panel-rp-node-editor__close:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.panel-rp-node-editor__content {
+  flex: 1;
+  overflow-y: auto;
+  padding: var(--robinpath-editor-content-padding, 1rem);
+  scrollbar-width: thin;
+}
+
+.panel-rp-node-editor__section {
+  margin-bottom: var(--robinpath-editor-section-gap, 1rem);
+}
+
+.panel-rp-node-editor__accordion-section {
+  background-color: var(--robinpath-bg-section, #252525);
+  border-radius: 0.375rem;
+  border: 1px solid var(--robinpath-border-section, rgba(255, 255, 255, 0.06));
+  padding: 0.75rem;
+}
+
+.panel-rp-node-editor__accordion-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.25rem;
+  user-select: none;
+}
+
+.panel-rp-node-editor__accordion-header:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.panel-rp-node-editor__accordion-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--robinpath-text-dim, #71717a);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.panel-rp-node-editor__accordion-toggle {
+  color: var(--robinpath-text-dim, #71717a);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  min-width: 1.5rem;
+}
+
+.panel-rp-node-editor__accordion-header:hover .panel-rp-node-editor__accordion-toggle {
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.panel-rp-node-editor__accordion-content {
+  margin-top: 0.75rem;
+}
+
+/* 지우기 */
+.panel-rp-node-editor__label {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--robinpath-text-dim, #71717a);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin-bottom: 0.5rem;
+}
+
+.panel-rp-node-editor__label-spacing {
+  margin-top: 1.5rem;
+}
+
+/* Decorator editing styles */
+.panel-rp-node-editor__decorators {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.panel-rp-node-editor__decorator-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.panel-rp-node-editor__decorator-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--robinpath-accent-blue, #60a5fa);
+  font-family: var(--robinpath-mono-font, monospace);
+}
+
+.panel-rp-node-editor__decorator-input {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  background-color: var(--robinpath-bg-input, #09090b);
+  border: 1px solid var(--robinpath-border-main, #27272a);
+  border-radius: var(--robinpath-radius-md, 0.25rem);
+  color: var(--robinpath-text-main, #fafafa);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.panel-rp-node-editor__decorator-input:focus {
+  outline: none;
+  border-color: var(--robinpath-border-focus, #3b82f6);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+}
+
+.panel-rp-node-editor__decorator-input:hover:not(:focus) {
+  border-color: var(--robinpath-border-hover, #3f3f46);
+}
+
+.panel-rp-node-editor__comment-display {
+  padding: 0.75rem;
+  background-color: var(--robinpath-bg-card, #18181b);
+  border-radius: 0.375rem;
+  border: 1px solid var(--robinpath-border-dim, #27272a);
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-style: italic;
+  white-space: pre-wrap;
+  min-height: 2.5rem;
+  font-size: 0.875rem;
+}
+
+.panel-rp-node-editor__comment-display-small {
+  font-size: 0.875rem;
+}
+
+.panel-rp-node-editor__textarea {
+  width: 100%;
+  padding: 0.5rem;
+  background-color: var(--robinpath-bg-active, #2a2a2a);
+  border-radius: 0.425rem;
+  color: var(--robinpath-text-main, #d4d4d4);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  font-family: inherit;
+  resize: none;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.panel-rp-node-editor__textarea:focus {
+  border-color: var(--robinpath-border-focus, #60a5fa);
+}
+
+.panel-rp-node-editor__textarea-comments {
+  min-height: 5rem;
+  background-color: var(--robinpath-bg-input-dim, #161515);
+  border-color: var(--robinpath-border-dim, #323131);
+  font-size: 0.875rem;
+}
+
+.panel-rp-node-editor__textarea-comments-large {
+  min-height: 12.5rem;
+}
+
+.panel-rp-node-editor__textarea-inline {
+  min-height: 3.75rem;
+  background-color: var(--robinpath-bg-input-dim, #161515);
+  border-color: var(--robinpath-border-dim, #323131);
+  font-size: 0.875rem;
+}
+
+.panel-rp-node-editor__textarea-prompt {
+  min-height: 12.5rem;
+  font-family: var(--robinpath-mono-font, monospace);
+  font-size: 0.875rem;
+}
+
+.panel-rp-node-editor__convert-button {
+  padding: 0.5rem 1rem;
+  background-color: var(--robinpath-bg-active, #3a3a3a);
+  color: var(--robinpath-text-main, #ffffff);
+  border: 1px solid var(--robinpath-border-main, #4a4a4a);
+  border-radius: 0.25rem;
+  cursor: pointer;
+  font-size: 0.75rem;
+  font-weight: 500;
+  transition: background-color 0.2s, border-color 0.2s;
+  width: 100%;
+}
+
+.panel-rp-node-editor__convert-button:hover {
+  background-color: #4a4a4a;
+  border-color: #5a5a5a;
+}
+
+.panel-rp-node-editor__info-italic {
+  color: var(--robinpath-text-dim, #9ca3af);
+  font-style: italic;
+}
+
+.panel-rp-node-editor__info-italic-dim {
+  color: var(--robinpath-text-muted, #71717a);
+  font-style: italic;
+}
+
+.robinpath-no-metadata {
+  padding: 1rem;
+  background-color: var(--robinpath-bg-active, #2a2a2a);
+  border-radius: 0.375rem;
+  border: 1px solid var(--robinpath-border-main, #27272a);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+}
+
+.robinpath-no-metadata-text {
+  color: var(--robinpath-text-dim, #71717a);
+  font-size: 0.875rem;
+  font-style: italic;
+  text-align: center;
+}
+
+.panel-rp-node-editor__debug-checkbox-label {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.panel-rp-node-editor__debug-checkbox-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.panel-rp-node-editor__value {
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.panel-rp-node-editor__type-badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  font-weight: 600;
+  padding: 0.25rem 0.5rem;
+  border-radius: 0.375rem;
+  white-space: nowrap;
+  text-transform: capitalize;
+  letter-spacing: 0.025em;
+  /* Default color (command) */
+  color: var(--robinpath-accent-green, #86efac);
+  background-color: rgba(34, 197, 94, 0.1);
+  border: 1px solid rgba(34, 197, 94, 0.2);
+}
+
+.panel-rp-node-editor__type-badge-assignment {
+  color: var(--robinpath-accent-blue, #60a5fa);
+  background-color: rgba(59, 130, 246, 0.1);
+  border-color: rgba(59, 130, 246, 0.2);
+}
+
+.panel-rp-node-editor__type-badge-command {
+  color: var(--robinpath-accent-green, #86efac);
+  background-color: rgba(34, 197, 94, 0.1);
+  border-color: rgba(34, 197, 94, 0.2);
+}
+
+.panel-rp-node-editor__type-badge-ifBlock,
+.panel-rp-node-editor__type-badge-inlineIf {
+  color: var(--robinpath-accent-purple, #c084fc);
+  background-color: rgba(168, 85, 247, 0.1);
+  border-color: rgba(168, 85, 247, 0.2);
+}
+
+.panel-rp-node-editor__type-badge-forLoop {
+  color: var(--robinpath-accent-yellow, #fcd34d);
+  background-color: rgba(251, 191, 36, 0.1);
+  border-color: rgba(251, 191, 36, 0.2);
+}
+
+.panel-rp-node-editor__type-badge-define {
+  color: var(--robinpath-accent-indigo, #818cf8);
+  background-color: rgba(129, 140, 248, 0.1);
+  border-color: rgba(129, 140, 248, 0.2);
+}
+
+.panel-rp-node-editor__type-badge-together {
+  color: var(--robinpath-accent-cyan, #22d3ee);
+  background-color: rgba(34, 211, 238, 0.1);
+  border-color: rgba(34, 211, 238, 0.2);
+}
+
+.panel-rp-node-editor__type-badge-onBlock {
+  color: var(--robinpath-accent-orange, #fdba74);
+  background-color: rgba(251, 146, 60, 0.1);
+  border-color: rgba(251, 146, 60, 0.2);
+}
+
+.panel-rp-node-editor__type-badge-comment {
+  color: var(--robinpath-text-main, #d4d4d8);
+  background-color: rgba(212, 212, 216, 0.1);
+  border-color: rgba(212, 212, 216, 0.2);
+}
+
+.panel-rp-node-editor__type-badge-prompt_block {
+  color: var(--robinpath-text-dim, #a1a1aa);
+  background-color: rgba(255, 255, 255, 0.1);
+  border-color: rgba(255, 255, 255, 0.15);
+}
+
+.panel-rp-node-editor__pre {
+  background-color: var(--robinpath-bg-input, #09090b);
+  padding: 1rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--robinpath-border-main, #27272a);
+  overflow-x: auto;
+  font-size: 0.8125rem;
+  font-family: var(--robinpath-mono-font,
+      ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      Monaco,
+      Consolas,
+      monospace);
+  color: var(--robinpath-text-main, #fafafa);
+  margin: 0;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+}
+
+.comp-rp-code-pos__container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  background-color: var(--robinpath-bg-active, #2a2a2a);
+  border-radius: 0.375rem;
+  border: 1px solid var(--robinpath-border-main, #27272a);
+}
+
+.comp-rp-code-pos__item {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.robinpath-code-pos-label {
+  color: var(--robinpath-text-dim, #71717a);
+  font-weight: 500;
+  min-width: 50px;
+}
+
+.robinpath-code-pos-value {
+  color: var(--robinpath-text-main, #fafafa);
+  font-family: var(--robinpath-mono-font,
+      ui-monospace,
+      SFMono-Regular,
+      Menlo,
+      Monaco,
+      Consolas,
+      monospace);
+  font-weight: 500;
+}
+
+.panel-rp-node-editor__placement-controls {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.panel-rp-node-editor__placement-trigger {
+  background: none;
+  border: none;
+  color: var(--robinpath-text-muted, #71717a);
+  cursor: pointer;
+  padding: 0.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.25rem;
+}
+
+.panel-rp-node-editor__placement-trigger:hover {
+  color: var(--robinpath-text-main, #fafafa);
+  background: var(--robinpath-bg-active, #27272a);
+}
+
+.panel-rp-node-editor__placement-dropdown {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  margin-top: 4px;
+  z-index: 1000;
+  min-width: 140px;
+  background: var(--robinpath-bg-card, #18181b);
+  border: 1px solid var(--robinpath-border-dim, #27272a);
+  border-radius: 0.5rem;
+  padding: 0.25rem;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+}
+
+.panel-rp-node-editor__placement-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.375rem 0.5rem;
+  border: none;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  cursor: pointer;
+  font-size: var(--robinpath-font-size-xs, 0.825rem);
+  text-align: left;
+}
+
+.panel-rp-node-editor__placement-dropdown-item:hover {
+  background: var(--robinpath-bg-active, #27272a);
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.panel-rp-node-editor__placement-dropdown-item.active {
+  color: var(--robinpath-accent-cyan, #00ffff);
+}
+
+/* Grid layout for bottom placement */
+.panel-rp-node-editor.placement-bottom .comp-rp-node-form__form {
+  display: flex;
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+}
+
+.panel-rp-node-editor.placement-bottom .comp-rp-node-form__field {
+  flex: 1 1 300px;
+  min-width: 250px;
+}
+
+/* Node type colors for title icon */
+.panel-rp-node-editor__title-icon {
+  width: 1.4rem;
+  height: 1.4rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.25rem;
+  border: 1px solid rgba(96, 165, 250, 0.2);
+}
+
+.panel-rp-node-editor__title-icon.node-type-ifBlock,
+.panel-rp-node-editor__title-icon.node-type-inlineIf {
+  font-size: 0.8rem;
+}
+
+.panel-rp-node-editor__title-icon.node-type-prompt_block {
+  font-size: 0.8rem;
+}
+
+.panel-rp-node-editor__title-icon.node-type-comment {
+  color: var(--robinpath-text-dim, #a1a1aa);
+  background-color: rgba(255, 255, 255, 0.05);
+  border-bottom-color: rgba(255, 255, 255, 0.1);
+  font-size: 0.8rem;
+}
+
+.panel-rp-node-editor__title-icon.node-type-forLoop {
+  font-size: 0.8rem;
+}
+
+.panel-rp-node-editor__title-icon.node-type-assignment {
+  font-size: 0.9rem;
+}
+
+/* Add Node Mode Styles */
+.panel-rp-node-editor__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.panel-rp-node-editor__list-item {
+  display: flex;
+  flex-direction: column;
+  padding: 0.75rem;
+  background-color: var(--robinpath-bg-card, #18181b);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: 0.5rem;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.panel-rp-node-editor__list-item:hover {
+  background-color: var(--robinpath-bg-active, #2a2a2a);
+  border-color: var(--robinpath-border-focus, #3b82f6);
+}
+
+.panel-rp-node-editor__list-item-title {
+  font-weight: 600;
+  color: var(--robinpath-text-main, #fafafa);
+  margin-bottom: 0.25rem;
+}
+
+.panel-rp-node-editor__list-item-desc {
+  font-size: 0.8rem;
+  color: var(--robinpath-text-dim, #a1a1aa);
+}
+
+/* Recently Used Section — same grid geometry as the module cards below,
+   so both sections render with a consistent visual language. */
+.panel-rp-node-editor__recent-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  justify-items: stretch;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+
+.panel-rp-node-editor__recent-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  width: 100%;
+  max-width: 100%;
+  height: 140px;
+  padding: 0.75rem 0.5rem;
+  background-color: var(--robinpath-bg-card, #18181b);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: 0.5rem;
+  color: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+  overflow: hidden;
+}
+
+.panel-rp-node-editor__recent-btn:hover {
+  background-color: var(--robinpath-bg-active, #27272a);
+  border-color: var(--robinpath-border-focus, #60a5fa);
+}
+
+/* Recently Used tile — module is the primary label, method is secondary.
+   Matches the hierarchy used elsewhere in the picker (module card shows
+   module name; method sits on the method screen). */
+.panel-rp-node-editor__recent-module {
+  font-size: 0.8125rem;
+  color: var(--robinpath-text-main, #e4e4e7);
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  word-break: break-word;
+}
+
+.panel-rp-node-editor__recent-method {
+  font-size: 0.6875rem;
+  color: var(--robinpath-text-muted, #71717a);
+  font-weight: 400;
+  font-family: var(--robinpath-mono-font, ui-monospace, monospace);
+  text-align: center;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  word-break: break-all;
+  max-width: 100%;
+}
+
+/* Multi-selection view */
+.panel-rp-node-editor__multi-selection {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 0.5rem;
+}
+
+.panel-rp-node-editor__multi-selection-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+.panel-rp-node-editor__multi-selection-item {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  background-color: var(--robinpath-bg-card, #18181b);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: 0.375rem;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+
+.panel-rp-node-editor__multi-selection-item:hover {
+  background-color: var(--robinpath-bg-active, #27272a);
+  border-color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+.panel-rp-node-editor__multi-selection-type {
+  font-size: 0.7rem;
+  font-weight: 500;
+  text-transform: uppercase;
+  color: var(--robinpath-text-muted, #71717a);
+  padding: 0.125rem 0.375rem;
+  background-color: var(--robinpath-bg-section, #252525);
+  border-radius: 0.25rem;
+}
+
+.panel-rp-node-editor__multi-selection-label {
+  font-size: 0.85rem;
+  color: var(--robinpath-text-main, #fafafa);
+  font-weight: 500;
+}
+
+.panel-rp-node-editor__multi-selection-hint {
+  font-size: 0.75rem;
+  color: var(--robinpath-text-muted, #71717a);
+  text-align: center;
+  font-style: italic;
+}
+
+.panel-rp-node-editor__back-button {
+  background: none;
+  border: none;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  cursor: pointer;
+  padding: 0.5rem 0;
+  font-size: 0.85rem;
+  display: flex;
+  align-items: center;
+  margin-bottom: 0.5rem;
+}
+
+.panel-rp-node-editor__back-button:hover {
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.panel-rp-node-editor__empty {
+  padding: 2rem;
+  text-align: center;
+  color: var(--robinpath-text-dim, #71717a);
+  font-style: italic;
+}
+
+.panel-rp-node-editor__loading {
+  padding: 2rem;
+  text-align: center;
+  color: var(--robinpath-text-dim, #71717a);
+  font-style: italic;
+}
+
+.panel-rp-node-editor__footer {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--robinpath-border-main, #27272a);
+  display: flex;
+  justify-content: flex-end;
+}
+
+.panel-rp-node-editor__button-primary {
+  padding: 0.5rem 1rem;
+  background-color: var(--robinpath-border-focus, #3b82f6);
+  color: white;
+  border: none;
+  border-radius: 6px !important;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.panel-rp-node-editor__button-primary:hover {
+  background-color: #2563eb;
+}
+
+.panel-rp-node-editor__error {
+  margin-top: 1rem;
+  padding: 0.75rem;
+  background-color: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.2);
+  color: #f87171;
+  border-radius: 0.375rem;
+  font-size: 0.85rem;
+}
+
+/* Module Grid Layout */
+.panel-rp-node-editor__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 0.75rem;
+  padding: 0.5rem;
+}
+
+.panel-rp-node-editor__grid-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  background-color: var(--robinpath-bg-card, #18181b);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: 0.5rem;
+  cursor: pointer;
+  transition: all 0.2s;
+  padding: 0.75rem;
+  text-align: center;
+}
+
+.panel-rp-node-editor__grid-item:hover {
+  background-color: var(--robinpath-bg-active, #2a2a2a);
+  border-color: var(--robinpath-border-focus, #3b82f6);
+  transform: translateY(-2px);
+  box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1),
+    0 2px 4px -1px rgba(0, 0, 0, 0.06);
+}
+
+.panel-rp-node-editor__grid-icon {
+  font-size: 2rem;
+  color: var(--robinpath-accent-blue, #60a5fa);
+  margin-bottom: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.panel-rp-node-editor__grid-title {
+  font-weight: 600;
+  font-size: 0.8125rem;
+  color: var(--robinpath-text-main, #fafafa);
+  word-break: break-word;
+  text-align: center;
+  line-height: 1.25;
+  /* Clamp to two lines so cards with long module names stay the same
+     height as cards with short ones. */
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  max-width: 100%;
+}
+
+/* Module Grid Layout Overrides */
+.panel-rp-node-editor__grid {
+  grid-template-columns: repeat(auto-fill, 76px);
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.panel-rp-node-editor__grid-item {
+  width: 100%;
+  max-width: 160px;
+  height: 140px;
+  padding: 0.75rem 0.5rem;
+  border-radius: 0.5rem;
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  background-color: var(--robinpath-bg-card, #18181b);
+  gap: 0.375rem;
+  overflow: hidden;
+}
+
+.panel-rp-node-editor__grid-item:hover {
+  transform: none;
+  background-color: var(--robinpath-bg-active, #27272a);
+  border-color: var(--robinpath-border-focus, #60a5fa);
+  box-shadow: none;
+}
+
+.panel-rp-node-editor__grid-icon {
+  font-size: 1.25rem;
+  margin-bottom: 0.25rem;
+  color: var(--robinpath-text-muted, #71717a);
+}
+
+.panel-rp-node-editor__grid-item:hover .panel-rp-node-editor__grid-icon {
+  color: var(--robinpath-accent-blue, #60a5fa);
+}
+
+.panel-rp-node-editor__grid-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+/* Method List Item Styling */
+.panel-rp-node-editor__method-item {
+  padding: 0.5rem 0.75rem;
+  border: none;
+  border-bottom: 1px solid var(--robinpath-border-dim, #27272a);
+  background-color: transparent;
+  border-radius: 0;
+}
+
+.panel-rp-node-editor__method-item:hover {
+  background-color: var(--robinpath-bg-active, #2a2a2a);
+  border-color: var(--robinpath-border-dim, #27272a);
+  transform: none;
+  box-shadow: none;
+}
+
+.panel-rp-node-editor__method-item:last-child {
+  border-bottom: none;
+}
+
+.panel-rp-node-editor__method-item .panel-rp-node-editor__list-item-title {
+  font-weight: 400;
+  font-size: 0.85rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.panel-rp-node-editor__method-params {
+  color: var(--robinpath-text-dim, #71717a);
+  font-size: 0.75rem;
+  font-family: var(--robinpath-mono-font, monospace);
+  margin-left: 0.5rem;
+}
+
+/* Method List Item Overrides */
+.panel-rp-node-editor__method-item .panel-rp-node-editor__list-item-title {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.125rem;
+}
+
+.panel-rp-node-editor__method-params {
+  display: block;
+  margin-left: 0;
+  font-size: 0.7rem;
+  color: var(--robinpath-accent-blue, #60a5fa);
+  opacity: 0.9;
+}
+
+/* Search UI — icon absolutely positioned inside a single pill so WP admin
+   (or any host) input reset doesn't render two boxes. Host-agnostic: relies
+   only on --robinpath-* tokens. */
+.panel-rp-node-editor__search-container {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin-bottom: 1rem;
+}
+
+.panel-rp-node-editor__search-icon {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--robinpath-text-dim, #71717a);
+  font-size: 0.9375rem;
+  pointer-events: none;
+}
+
+.panel-rp-node-editor__search-input {
+  width: 100%;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0.5rem 2rem 0.5rem 2.25rem !important;
+  background-color: var(--robinpath-bg-card, #18181b) !important;
+  border: 1px solid var(--robinpath-border-main, #3a3a3a) !important;
+  border-radius: 0.375rem !important;
+  color: var(--robinpath-text-main, #fafafa);
+  font-size: 0.875rem !important;
+  line-height: 1.2 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.panel-rp-node-editor__search-input:focus {
+  border-color: var(--robinpath-border-focus, #60a5fa);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--robinpath-border-focus, #60a5fa) 25%, transparent);
+}
+
+.panel-rp-node-editor__search-input::placeholder {
+  color: var(--robinpath-text-dim, #52525b);
+}
+
+.panel-rp-node-editor__search-clear {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: none;
+  color: var(--robinpath-text-muted, #71717a);
+  cursor: pointer;
+  padding: 2px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.panel-rp-node-editor__search-clear:hover {
+  color: var(--robinpath-text-main, #e4e4e7);
+  background: var(--robinpath-bg-active, #e9ecef);
+}
+
+.panel-rp-node-editor__search-results {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.panel-rp-node-editor__search-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.panel-rp-node-editor__section-header {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  color: var(--robinpath-text-main, #212529);
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  padding: 0.25rem 0.25rem 0.5rem;
+}
+
+.panel-rp-node-editor__method-module {
+  font-size: 0.7rem;
+  color: var(--robinpath-text-dim, #52525b);
+  margin-left: 0.5rem;
+  background-color: rgba(255, 255, 255, 0.05);
+  padding: 0.125rem 0.375rem;
+  border-radius: 0.25rem;
+}
+
+.panel-rp-node-editor__module-author {
+  font-size: 0.7rem;
+  color: var(--robinpath-text-dim, #71717a);
+  font-weight: 400;
+  margin-left: auto;
+}
+
+/* Module Grouping & Accordion */
+.panel-rp-node-editor__groups {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+/* Flat group — no card chrome. The category title acts as a section
+   header; the rows below are the content. Used for both Recently Used
+   and registry categories so the picker reads as one cohesive list. */
+.panel-rp-node-editor__group {
+  background-color: transparent;
+  border: none;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.panel-rp-node-editor__group-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.25rem 0.25rem 0.5rem;
+  margin: 0;
+  background-color: transparent;
+  cursor: pointer;
+  user-select: none;
+  border-radius: 0;
+}
+
+.panel-rp-node-editor__group-header:hover {
+  background-color: transparent;
+}
+.panel-rp-node-editor__group-header:hover .panel-rp-node-editor__group-title {
+  color: var(--robinpath-text-main, #212529);
+}
+
+.panel-rp-node-editor__group-title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--robinpath-text-main, #212529);
+  letter-spacing: -0.005em;
+}
+
+.panel-rp-node-editor__group-toggle {
+  font-size: 0.75rem;
+  color: var(--robinpath-text-muted, #6c757d);
+  display: inline-flex;
+  align-items: center;
+}
+
+.panel-rp-node-editor__group .panel-rp-node-editor__grid {
+  padding: 0.875rem;
+  background-color: transparent;
+  gap: 0.75rem;
+}
+
+/* Fluid Module Grid Layout Overrides — fixed-height cards so long
+   module names don't make neighbouring tiles grow out of sync. */
+.panel-rp-node-editor__grid {
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  justify-items: stretch;
+  gap: 0.5rem;
+}
+
+.panel-rp-node-editor__grid-item {
+  width: 100%;
+  max-width: 100%;
+  height: 140px;
+}
+
+/* Add Node Button Override */
+.panel-rp-node-editor__button-primary {
+  width: 100%;
+  font-size: 0.85rem;
+  padding: 0.6rem 1rem;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+/* Delete Button */
+/* Panel footer — anchors destructive actions (Delete Node) to the
+   bottom of the editor, separated from the tab content above by a
+   subtle divider. Mirrors the "primary actions stay at the bottom"
+   convention from Notion / Linear / Figma side panels. */
+.panel-rp-node-editor__panel-footer {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  padding: 12px 16px;
+  border-top: 1px solid var(--robinpath-border-dim, #e5e7eb);
+  background: transparent;
+}
+
+/* Delete Node — destructive, but compact. Outline style; not full
+   bleed. Sits inside the panel footer, left-aligned. */
+.panel-rp-node-editor__delete-button {
+  width: fit-content;
+  height: 32px;
+  padding: 0 14px;
+  background-color: transparent;
+  border: 1px solid var(--robinpath-accent-red-dim, rgba(220, 38, 38, 0.25));
+  color: var(--robinpath-accent-red, #dc2626);
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
+}
+
+.panel-rp-node-editor__delete-button:hover {
+  background-color: var(--robinpath-accent-red-dim, rgba(220, 38, 38, 0.08));
+  border-color: var(--robinpath-accent-red, #dc2626);
+}
+
+/* Confirmation Modal */
+.comp-rp-confirmation__overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background-color: transparent;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 2000;
+}
+
+.comp-rp-confirmation__box {
+  background-color: var(--robinpath-bg-card, #18181b);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: 0.5rem;
+  padding: 1.5rem;
+  width: 300px;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+}
+
+.comp-rp-confirmation__title {
+  margin: 0 0 0.5rem 0;
+  font-size: 1.1rem;
+  font-weight: 600;
+  color: var(--robinpath-text-main, #fafafa);
+}
+
+.comp-rp-confirmation__message {
+  margin: 0 0 1.5rem 0;
+  font-size: 0.9rem;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  line-height: 1.5;
+}
+
+.comp-rp-confirmation__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.75rem;
+}
+
+.comp-rp-confirmation__cancel {
+  padding: 0.5rem 1rem;
+  background: transparent;
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  color: var(--robinpath-text-main, #fafafa);
+  border-radius: 0.375rem;
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.comp-rp-confirmation__cancel:hover {
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.comp-rp-confirmation__confirm {
+  padding: 0.5rem 1rem;
+  background-color: #ef4444;
+  border: 1px solid #ef4444;
+  color: white;
+  border-radius: 0.375rem;
+  cursor: pointer;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.comp-rp-confirmation__confirm:hover {
+  background-color: #dc2626;
+}
+
+/* Code Tab Styles */
+.panel-rp-node-editor__tab-content-full {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+}
+
+.panel-rp-node-editor__code-container {
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: 0.375rem;
+  overflow: hidden;
+}
+
+.panel-rp-node-editor__code-container .comp-rp-editor__container {
+  height: 100%;
+}
+
+.comp-rp-connection__plus-button {
+  pointer-events: all;
+}
+
+.comp-rp-connection__plus-button-dim {
+  opacity: 0.4;
+  transition: opacity 0.15s ease;
+}
+
+.comp-rp-connection__plus-button-dim:hover {
+  opacity: 1;
+}
+
+/* Metadata Input Section */
+.comp-rp-metadata__input-section {
+  background-color: var(--robinpath-bg-section, #1f1f23);
+  border-radius: 0.5rem;
+  padding: 1rem;
+  margin-bottom: 1rem;
+}
+
+.comp-rp-metadata__input-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.comp-rp-metadata__input-field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.comp-rp-metadata__input-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--robinpath-text-dim, #a1a1aa);
+}
+
+.comp-rp-metadata__input-text {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--robinpath-text-main, #e4e4e7);
+  background-color: var(--robinpath-bg-input, #27272a);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: 0.375rem;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.comp-rp-metadata__input-text:focus {
+  border-color: var(--robinpath-accent-blue, #60a5fa);
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.2);
+}
+
+.comp-rp-metadata__input-text::placeholder {
+  color: var(--robinpath-text-muted, #71717a);
+}
+
+.comp-rp-metadata__input-textarea {
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--robinpath-text-main, #e4e4e7);
+  background-color: var(--robinpath-bg-input, #27272a);
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: 0.375rem;
+  outline: none;
+  resize: vertical;
+  min-height: 60px;
+  font-family: inherit;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.comp-rp-metadata__input-textarea:focus {
+  border-color: var(--robinpath-accent-blue, #60a5fa);
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.2);
+}
+
+.comp-rp-metadata__input-textarea::placeholder {
+  color: var(--robinpath-text-muted, #71717a);
+}
+
+/* ─── Add Node picker — enriched metadata chrome ────────────────────
+ * Everything below is consumed by AddModePanel when rich metadata is
+ * present on modules/functions. No rule depends on a particular host;
+ * colours resolve through --robinpath-* tokens. */
+
+.comp-rp-add__method-name {
+  font-weight: 500;
+}
+
+/* Action badges — semantic colors keyed off functionMetadata.action */
+.comp-rp-add__action {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.5rem;
+  padding: 1px 6px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-radius: 3px;
+  line-height: 1.4;
+  /* Default colour set per-variant below — neutral READ vs coloured
+     mutating actions. */
+}
+/* Action colors — READ is the neutral default (most rows), so it gets
+   muted gray. Reserve colours for actions that change state (WRITE
+   blue) or destroy state (DELETE red). Matches Linear/GitHub semantic
+   tagging where neutral = neutral, accent = mutation. */
+.comp-rp-add__action--read {
+  background: var(--robinpath-bg-active, #f1f5f9);
+  color: var(--robinpath-text-dim, #475569);
+}
+.comp-rp-add__action--write   { background: var(--robinpath-accent-blue, #2563eb); color: #fff; }
+.comp-rp-add__action--delete  { background: var(--robinpath-accent-red, #dc2626); color: #fff; }
+.comp-rp-add__action--query {
+  background: var(--robinpath-bg-active, #f1f5f9);
+  color: var(--robinpath-text-dim, #475569);
+}
+.comp-rp-add__action--upload  { background: var(--robinpath-accent-orange, #ea580c); color: #fff; }
+.comp-rp-add__action--stream  { background: var(--robinpath-accent-cyan, #0891b2); color: #fff; }
+
+/* Generic flags (experimental / deprecated / capability-locked) */
+.comp-rp-add-flag {
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.375rem;
+  padding: 0 6px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  border-radius: 3px;
+  line-height: 1.6;
+  border: 1px solid transparent;
+}
+.comp-rp-add-flag--experimental {
+  color: var(--robinpath-accent-orange, #ea580c);
+  border-color: var(--robinpath-accent-orange-dim, rgba(234, 88, 12, 0.4));
+  background: var(--robinpath-accent-orange-dim, rgba(234, 88, 12, 0.1));
+}
+.comp-rp-add-flag--deprecated {
+  color: var(--robinpath-accent-red, #dc2626);
+  border-color: var(--robinpath-accent-red-dim, rgba(220, 38, 38, 0.4));
+  background: var(--robinpath-accent-red-dim, rgba(220, 38, 38, 0.1));
+}
+.comp-rp-add-flag--locked {
+  color: var(--robinpath-text-muted, #6c757d);
+  border-color: var(--robinpath-border-main, #dee2e6);
+  background: var(--robinpath-bg-active, #e9ecef);
+}
+
+/* Capability-disabled / deprecated row treatment */
+.comp-rp-add__row-disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.comp-rp-add__row-disabled:hover {
+  background: transparent !important;
+}
+.comp-rp-add__row-deprecated .comp-rp-add__method-name {
+  text-decoration: line-through;
+  text-decoration-color: var(--robinpath-accent-red-dim, rgba(220, 38, 38, 0.4));
+}
+
+/* Side-effect chips under a method description */
+.comp-rp-add__side-effects {
+  display: flex;
+  gap: 0.25rem;
+  margin-top: 0.375rem;
+  flex-wrap: wrap;
+}
+.comp-rp-add__side-effect-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 16px;
+  padding: 0 4px;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  border-radius: 3px;
+  background: var(--robinpath-bg-active, #e9ecef);
+  color: var(--robinpath-text-muted, #6c757d);
+  line-height: 1;
+}
+
+/* Category description under a group header (from CategoryDescriptor.description) */
+.comp-rp-add__category-desc {
+  font-size: 0.75rem;
+  color: var(--robinpath-text-muted, #6c757d);
+  padding: 0.25rem 0.5rem 0.5rem;
+  line-height: 1.4;
+}
+
+/* Module card summary (from moduleMetadata.summary) */
+.comp-rp-add__module-summary {
+  font-size: 0.7rem;
+  color: var(--robinpath-text-muted, #6c757d);
+  margin-top: 0.125rem;
+  line-height: 1.3;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+/* Empty-state for search */
+.panel-rp-node-editor__empty {
+  padding: 2rem 1rem;
+  text-align: center;
+  color: var(--robinpath-text-muted, #6c757d);
+  font-size: 0.8125rem;
+}
+
+/* ─── Add Node picker — list layout (n8n / Linear style) ─────────────
+ * Replaces the old grid-of-cards layout. Compact full-width rows scale
+ * better for dense module catalogues (27+ modules, long names) and let
+ * descriptions stay readable instead of being clamped to a tiny tile. */
+
+/* List container — flat, no surrounding card. Rows sit directly on the
+   picker background so the visual hierarchy is: title → rows. Inset
+   separators (margin-left on the border-bottom) keep dividers from
+   touching the icon column or running edge-to-edge. */
+.rp-add-list {
+  display: flex;
+  flex-direction: column;
+  background: transparent;
+  border-radius: 0;
+  border: none;
+  overflow: visible;
+}
+
+.rp-add-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  width: 100%;
+  padding: 0.625rem 0.5rem;
+  background: transparent;
+  border: none;
+  text-align: left;
+  cursor: pointer;
+  color: inherit;
+  font: inherit;
+  border-radius: 6px;
+  transition: background-color 0.12s ease;
+}
+/* Inset divider — drawn as a pseudo-element so it doesn't collide with
+   the row's hover background and doesn't run flush to the icon. */
+.rp-add-row::after {
+  content: "";
+  position: absolute;
+  left: calc(20px + 0.875rem + 0.5rem); /* icon + gap + row padding */
+  right: 0.5rem;
+  bottom: 0;
+  height: 1px;
+  background-color: var(--robinpath-border-dim, #e5e7eb);
+  opacity: 0.5;
+  pointer-events: none;
+}
+.rp-add-row:last-child::after {
+  display: none;
+}
+.rp-add-row:hover {
+  background-color: var(--robinpath-bg-active, #e9ecef);
+}
+.rp-add-row:hover::after {
+  opacity: 0;
+}
+.rp-add-row:focus-visible {
+  outline: 2px solid var(--robinpath-border-focus, #2563eb);
+  outline-offset: -2px;
+}
+
+/* Uniform icon slot — NO background, NO border-radius. Matches Linear /
+   Notion / Raycast search UIs where every icon reads as a pure glyph,
+   not a chip. This removes the "some icons on dark, some on light"
+   inconsistency the WP dashicon set suffers from when wrapped in a
+   coloured pill (dashicon glyphs have wildly different bounding-box
+   weights, so a bg makes the mismatch obvious). */
+.rp-add-row__icon {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  color: var(--robinpath-text-muted, #6b7280);
+  font-size: 18px;
+  line-height: 1;
+  background: transparent;
+  border-radius: 0;
+}
+.rp-add-row__icon > * {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: inherit;
+}
+.rp-add-row__icon svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+  fill: currentColor;
+  color: inherit;
+}
+.rp-add-row__icon svg path,
+.rp-add-row__icon svg circle,
+.rp-add-row__icon svg rect,
+.rp-add-row__icon svg polyline,
+.rp-add-row__icon svg polygon,
+.rp-add-row__icon svg line {
+  stroke: currentColor;
+}
+.rp-add-row__icon img {
+  width: 18px;
+  height: 18px;
+  display: block;
+  object-fit: contain;
+}
+.rp-add-row__icon .dashicons,
+.rp-add-row__icon .dashicons-before::before,
+.rp-add-row__icon .dashicons::before {
+  width: 18px;
+  height: 18px;
+  font-size: 18px;
+  line-height: 1;
+  color: inherit;
+}
+
+/* Hover only shifts the icon colour; no bg surprises. */
+.rp-add-row:hover .rp-add-row__icon {
+  color: var(--robinpath-text-main, #111827);
+}
+
+.rp-add-row__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  overflow: hidden;
+}
+
+.rp-add-row__title {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--robinpath-text-main, #212529);
+  line-height: 1.35;
+  min-width: 0;
+  max-width: 100%;
+}
+
+/* Module rows: two-line clamp on description for enterprise scannability.
+   Method rows override this via `.rp-add-row--method` below. */
+.rp-add-row__desc {
+  font-size: 12px;
+  color: var(--robinpath-text-muted, #6b7280);
+  line-height: 1.4;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  word-break: break-word;
+}
+
+/* Method rows use a single-line description that can include a module
+   tag + text + side-effect chips side by side. */
+.rp-add-row--method .rp-add-row__desc {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  -webkit-line-clamp: unset;
+  white-space: nowrap;
+}
+.rp-add-row--method .rp-add-row__desc-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rp-add-row__chevron {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--robinpath-text-muted, #6c757d);
+  /* Always visible at low opacity so first/last rows look identical to
+     the rest. Hover bumps to full opacity + slight slide. */
+  opacity: 0.35;
+  font-size: 14px;
+  transition: opacity 0.12s ease, transform 0.12s ease;
+}
+.rp-add-row:hover .rp-add-row__chevron {
+  opacity: 1;
+  transform: translateX(2px);
+}
+
+/* Recent row — method tag underneath the module name. Same vertical
+   stack as a regular row's title + description so the two read alike. */
+.rp-add-row__recent-method {
+  font-size: 12px;
+  color: var(--robinpath-text-muted, #6b7280);
+  line-height: 1.4;
+  font-family: var(--robinpath-mono-font, ui-monospace, monospace);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Count badge next to category title — "Content 9". Subtle muted pill. */
+.panel-rp-node-editor__group-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--robinpath-text-muted, #6c757d);
+  background: transparent;
+  border-radius: 0;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+/* Search match highlight — bold-only, no coloured background. Matches
+   the subtle Linear / Notion pattern: the eye picks up the weight
+   change without the visual noise of a yellow block. */
+.rp-add-row__highlight {
+  background: transparent;
+  color: var(--robinpath-text-main, #212529);
+  font-weight: 700;
+  padding: 0;
+  border-radius: 0;
+}
+
+/* Title text holder — truncates inside the flex title so long names
+   cut with ellipsis while badges (action, flags) stay visible. */
+.rp-add-row__title-text {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Method-row: module owner shown before the description in search
+   results. Plain label — not a clickable pill. */
+.rp-add-row__module-tag {
+  display: inline;
+  margin-right: 0.25rem;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--robinpath-text-muted, #6b7280);
+  font-family: var(--robinpath-mono-font, ui-monospace, monospace);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  padding: 0;
+  line-height: inherit;
+  letter-spacing: 0;
+}
+.rp-add-row__module-tag::after {
+  /* Visual separator between module name and description — soft dot. */
+  content: "·";
+  margin-left: 0.375rem;
+  color: var(--robinpath-border-main, #d1d5db);
+}
+
+.rp-add-row--disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.rp-add-row--disabled:hover {
+  background-color: transparent !important;
+}
+.rp-add-row--deprecated .rp-add-row__title-text {
+  text-decoration: line-through;
+  text-decoration-color: var(--robinpath-accent-red-dim, rgba(220, 38, 38, 0.4));
+}
+
+/* Method-row variant for the drilled-in single-module view: no icon
+   column. The module context is already established by the panel
+   header, so repeating the same icon for every method is noise. */
+.rp-add-row--no-icon {
+  padding-left: 0.75rem;
+}
+.rp-add-row--no-icon::after {
+  /* Without the icon column, the divider should start flush with the
+     row text instead of leaving a 36px indent. */
+  left: 0.75rem;
+}
+
+/* When the description line is just the method signature, render it in
+   a mono font so users see "(postId, taxonomy)" in code style rather
+   than as prose. */
+.rp-add-row__desc-text--params {
+  font-family: var(--robinpath-mono-font, ui-monospace, monospace);
+  font-size: 11px;
+}
+
+/* Back-navigation button — proper enterprise affordance: clear weight,
+   subtle border-bottom hover hint. Replaces the old underweighted
+   "← Back to Modules" link. */
+.rp-add-back-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.375rem 0.5rem;
+  margin: 0 0 0.375rem -0.5rem;
+  background: transparent;
+  border: none;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--robinpath-text-dim, #4b5563);
+  cursor: pointer;
+  border-radius: 4px;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+.rp-add-back-button:hover {
+  background-color: var(--robinpath-bg-active, #e9ecef);
+  color: var(--robinpath-text-main, #111827);
+}
+.rp-add-back-button__arrow {
+  width: 14px;
+  height: 14px;
+  transform: rotate(180deg);
+  flex-shrink: 0;
+}
+
+/* Module subtitle shown under the back button when a module is
+   drilled into. Subtle, single-paragraph, gives context without
+   competing with the method list. */
+.rp-add-module-subtitle {
+  font-size: 0.8125rem;
+  color: var(--robinpath-text-muted, #6b7280);
+  line-height: 1.45;
+  margin: 0 0 1rem;
+  padding: 0 0.25rem;
+}
+
+/* Code preview shown in the Code tab of Add Node mode. Plain mono
+   block — no Monaco. Monaco needs an explicit pixel height to render,
+   and an empty editor on a freshly created script just renders blank
+   chrome which looks broken. */
+.rp-add-code-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.rp-add-code-preview__label {
+  font-size: 12px;
+  color: var(--robinpath-text-muted, #6b7280);
+}
+.rp-add-code-preview__block {
+  margin: 0;
+  padding: 0.75rem 1rem;
+  background-color: var(--robinpath-bg-code, #f8f9fa);
+  border: 1px solid var(--robinpath-border-dim, #e5e7eb);
+  border-radius: 6px;
+  font-family: var(--robinpath-mono-font, ui-monospace, "SF Mono", Menlo, monospace);
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--robinpath-text-main, #111827);
+  white-space: pre-wrap;
+  word-break: break-word;
+  overflow-x: auto;
+}
+.rp-add-code-preview__empty {
+  font-size: 0.8125rem;
+  color: var(--robinpath-text-muted, #6b7280);
+  padding: 1rem;
+  text-align: center;
+  border: 1px dashed var(--robinpath-border-dim, #e5e7eb);
+  border-radius: 6px;
+}
+
+/* Breadcrumb — preserves the "Add Node" header navigation context by
+   spelling out the path without overwriting the panel title. Crumb
+   links are clickable; the last crumb is the current location. */
+.rp-add-breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+  padding: 0 0.25rem 0.25rem;
+  font-size: 0.75rem;
+}
+.rp-add-breadcrumb__crumb {
+  background: transparent;
+  border: none;
+  padding: 2px 4px;
+  margin: 0;
+  font: inherit;
+  font-size: 0.75rem;
+  border-radius: 3px;
+  cursor: pointer;
+  line-height: 1.2;
+}
+.rp-add-breadcrumb__crumb--link {
+  color: var(--robinpath-text-muted, #6b7280);
+  cursor: pointer;
+}
+.rp-add-breadcrumb__crumb--link:hover {
+  color: var(--robinpath-text-main, #111827);
+  background: var(--robinpath-bg-active, #e9ecef);
+}
+.rp-add-breadcrumb__crumb--current {
+  color: var(--robinpath-text-main, #111827);
+  font-weight: 500;
+  cursor: default;
+}
+.rp-add-breadcrumb__sep {
+  color: var(--robinpath-border-main, #d1d5db);
+  font-size: 0.75rem;
+  user-select: none;
+}
+
+/* Sticky top region inside the Add Node panel scroll container.
+   Wraps the breadcrumb (when drilled in) and the search field so they
+   pin while the rest of the list scrolls under them. Matches the
+   panel background so rows scrolling beneath are masked cleanly. */
+.panel-rp-node-editor__sticky-top {
+  position: sticky;
+  top: calc(-1 * var(--robinpath-editor-content-padding, 1rem));
+  z-index: 5;
+  background-color: var(--robinpath-bg-main, #18181b);
+  margin: calc(-1 * var(--robinpath-editor-content-padding, 1rem))
+          calc(-1 * var(--robinpath-editor-content-padding, 1rem))
+          0.5rem;
+  padding: var(--robinpath-editor-content-padding, 1rem);
+  padding-bottom: 0.5rem;
+}
+.panel-rp-node-editor__sticky-top .rp-add-breadcrumb {
+  padding-bottom: 0.5rem;
+}
+.panel-rp-node-editor__sticky-top .panel-rp-node-editor__search-container {
+  margin-bottom: 0;
+}
+/* ============================================================
+   Node Editor — Info tab inspector layout
+   ----------------------------------------
+   Single-column inspector. Identity row → block-meta → decorators →
+   reference → footnote, separated by hairline rules instead of cards.
+   Borrows existing tokens (--robinpath-border-section,
+   --robinpath-text-dim) so it slots into both light and dark themes.
+   ============================================================ */
+
+.comp-rp-node-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+/* Identity rides on the Metadata accordion header (info slot).
+   Compact horizontal cluster: type badge → module → key path. Pin
+   the cluster to one row, force every child onto the same baseline
+   via explicit height + flex centering. Mixing the inline-block
+   badge with raw inline text was drifting the text ~1-2px otherwise. */
+.comp-rp-node-info__identity {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-width: 0;
+  height: 1.5rem;
+  line-height: 1;
+  padding: 0;
+}
+
+.comp-rp-node-info__identity .panel-rp-node-editor__type-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  padding-top: 0;
+  padding-bottom: 0;
+  line-height: 1;
+}
+
+.comp-rp-node-info__module,
+.comp-rp-node-info__path {
+  display: inline-flex;
+  align-items: center;
+  height: 100%;
+  line-height: 1;
+  max-width: 9rem;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* Truncation helper: use a child span technique so inline-flex still
+   gets ellipsis on overflow. We don't have a child span yet, so set
+   `text-overflow` on the flex container and rely on the single-text
+   content collapsing to ellipsis via inline-flex + min-width: 0. */
+.comp-rp-node-info__module {
+  font-weight: 500;
+  color: var(--robinpath-text-main, #fafafa);
+  letter-spacing: 0.01em;
+  text-overflow: ellipsis;
+}
+
+.comp-rp-node-info__path {
+  color: var(--robinpath-text-dim, #71717a);
+  opacity: 0.7;
+  letter-spacing: 0.02em;
+  text-overflow: ellipsis;
+}
+
+.comp-rp-node-info__empty {
+  color: var(--robinpath-text-dim, #a1a1aa);
+  opacity: 0.7;
+}
+
+.comp-rp-node-info__group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding-bottom: 0.875rem;
+  border-bottom: 1px solid var(--robinpath-border-section, rgba(255, 255, 255, 0.06));
+}
+
+.comp-rp-node-info__group:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.comp-rp-node-info__group-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.comp-rp-node-info__group-title {
+  font-weight: 600;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  opacity: 0.85;
+}
+
+.comp-rp-node-info__group-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.25rem;
+  height: 1.125rem;
+  padding: 0 0.375rem;
+  border-radius: 999px;
+  background-color: var(--robinpath-bg-section, rgba(255, 255, 255, 0.06));
+  color: var(--robinpath-text-dim, #a1a1aa);
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+.comp-rp-node-info__fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* Inline label-input rows. Label sits on the left in a fixed column
+   so the inputs align as a vertical seam. Stack-modifier flips to
+   stacked layout for textareas / long-form fields. */
+.comp-rp-node-info__field {
+  display: grid;
+  /* `minmax(0, 1fr)` is the canonical fix for grid items overflowing
+     their parent: 1fr's default min-width is `auto` (i.e. content),
+     which lets long inputs/values push the column out. Clamping to 0
+     keeps the input column within the container. */
+  grid-template-columns: minmax(7rem, 9rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.625rem;
+  min-width: 0;
+}
+
+.comp-rp-node-info__field--stack {
+  grid-template-columns: minmax(0, 1fr);
+  align-items: stretch;
+  gap: 0.375rem;
+}
+
+.comp-rp-node-info__field-label {
+  color: var(--robinpath-text-dim, #a1a1aa);
+  opacity: 0.85;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.comp-rp-node-info__field-input,
+.comp-rp-node-info__field-textarea {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 0.4375rem 0.625rem;
+  /* Match `.robinpath-input` / `.comp-rp-autosize-textarea`: transparent
+     bg + border-only field chrome. Earlier this used a darker fill
+     which read inconsistently next to the form's other inputs. */
+  background-color: transparent;
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: var(--robinpath-radius-md, 0.375rem);
+  color: var(--robinpath-text-main, #e4e4e7);
+  font-family: inherit;
+  line-height: 1.4;
+}
+
+.comp-rp-node-info__field-input::placeholder,
+.comp-rp-node-info__field-textarea::placeholder {
+  color: var(--robinpath-text-dim, #71717a);
+  opacity: 0.7;
+}
+
+.comp-rp-node-info__field-input:focus,
+.comp-rp-node-info__field-textarea:focus {
+  outline: none;
+  border-color: var(--robinpath-border-focus, #3b82f6);
+  box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2);
+}
+
+.comp-rp-node-info__field-textarea {
+  resize: vertical;
+  min-height: 4rem;
+}
+
+/* Footnote: muted, one-line code-position chip at the bottom. Aligns
+   with the rule of not making debug detail compete with editable
+   content. */
+.comp-rp-node-info__footnote {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding-top: 0.875rem;
+  color: var(--robinpath-text-dim, #71717a);
+  opacity: 0.7;
+}
+
+.comp-rp-node-info__footnote-label {
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  font-weight: 600;
+}
+
+.comp-rp-node-info__footnote-value {
+  font-variant-numeric: tabular-nums;
+}
+
+.comp-rp-node-info__footnote-dash {
+  margin: 0 0.375rem;
+  opacity: 0.7;
+}
+
+/* ============================================================
+   Info Accordion — mirrors rightplace-core's SortableAccordion
+   ----------------------------------------------------------------
+   Header is a single 32px row: chevron-rotates → icon → uppercase
+   tracked label → optional count badge → right-aligned info / hover
+   actions. Body collapses below. Plain CSS using the project's
+   --robinpath-* tokens so it slots into both light and dark themes.
+   ============================================================ */
+
+.comp-rp-info-accordion {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  /* Bleed past the editor content's 1rem horizontal padding so the
+     header + boundary span the full panel width. Children still get
+     internal padding so the field rows have breathing room. */
+  margin-left: calc(-1 * var(--robinpath-editor-content-padding, 1rem));
+  margin-right: calc(-1 * var(--robinpath-editor-content-padding, 1rem));
+  border-top: 1px solid var(--robinpath-border-section, rgba(255, 255, 255, 0.08));
+  border-bottom: 1px solid var(--robinpath-border-section, rgba(255, 255, 255, 0.08));
+}
+
+/* Avoid doubled hairlines where two accordions touch. */
+.comp-rp-info-accordion + .comp-rp-info-accordion {
+  border-top: none;
+}
+
+.comp-rp-info-accordion__header {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  height: var(--toolbar-height, 32px);
+  padding: 0 var(--robinpath-editor-content-padding, 1rem);
+  min-width: 0;
+}
+
+.comp-rp-info-accordion:not(.comp-rp-info-accordion--open) .comp-rp-info-accordion__header:hover {
+  background-color: var(--robinpath-bg-section, rgba(255, 255, 255, 0.04));
+}
+
+.comp-rp-info-accordion__trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.comp-rp-info-accordion__chevron {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  opacity: 0.7;
+}
+
+.comp-rp-info-accordion--open .comp-rp-info-accordion__chevron {
+  transform: rotate(90deg);
+  opacity: 0.85;
+}
+
+.comp-rp-info-accordion__icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  opacity: 0.85;
+}
+
+.comp-rp-info-accordion__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--robinpath-text-main, #fafafa);
+  opacity: 0.85;
+}
+
+.comp-rp-info-accordion__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-width: 1.125rem;
+  height: 1.125rem;
+  padding: 0 0.375rem;
+  border-radius: 4px;
+  background-color: var(--robinpath-bg-section, rgba(255, 255, 255, 0.08));
+  color: var(--robinpath-text-dim, #a1a1aa);
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.comp-rp-info-accordion__info {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  opacity: 0.85;
+  margin-left: 0.5rem;
+}
+
+.comp-rp-info-accordion__actions {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  margin-left: 0.5rem;
+  opacity: 0;
+}
+
+.comp-rp-info-accordion__header:hover .comp-rp-info-accordion__actions {
+  opacity: 0.85;
+}
+
+.comp-rp-info-accordion__body {
+  /* Generous top gap separates fields from the header; horizontal
+     padding restores the 1rem gutter that the negative margins
+     stripped from the accordion as a whole. */
+  padding: 0.875rem var(--robinpath-editor-content-padding, 1rem) 1.25rem;
+  min-width: 0;
+}
+
+/* Stack-mode fields: full-width column with a vertical gap between
+   children. Used by the Comments accordion to host AutoSizeTextareas. */
+.comp-rp-node-info__fields--stacked {
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+/* The InfoTab wrapper itself owns vertical rhythm now; remove the
+   bottom border on the identity row since accordions take over. */
+.comp-rp-node-info {
+  gap: 0;
+}
+
+/* Info inspector handles its own boundaries via the accordion borders.
+   Strip the panel's content padding-top so the first accordion's
+   border-top sits flush with the panel chrome, and drop that same
+   border-top to avoid the doubled-line look. */
+.panel-rp-node-editor__content:has(> .comp-rp-node-info) {
+  padding-top: 0;
+}
+
+.comp-rp-node-info > .comp-rp-info-accordion:first-child {
+  border-top: none;
+}
+
+/* ── Add Node: tab strip (Modules / Templates) ────────────────────── */
+/* Add-Node Modules/Templates tab strip. Distinct from the docked
+   `.panel-rp-node-editor__tabs` (Configure/Code/Info) — that one
+   carries a full-width separator because it sits between the panel
+   header and a tab-specific body. This strip sits directly above a
+   bordered search input, so a strip-wide separator double-stacks
+   with the input's own top border. The active tab keeps its own
+   2px underline (no strip-wide line needed to anchor it).
+
+   `position: relative; z-index: 6` is load-bearing — the search
+   container below (`.panel-rp-node-editor__sticky-top`, z-index 5)
+   uses `margin-top: -1rem` to bleed its white background out to the
+   content padding edges. With the tabs present above the sticky-top,
+   that negative margin yanks the sticky-top's empty padding-top zone
+   UP over the bottom ~16px of the tab strip, erasing the descenders
+   and lower halves of the tab labels with white. Stacking the tabs
+   above z-index 5 lets them paint on top of the overlap. */
+.rp-add-tabs {
+  position: relative;
+  z-index: 6;
+  display: flex;
+  gap: 0.25rem;
+  padding: 0 1rem;
+  flex-shrink: 0;
+}
+.rp-add-tabs__tab {
+  background: transparent;
+  border: none;
+  padding: 0.625rem 0.75rem;
+  font: inherit;
+  font-size: 0.8125rem;
+  /* Both tabs use full-strength text color — `--robinpath-text-muted`
+     compounds with the WP admin's light background and renders the
+     inactive tab as a barely-readable wash. Keeping inactive at the
+     same dark color and only varying weight is the cleanest way to
+     keep both labels legible while still marking which is selected. */
+  color: var(--robinpath-text, #0f172a);
+  font-weight: 500;
+  cursor: pointer;
+  transition: font-weight 0.12s;
+  /* Prevent the tab label from being highlighted as text. A
+     double-click on a button shouldn't end up looking like the OS
+     text-selection brand color drew over the tab. Also kills the
+     mobile tap-flash for the same reason. */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+.rp-add-tabs__tab:hover {
+  font-weight: 600;
+}
+/* Active state: bolder weight on the same dark color as the inactive
+   label. Differentiation is by typographic weight only — no
+   underline, no border, no pill — so the strip stays visually quiet
+   and the search input + template cards below carry the hierarchy. */
+.rp-add-tabs__tab--active {
+  font-weight: 700;
+}
+
+/* ── Templates browse (list view inside the Templates tab) ─────────
+   No padding here — the parent `.panel-rp-node-editor__content`
+   already supplies the panel's content padding, so adding more inside
+   double-indents the search input and cards relative to everything
+   else in the panel (notably the Modules list, which sits directly
+   in the content padding). */
+.rp-add-templates {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+.rp-add-templates__search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+/* Templates search bar — visually identical to the Modules-tab search
+   (`.panel-rp-node-editor__search-input` at line 1070). Same tokens,
+   metrics, padding, focus ring, icon/clear positioning. Keeps both
+   tabs feeling like one search affordance. */
+.rp-add-templates__search-icon {
+  position: absolute;
+  left: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  color: var(--robinpath-text-dim, #71717a);
+  font-size: 0.9375rem;
+  pointer-events: none;
+}
+.rp-add-templates__search-input {
+  /* `!important` everywhere — WordPress admin's forms.css ships
+     `input[type=text]` rules that load AFTER our stylesheet and would
+     otherwise force its `padding: 0 8px` / `height: 30px` / grey
+     border over ours. Same workaround as the Modules-tab search and
+     `.rp-tpl-confirm__input`. */
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0.5rem 2rem 0.5rem 2.25rem !important;
+  background-color: var(--robinpath-bg-card, #18181b) !important;
+  border: 1px solid var(--robinpath-border-main, #3a3a3a) !important;
+  border-radius: 0.375rem !important;
+  color: var(--robinpath-text-main, #fafafa);
+  font-size: 0.875rem !important;
+  line-height: 1.2 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.rp-add-templates__search-input:focus {
+  border-color: var(--robinpath-border-focus, #60a5fa);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--robinpath-border-focus, #60a5fa) 25%, transparent);
+}
+.rp-add-templates__search-input::placeholder {
+  color: var(--robinpath-text-dim, #52525b);
+}
+.rp-add-templates__search-clear {
+  position: absolute;
+  right: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  background: transparent;
+  border: none;
+  color: var(--robinpath-text-dim, #71717a);
+  cursor: pointer;
+  padding: 0.125rem;
+}
+.rp-add-templates__status {
+  padding: 1rem;
+  text-align: center;
+  font-size: 0.8125rem;
+  color: var(--robinpath-text-muted, #64748b);
+}
+.rp-add-templates__status--error {
+  color: var(--robinpath-danger, #b91c1c);
+}
+.rp-add-templates__retry {
+  background: transparent;
+  border: none;
+  color: var(--robinpath-accent-blue, #2563eb);
+  cursor: pointer;
+  padding: 0;
+  font: inherit;
+  font-size: inherit;
+  text-decoration: underline;
+}
+.rp-add-templates__empty {
+  padding: 1.25rem 1rem;
+  text-align: center;
+  color: var(--robinpath-text-muted, #64748b);
+}
+.rp-add-templates__empty-title {
+  margin: 0 0 0.25rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--robinpath-text, #0f172a);
+}
+.rp-add-templates__empty-body {
+  margin: 0;
+  font-size: 0.8125rem;
+}
+.rp-add-templates__empty-link {
+  color: var(--robinpath-accent-blue, #2563eb);
+}
+.rp-add-templates__list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+/* ── Template card ────────────────────────────────────────────────── */
+.rp-tpl-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  font: inherit;
+  color: inherit;
+  background: var(--robinpath-bg, #fff);
+  border: 1px solid var(--robinpath-border, #e2e8f0);
+  border-radius: 8px;
+  padding: 0.75rem 0.875rem;
+  cursor: pointer;
+  transition: border-color 0.12s, box-shadow 0.12s, transform 0.12s;
+}
+.rp-tpl-card:hover {
+  border-color: #94a3b8;
+  box-shadow: 0 4px 14px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.04);
+  transform: translateY(-1px);
+}
+.rp-tpl-card__meta {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  margin-bottom: 0.375rem;
+  flex-wrap: wrap;
+}
+.rp-tpl-card__chip {
+  font-size: 0.65rem;
+  font-weight: 600;
+  padding: 0.0625rem 0.4375rem;
+  border-radius: 4px;
+  background: var(--robinpath-bg-muted, #f1f5f9);
+  color: #475569;
+  letter-spacing: 0.01em;
+}
+.rp-tpl-card__installs {
+  margin-left: auto;
+  font-size: 0.6875rem;
+  color: var(--robinpath-text-faint, #94a3b8);
+}
+.rp-tpl-card__head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.rp-tpl-card__icon {
+  display: inline-flex;
+  width: 1.125rem;
+  height: 1.125rem;
+  color: var(--robinpath-text-muted, #64748b);
+}
+.rp-tpl-card__icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+.rp-tpl-card__title {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--robinpath-text, #0f172a);
+}
+.rp-tpl-card__desc {
+  margin: 0.375rem 0 0;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--robinpath-text-muted, #64748b);
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.rp-tpl-card__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  align-self: flex-end;
+  margin-top: 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: var(--robinpath-accent-blue, #2563eb);
+}
+
+/* ── Template confirm panel (detail view) ────────────────────────── */
+/* Template confirm panel — slides in over the cards list when a
+   template is picked. No padding here, same reason as
+   `.rp-add-templates`: the parent `.panel-rp-node-editor__content`
+   already supplies the panel-edge gutter, so a second pass of
+   padding inside this container double-indents everything relative
+   to the rest of the panel. */
+.rp-tpl-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+.rp-tpl-confirm__back {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  align-self: flex-start;
+  background: transparent;
+  border: none;
+  padding: 0;
+  font: inherit;
+  font-size: 0.75rem;
+  color: var(--robinpath-text-muted, #64748b);
+  cursor: pointer;
+}
+.rp-tpl-confirm__back:hover {
+  color: var(--robinpath-text, #0f172a);
+}
+.rp-tpl-confirm__head {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+.rp-tpl-confirm__title {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--robinpath-text, #0f172a);
+}
+.rp-tpl-confirm__desc {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--robinpath-text-muted, #64748b);
+}
+.rp-tpl-confirm__chips {
+  display: flex;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+  margin-top: 0.25rem;
+}
+.rp-tpl-confirm__section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+.rp-tpl-confirm__section-title {
+  margin: 0;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--robinpath-text-faint, #94a3b8);
+}
+.rp-tpl-confirm__list {
+  margin: 0;
+  padding-left: 1.125rem;
+  font-size: 0.8125rem;
+  color: var(--robinpath-text-muted, #64748b);
+}
+
+/* "Before you insert" + "Setup" section structure inside the confirm
+   panel. Bumped section title weight + size — the previous tiny grey
+   ALL-CAPS labels (`.rp-tpl-confirm__section-title`) read as
+   microscopic chrome, not headers, and made it impossible to tell
+   where one section ended and the next began. Sentence-case 13/600
+   reads as the actual section header it is. */
+.rp-tpl-prereq__title {
+  margin: 0 0 6px;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--robinpath-text, #0f172a);
+  letter-spacing: -0.005em;
+}
+.rp-tpl-prereq__header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-bottom: 0;
+}
+.rp-tpl-prereq__header .rp-tpl-prereq__title {
+  margin-bottom: 0;
+}
+.rp-tpl-prereq__status {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #92400e;
+  background: #fef3c7;
+  border: 1px solid #fde68a;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.rp-tpl-prereq__status--ok {
+  color: #047857;
+  background: #ecfdf5;
+  border-color: #a7f3d0;
+}
+.rp-tpl-prereq__list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--robinpath-border, #e5e7eb);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.rp-tpl-prereq__row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.625rem 0.75rem;
+  border-top: 1px solid var(--robinpath-border, #e5e7eb);
+}
+.rp-tpl-prereq__row:first-child {
+  border-top: none;
+}
+.rp-tpl-prereq__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fef2f2;
+  color: #ef4444;
+  font-size: 11px;
+  font-weight: 700;
+  flex-shrink: 0;
+  margin-top: 2px;
+}
+.rp-tpl-prereq__icon--ok {
+  background: #ecfdf5;
+  color: #059669;
+}
+.rp-tpl-prereq__body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.rp-tpl-prereq__name {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--robinpath-text, #0f172a);
+  line-height: 1.4;
+}
+.rp-tpl-prereq__slug {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.6875rem;
+  color: var(--robinpath-text-muted, #6b7280);
+  background: transparent;
+}
+.rp-tpl-prereq__error {
+  margin-top: 4px;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: #b91c1c;
+}
+.rp-tpl-prereq__action {
+  flex-shrink: 0;
+  padding-top: 1px;
+}
+.rp-tpl-prereq__pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: #047857;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.rp-tpl-prereq__install,
+.rp-tpl-prereq__install-all {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  font: inherit;
+  font-size: 0.6875rem !important;
+  font-weight: 600;
+  color: #1d4ed8;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.12s, color 0.12s, border-color 0.12s;
+}
+.rp-tpl-prereq__install:hover:not(:disabled),
+.rp-tpl-prereq__install-all:hover:not(:disabled) {
+  background: #2563eb;
+  color: #fff;
+  border-color: #2563eb;
+}
+.rp-tpl-prereq__install:disabled,
+.rp-tpl-prereq__install-all:disabled {
+  cursor: wait;
+  opacity: 0.7;
+}
+.rp-tpl-prereq__install-all {
+  align-self: flex-start;
+  height: 28px;
+  padding: 0 12px;
+  font-size: 0.75rem !important;
+}
+
+/* Free-text caveat notes — render BELOW the module install rows, so
+   actionable items stay at the top of the section. Styled as italic
+   muted bullets to read as "fyi, also" rather than "do this next". */
+.rp-tpl-prereq__notes {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.rp-tpl-prereq__notes li {
+  position: relative;
+  padding-left: 14px;
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--robinpath-text-muted, #64748b);
+  font-style: italic;
+}
+.rp-tpl-prereq__notes li::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 0.55em;
+  width: 4px;
+  height: 4px;
+  border-radius: 999px;
+  background: currentColor;
+  opacity: 0.5;
+}
+.rp-tpl-confirm__readme {
+  margin: 0;
+  font-size: 0.8125rem;
+  line-height: 1.5;
+  color: var(--robinpath-text-muted, #64748b);
+  white-space: pre-wrap;
+}
+.rp-tpl-confirm__form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+.rp-tpl-confirm__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1875rem;
+}
+.rp-tpl-confirm__field-label {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--robinpath-text, #0f172a);
+}
+.rp-tpl-confirm__required {
+  color: var(--robinpath-danger, #b91c1c);
+}
+.rp-tpl-confirm__field-hint {
+  font-size: 0.6875rem;
+  color: var(--robinpath-text-muted, #64748b);
+}
+.rp-tpl-confirm__input {
+  /* `!important` everywhere — WordPress admin's forms.css ships
+     `input[type=text]` rules that load AFTER our stylesheet and would
+     otherwise force the WP grey border, -apple-system font, and 30px
+     fixed height onto our SETUP fields. Same workaround the main Add
+     Node search already uses (`.panel-rp-node-editor__search-input`).
+     If/when this CSS ships as part of a non-WP host, the !important
+     flags are still safe — they just lose to nothing. */
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  padding: 0.375rem 0.5rem !important;
+  font: inherit !important;
+  font-size: 0.8125rem !important;
+  line-height: 1.4 !important;
+  border: 1px solid var(--robinpath-border, #e2e8f0) !important;
+  border-radius: 6px !important;
+  background: var(--robinpath-bg, #fff) !important;
+  color: inherit !important;
+  box-shadow: none !important;
+}
+.rp-tpl-confirm__input:focus {
+  outline: none !important;
+  border-color: var(--robinpath-accent-blue, #2563eb) !important;
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--robinpath-accent-blue, #2563eb) 25%, transparent) !important;
+}
+.rp-tpl-confirm__error {
+  padding: 0.5rem 0.625rem;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  border-radius: 6px;
+  font-size: 0.75rem;
+  color: var(--robinpath-danger, #b91c1c);
+}
+.rp-tpl-confirm__footer {
+  display: flex;
+  justify-content: flex-end;
+  padding-top: 0.5rem;
+  border-top: 1px solid var(--robinpath-border, #e2e8f0);
+}
+.rp-tpl-confirm__cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.4375rem 0.875rem;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: #fff;
+  background: var(--robinpath-accent-blue, #2563eb);
+  border: 1px solid var(--robinpath-accent-blue, #2563eb);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.rp-tpl-confirm__cta:hover {
+  filter: brightness(1.08);
+}
+.rp-tpl-confirm__cta:disabled {
+  background: var(--robinpath-bg-muted, #f1f5f9);
+  border-color: #cbd5e1;
+  color: #475569;
+  cursor: wait;
+}
+
+/* NodeSourcePreview — Day 10 per-node code preview. Renders the source
+   slice for the selected node inside the Configure panel's Debug tab.
+   Monospace, lightly bordered, scrollable when content overflows. */
+.comp-rp-node-source-preview {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.5rem;
+}
+.comp-rp-node-source-preview--empty {
+  padding: 0.5rem 0.75rem;
+  color: var(--robinpath-text-muted, #6b7280);
+  font-size: 0.8125rem;
+  font-style: italic;
+  background: var(--robinpath-bg-muted, #f8fafc);
+  border: 1px dashed var(--robinpath-border, #e5e7eb);
+  border-radius: 6px;
+}
+.comp-rp-node-source-preview__header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--robinpath-text-muted, #6b7280);
+}
+.comp-rp-node-source-preview__range {
+  font-feature-settings: "tnum" 1;
+}
+.comp-rp-node-source-preview__code {
+  margin: 0;
+  padding: 0.5rem 0.75rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  color: var(--robinpath-text, #111827);
+  background: var(--robinpath-bg-muted, #f8fafc);
+  border: 1px solid var(--robinpath-border, #e5e7eb);
+  border-radius: 6px;
+  overflow-x: auto;
+  white-space: pre;
+  max-height: 360px;
+  overflow-y: auto;
+}
+.comp-rp-node-source-preview__code code {
+  font: inherit;
+  background: none;
+  padding: 0;
+}
+.comp-rp-node-source-preview__footer {
+  font-size: 0.6875rem;
+  color: var(--robinpath-text-muted, #6b7280);
+  font-style: italic;
+}

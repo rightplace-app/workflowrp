@@ -1,0 +1,115 @@
+.comp-rp-editor__preview-container {
+  width: 100%;
+  height: 100%;
+  min-height: 500px;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--robinpath-bg-main, #09090b);
+  border-radius: var(--robinpath-radius-lg, 0.375rem);
+  overflow: hidden;
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+}
+
+.comp-rp-editor__preview-container .comp-rp-editor__container {
+  width: 100%;
+  height: 100%;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.comp-rp-editor__preview-container .robinpath-ace-editor {
+  flex: 1;
+  width: 100%;
+  height: 100%;
+}
+
+/* Override Ace Editor styles with CSS variables */
+.comp-rp-editor__preview-container .ace-monokai .ace_editor {
+  background-color: var(--robinpath-bg-card, #18181b) !important;
+  color: var(--robinpath-text-main, #fafafa) !important;
+}
+
+.comp-rp-editor__preview-container .ace-monokai .ace_gutter {
+  background-color: var(--robinpath-bg-section, #252525) !important;
+  color: var(--robinpath-text-muted, #71717a) !important;
+  border-right: 1px solid var(--robinpath-border-dim, #27272a) !important;
+}
+
+.comp-rp-editor__preview-container .ace-monokai .ace_gutter-active-line {
+  background-color: var(--robinpath-bg-active, #27272a) !important;
+}
+
+.comp-rp-editor__preview-container
+  .ace-monokai
+  .ace_marker-layer
+  .ace_selection {
+  background-color: var(
+    --robinpath-code-selection,
+    rgba(59, 130, 246, 0.3)
+  ) !important;
+}
+
+.comp-rp-editor__preview-container
+  .ace-monokai
+  .ace_marker-layer
+  .ace_active-line {
+  background-color: var(--robinpath-bg-active, #27272a) !important;
+}
+
+.comp-rp-editor__preview-container
+  .ace-monokai
+  .ace_marker-layer
+  .robinpath-selected-node {
+  background-color: var(
+    --robinpath-code-selected-node,
+    rgba(74, 158, 255, 0.2)
+  ) !important;
+  border: 1px solid
+    var(--robinpath-code-selected-node-border, rgba(74, 158, 255, 0.5)) !important;
+  border-radius: 2px;
+}
+
+.comp-rp-editor__preview-container .ace-monokai .ace_cursor {
+  color: var(--robinpath-text-main, #fafafa) !important;
+}
+
+/* Syntax highlighting colors */
+.comp-rp-editor__preview-container .ace-monokai .ace_comment {
+  color: var(--robinpath-text-muted, #71717a) !important;
+  font-style: italic;
+}
+
+.comp-rp-editor__preview-container .ace-monokai .ace_keyword {
+  color: var(--robinpath-code-keyword, #c084fc) !important;
+  font-weight: 600;
+}
+
+.comp-rp-editor__preview-container .ace-monokai .ace_support.function {
+  color: var(--robinpath-code-function, #67e8f9) !important;
+}
+
+.comp-rp-editor__preview-container .ace-monokai .ace_variable {
+  color: var(--robinpath-code-variable, #93c5fd) !important;
+}
+
+.comp-rp-editor__preview-container .ace-monokai .ace_variable.ace_language {
+  color: var(--robinpath-accent-green, #86efac) !important;
+  font-weight: 600;
+}
+
+.comp-rp-editor__preview-container .ace-monokai .ace_string {
+  color: var(--robinpath-code-string, #fbbf24) !important;
+}
+
+.comp-rp-editor__preview-container .ace-monokai .ace_constant.ace_numeric {
+  color: var(--robinpath-accent-blue, #60a5fa) !important;
+}
+
+.comp-rp-editor__preview-container .ace-monokai .ace_keyword.ace_operator {
+  color: var(--robinpath-code-operator, #f472b6) !important;
+}
+
+.comp-rp-editor__preview-container .ace-monokai .ace_identifier {
+  color: var(--robinpath-code-identifier, #e5e7eb) !important;
+}

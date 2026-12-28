@@ -1,0 +1,462 @@
+.robinpath-node-form {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.comp-rp-node-form__empty {
+  padding: 1.5rem 1rem;
+  text-align: center;
+  color: var(--robinpath-text-dim, #9ca3af);
+  font-style: italic;
+}
+
+.comp-rp-node-form__form {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding-bottom: 1rem;
+}
+
+.comp-rp-node-form__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+}
+
+/* Vertical rhythm between adjacent fields. Adjacent-sibling combinator
+   so the FIRST field hugs whatever sits above it (typically the tab
+   bar's own margin) without doubling-up. */
+.comp-rp-node-form__field + .comp-rp-node-form__field {
+  margin-top: 20px;
+}
+
+.comp-rp-node-form__label {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.25rem;
+  position: relative;
+  font-size: var(--robinpath-font-size-xs, 0.825rem);
+  font-weight: 600;
+  color: var(--robinpath-text-main, #e5e7eb);
+  width: 100%;
+  letter-spacing: 0.01em;
+  text-transform: none;
+}
+
+.comp-rp-node-form__label-checkbox {
+  margin-bottom: 0;
+  cursor: pointer;
+  text-transform: capitalize;
+}
+
+.comp-rp-node-form__field-checkbox {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-direction: row;
+}
+
+.comp-rp-node-form__indented {
+  margin-left: 1.75rem;
+}
+
+/* Required marker — inline right after the label text, not floated
+   off above it. Standard enterprise pattern: "Post *". */
+.comp-rp-node-form__required {
+  display: inline-block;
+  color: var(--robinpath-accent-red, #ef4444);
+  font-size: 1em;
+  line-height: 1;
+  margin-left: 2px;
+  position: static;
+}
+
+.comp-rp-node-form__description {
+  font-size: 0.78rem;
+  font-weight: 400;
+  color: var(--robinpath-text-description, #6b6b6b);
+  line-height: 1.4;
+  margin-bottom: 12px;
+}
+
+/* ── Optional Fields — Collapsible Section ── */
+.comp-rp-node-form__optional-section {
+  border-top: 1px solid var(--robinpath-border-dim, rgba(255, 255, 255, 0.08));
+  padding-top: 0.25rem;
+}
+
+.comp-rp-node-form__optional-trigger {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.625rem 0.25rem;
+  border: none;
+  background: none;
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-size: var(--robinpath-font-size-xs, 0.825rem);
+  font-weight: 500;
+  cursor: pointer;
+  transition: color 0.15s;
+  text-align: left;
+}
+
+.comp-rp-node-form__optional-trigger:hover {
+  color: var(--robinpath-text-main, #e5e7eb);
+}
+
+.comp-rp-node-form__optional-chevron {
+  transition: transform 0.2s ease;
+  flex-shrink: 0;
+}
+
+.comp-rp-node-form__optional-chevron.open {
+  transform: rotate(90deg);
+}
+
+.comp-rp-node-form__optional-content {
+  padding-top: 0.5rem;
+  animation: optionalSlideIn 0.15s ease-out;
+}
+
+@keyframes optionalSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.comp-rp-node-form__select {
+  background-color: transparent;
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: var(--robinpath-radius-md, 0.375rem);
+  color: var(--robinpath-text-main, #d4d4d4);
+  font-size: inherit;
+  font-family: inherit;
+  outline: none;
+  height: 36px;
+}
+
+.comp-rp-node-form__select:focus {
+  border-color: var(--robinpath-border-focus, #60a5fa);
+}
+
+/* .comp-rp-node-form__textarea - identifier only, styles in AutoSizeTextarea.css */
+
+.comp-rp-node-form__code {
+  font-family: var(--robinpath-mono-font, monospace);
+  font-size: inherit;
+}
+
+/* ─── Source / Value labelled columns ─────────────────────────────
+   Wraps the TypeSelector + Value input in small labelled groups so
+   users know which control is which (the old bare "resource" + "value"
+   pair was ambiguous). Only applied when the type selector is shown. */
+.comp-rp-node-form__field-col {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.comp-rp-node-form__field-col--source {
+  /* The grid track is already 150px wide — make this column fill it
+     so the TypeSelector inside doesn't overflow into the value column. */
+  width: 100%;
+  min-width: 0;
+}
+.comp-rp-node-form__field-col--value {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.comp-rp-node-form__sub-label {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--robinpath-text-muted, #6b7280);
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  user-select: none;
+}
+
+/* Inline field error — sits directly under the input, no banner chrome.
+   Matches the enterprise pattern (Linear / GitHub / Notion): single
+   line of red 12px text with a small leading icon. */
+.comp-rp-node-form__error {
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0;
+  margin-top: 0.25rem;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  color: var(--robinpath-accent-red, #dc2626);
+  font-size: 12px;
+  line-height: 1.4;
+  animation: errorFadeIn 0.2s ease-out;
+}
+
+@keyframes errorFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.comp-rp-node-form__error-icon {
+  flex-shrink: 0;
+  width: 12px;
+  height: 12px;
+  color: var(--robinpath-accent-red, #dc2626);
+}
+
+.comp-rp-node-form__error-text {
+  color: var(--robinpath-accent-red, #dc2626);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.comp-rp-node-form__variable-field {
+  padding: 0;
+  background-color: transparent;
+  border-radius: 0;
+  border: none;
+}
+
+.comp-rp-node-form__variable-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
+.comp-rp-node-form__variable-item {
+  display: flex;
+  gap: 0.5rem;
+  align-items: flex-start;
+  position: relative;
+  width: 100%;
+}
+
+.comp-rp-node-form__variable-item-input {
+  width: 100%;
+}
+
+.comp-rp-node-form__variable-item-row {
+  display: flex;
+  align-items: stretch;
+  gap: 1px;
+  width: 100%;
+  border-radius: 0.25rem;
+  transition: box-shadow 0.15s, background-color 0.15s;
+}
+
+.comp-rp-node-form__type-selector-row {
+  display: flex;
+  margin-bottom: 0.25rem;
+}
+
+.comp-rp-node-form__type-selector-row .comp-rp-command-args-form__type-select {
+  width: auto;
+  min-width: 0;
+}
+
+.comp-rp-node-form__variable-item-row.drag-over {
+  box-shadow: 0 0 0 2px var(--robinpath-accent-cyan, #00ffff);
+  background-color: var(--robinpath-accent-cyan-dim, rgba(0, 255, 255, 0.1));
+}
+
+.comp-rp-node-form__variable-item-row.no-type-selector {
+  grid-template-columns: 1fr;
+}
+
+.comp-rp-node-form__variable-item-row.no-type-selector .comp-rp-node-form__variable-item-input-main .robinpath-input,
+.comp-rp-node-form__variable-item-row.no-type-selector .comp-rp-node-form__variable-item-input-main .comp-rp-autosize-textarea {
+  border-radius: var(--robinpath-radius-md, 0.25rem);
+}
+
+/* Variable name input with $ prefix */
+.comp-rp-varname__input-wrapper {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  background-color: transparent;
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: var(--robinpath-radius-md, 0.25rem);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.comp-rp-varname__input-wrapper:hover {
+  border-color: var(--robinpath-border-hover, #52525b);
+}
+
+.comp-rp-varname__input-wrapper:focus-within {
+  border-color: var(--robinpath-border-focus, #60a5fa);
+  box-shadow: 0 0 0 1px var(--robinpath-accent-blue-dim, rgba(96, 165, 250, 0.15));
+}
+
+.comp-rp-varname__prefix {
+  padding-left: 0.75rem;
+  color: var(--robinpath-accent-cyan, #00ffff);
+  font-family: var(--robinpath-mono-font, monospace);
+  font-size: var(--robinpath-font-size-sm, 0.9em);
+  user-select: none;
+}
+
+.comp-rp-varname__input {
+  flex: 1;
+  border: none !important;
+  background: transparent !important;
+  padding-left: 0.25rem !important;
+  box-shadow: none !important;
+}
+
+.comp-rp-varname__input:focus {
+  outline: none !important;
+  box-shadow: none !important;
+}
+
+.comp-rp-node-form__variable-item-input-main {
+  flex: 1;
+  min-width: 0;
+}
+
+/* Adjust radius for unified group */
+.comp-rp-node-form__variable-item-row .comp-rp-node-form__variable-item-input-main .robinpath-input,
+.comp-rp-node-form__variable-item-row .comp-rp-node-form__variable-item-input-main .comp-rp-autosize-textarea,
+.comp-rp-node-form__variable-item-row .comp-rp-node-form__variable-item-input-main .comp-rp-variable-selector__input-wrapper {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.comp-rp-command-args-form__type-select {
+  /* Fill the parent column instead of forcing a fixed 150px which used
+     to overflow into the input column when the column was 130px wide. */
+  width: 100%;
+  min-width: 0;
+  font-size: var(--robinpath-font-size-xs, 0.825rem);
+}
+.comp-rp-command-args-form__type-select .comp-rp-type-selector__trigger {
+  height: 36px;
+  padding: 0 0.5rem;
+  border-right-width: 0;
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+  background-color: transparent;
+}
+
+.comp-rp-command-args-form__type-select--compact .comp-rp-type-selector__trigger {
+  height: 28px;
+  padding: 0 0.375rem;
+  font-size: var(--robinpath-font-size-xs, 0.75rem);
+}
+
+/* Standalone (above-row) type selector — restore right border + radius
+   that the adjacent-input merge style stripped. */
+.comp-rp-node-form__type-selector-row .comp-rp-command-args-form__type-select .comp-rp-type-selector__trigger {
+  border-right-width: 1px;
+  border-top-right-radius: var(--robinpath-radius-md, 0.25rem);
+  border-bottom-right-radius: var(--robinpath-radius-md, 0.25rem);
+}
+
+/* ── Toggle Switch (checkbox formInputType) ── */
+.comp-rp-node-form__toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  cursor: pointer;
+  user-select: none;
+  height: 36px;
+}
+
+.comp-rp-node-form__toggle-input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+
+.comp-rp-node-form__toggle-track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  background-color: var(--robinpath-border-main, #3a3a3a);
+  border-radius: 11px;
+  transition: background-color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.comp-rp-node-form__toggle-input:checked + .comp-rp-node-form__toggle-track {
+  background-color: var(--robinpath-accent-green, #22c55e);
+}
+
+.comp-rp-node-form__toggle-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 18px;
+  height: 18px;
+  background-color: #fff;
+  border-radius: 50%;
+  transition: transform 0.2s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+
+.comp-rp-node-form__toggle-input:checked + .comp-rp-node-form__toggle-track .comp-rp-node-form__toggle-thumb {
+  transform: translateX(18px);
+}
+
+.comp-rp-node-form__toggle-label {
+  font-size: var(--robinpath-font-size-sm, 0.9em);
+  color: var(--robinpath-text-dim, #a1a1aa);
+  font-weight: 500;
+}
+
+.comp-rp-node-form__toggle-input:checked ~ .comp-rp-node-form__toggle-label {
+  color: var(--robinpath-accent-green, #22c55e);
+}
+
+/* ── Select inside form row ── */
+.comp-rp-node-form__variable-item-row .comp-rp-node-form__variable-item-input-main .comp-rp-select__container,
+.comp-rp-node-form__variable-item-row .comp-rp-node-form__variable-item-input-main .robinpath-select {
+  border-top-left-radius: 0;
+  border-bottom-left-radius: 0;
+}
+
+.comp-rp-node-form__variable-item-row.no-type-selector .comp-rp-node-form__variable-item-input-main .comp-rp-select__container,
+.comp-rp-node-form__variable-item-row.no-type-selector .comp-rp-node-form__variable-item-input-main .robinpath-select {
+  border-radius: var(--robinpath-radius-md, 0.25rem);
+}
+
+.comp-rp-node-form__add-button {
+  padding: 0.35rem 0.625rem;
+  border: 1px dashed var(--robinpath-border-dim, rgba(255, 255, 255, 0.12));
+  border-radius: var(--robinpath-radius-md, 0.375rem);
+  color: var(--robinpath-text-dim, #a1a1aa);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  font-size: 0.825rem;
+  font-weight: 500;
+  margin-top: 0.375rem;
+  justify-content: center;
+  background-color: transparent;
+  width: 100%;
+}
+
+.comp-rp-node-form__add-button:hover {
+  border-color: var(--robinpath-accent-green, #86efac);
+  color: var(--robinpath-accent-green, #86efac);
+}

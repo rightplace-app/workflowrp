@@ -1,0 +1,3338 @@
+{
+    "array": {
+        "moduleMetadata": {
+            "slug": "array",
+            "title": "Array",
+            "summary": "Sequential collection operations: indexing, slice, sort, search, keys/values.",
+            "category": "core",
+            "version": "1.0.0",
+            "status": "stable",
+            "operationGroups": {
+                "access": {
+                    "title": "Access",
+                    "description": "Read elements, length, keys, and values without mutation.",
+                    "order": 1
+                },
+                "mutate": {
+                    "title": "Mutate",
+                    "description": "Set, push, pop, shift, unshift — return a modified copy.",
+                    "order": 2
+                },
+                "query": {
+                    "title": "Query",
+                    "description": "Search, deduplicate, sort, and reverse.",
+                    "order": 3
+                },
+                "slice": {
+                    "title": "Slice & combine",
+                    "description": "Slice, concatenate, and flatten arrays.",
+                    "order": 4
+                },
+                "construct": {
+                    "title": "Construct",
+                    "description": "Build new arrays from ranges, args, or by joining to a string.",
+                    "order": 5
+                }
+            },
+            "methods": [
+                "length",
+                "get",
+                "set",
+                "push",
+                "pop",
+                "shift",
+                "unshift",
+                "slice",
+                "concat",
+                "reverse",
+                "sort",
+                "indexOf",
+                "contains",
+                "unique",
+                "flatten",
+                "first",
+                "last",
+                "range",
+                "keys",
+                "values",
+                "join",
+                "create"
+            ]
+        },
+        "functionMetadata": {
+            "length": {
+                "title": "Array length",
+                "group": "access",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Array whose element count is returned."
+                    }
+                ],
+                "returnType": "int",
+                "example": "array.length $items"
+            },
+            "get": {
+                "title": "Get element at index",
+                "group": "access",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Source array."
+                    },
+                    {
+                        "name": "index",
+                        "dataType": "int",
+                        "required": true,
+                        "description": "0-based position to read."
+                    }
+                ],
+                "returnType": "any",
+                "returnDescription": "Element at index, or null if out of range.",
+                "example": "array.get $items 0"
+            },
+            "set": {
+                "title": "Set element at index",
+                "summary": "Returns a new array with the element replaced.",
+                "group": "mutate",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Source array."
+                    },
+                    {
+                        "name": "index",
+                        "dataType": "int",
+                        "required": true,
+                        "description": "0-based position to overwrite."
+                    },
+                    {
+                        "name": "value",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "New value at that index."
+                    }
+                ],
+                "returnType": "array",
+                "example": "array.set $items 0 \"new\""
+            },
+            "push": {
+                "title": "Push (append)",
+                "summary": "Append a value at the end. Returns the modified array.",
+                "group": "mutate",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Source array."
+                    },
+                    {
+                        "name": "value",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value to append at the end."
+                    }
+                ],
+                "returnType": "array",
+                "example": "array.push $items \"new\""
+            },
+            "pop": {
+                "title": "Pop (remove last)",
+                "group": "mutate",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Source array. The last element is removed and returned."
+                    }
+                ],
+                "returnType": "any",
+                "example": "array.pop $items"
+            },
+            "shift": {
+                "title": "Shift (remove first)",
+                "group": "mutate",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Source array. The first element is removed and returned."
+                    }
+                ],
+                "returnType": "any",
+                "example": "array.shift $items"
+            },
+            "unshift": {
+                "title": "Unshift (prepend)",
+                "group": "mutate",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Source array."
+                    },
+                    {
+                        "name": "value",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value to insert at the start."
+                    }
+                ],
+                "returnType": "array",
+                "example": "array.unshift $items \"first\""
+            },
+            "slice": {
+                "title": "Slice [start, end)",
+                "summary": "JS-style slice; end is exclusive.",
+                "group": "slice",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Source array."
+                    },
+                    {
+                        "name": "start",
+                        "dataType": "int",
+                        "required": true,
+                        "description": "Inclusive start index. Negative values count from the end."
+                    },
+                    {
+                        "name": "end",
+                        "dataType": "int",
+                        "required": false,
+                        "description": "Exclusive end index. Negative values count from the end. Omit to slice to the end."
+                    }
+                ],
+                "returnType": "array",
+                "examples": [
+                    {
+                        "title": "Middle slice",
+                        "code": "array.slice $items 1 3"
+                    },
+                    {
+                        "title": "From index",
+                        "code": "array.slice $items 2"
+                    },
+                    {
+                        "title": "Negative end",
+                        "code": "array.slice $items 0 -1"
+                    }
+                ],
+                "example": "array.slice $items 1 3"
+            },
+            "concat": {
+                "title": "Concatenate arrays",
+                "summary": "Merge multiple arrays into one (variadic).",
+                "group": "slice",
+                "parameters": [
+                    {
+                        "name": "arrays",
+                        "dataType": "array",
+                        "variadic": true,
+                        "required": true,
+                        "description": "Two or more arrays to merge in order."
+                    }
+                ],
+                "returnType": "array",
+                "example": "array.concat $a $b $c"
+            },
+            "reverse": {
+                "title": "Reverse",
+                "group": "query",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Source array. A reversed copy is returned."
+                    }
+                ],
+                "returnType": "array",
+                "example": "array.reverse [1,2,3]"
+            },
+            "sort": {
+                "title": "Sort ascending",
+                "group": "query",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Source array. A sorted ascending copy is returned."
+                    }
+                ],
+                "returnType": "array",
+                "example": "array.sort [3,1,2]"
+            },
+            "indexOf": {
+                "title": "First index of value",
+                "group": "query",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Array to search."
+                    },
+                    {
+                        "name": "value",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value to look for using strict comparison (===)."
+                    }
+                ],
+                "returnType": "int",
+                "returnDescription": "0-based index of first match (strict ===), or -1 if not found.",
+                "example": "array.indexOf $items \"needle\""
+            },
+            "contains": {
+                "title": "Contains value",
+                "group": "query",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Array to search."
+                    },
+                    {
+                        "name": "value",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value to look for using strict comparison (===)."
+                    }
+                ],
+                "returnType": "bool",
+                "example": "array.contains $items 42"
+            },
+            "unique": {
+                "title": "Unique values",
+                "summary": "Remove duplicates and reindex.",
+                "group": "query",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Source array. Duplicate values are removed and keys reindexed."
+                    }
+                ],
+                "returnType": "array",
+                "example": "array.unique [1,2,2,3]"
+            },
+            "flatten": {
+                "title": "Flatten nested arrays",
+                "summary": "Recursively flatten to a single-level array.",
+                "group": "slice",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Array with any level of nesting. All leaf values are returned in a single flat array."
+                    }
+                ],
+                "returnType": "array",
+                "example": "array.flatten [[1,[2,3]],4]"
+            },
+            "first": {
+                "title": "First element",
+                "group": "access",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Source array. The first element is returned without modifying the array."
+                    }
+                ],
+                "returnType": "any",
+                "example": "array.first $items"
+            },
+            "last": {
+                "title": "Last element",
+                "group": "access",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Source array. The last element is returned without modifying the array."
+                    }
+                ],
+                "returnType": "any",
+                "example": "array.last $items"
+            },
+            "range": {
+                "title": "Numeric range",
+                "summary": "Generate an inclusive numeric range.",
+                "group": "construct",
+                "parameters": [
+                    {
+                        "name": "start",
+                        "dataType": "int",
+                        "required": false,
+                        "default": 0,
+                        "description": "First value in the range (inclusive)."
+                    },
+                    {
+                        "name": "end",
+                        "dataType": "int",
+                        "required": false,
+                        "default": 10,
+                        "description": "Last value in the range (inclusive)."
+                    },
+                    {
+                        "name": "step",
+                        "dataType": "int",
+                        "required": false,
+                        "default": 1,
+                        "description": "Increment between values. Cannot be 0. Use a negative value when end < start."
+                    }
+                ],
+                "returnType": "int[]",
+                "examples": [
+                    {
+                        "title": "1..5",
+                        "code": "array.range 1 5"
+                    },
+                    {
+                        "title": "Even numbers",
+                        "code": "array.range 0 10 2"
+                    },
+                    {
+                        "title": "Descending",
+                        "code": "array.range 5 1 -1"
+                    }
+                ],
+                "example": "array.range 1 5"
+            },
+            "keys": {
+                "title": "Keys",
+                "group": "access",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Array or object whose keys are returned."
+                    }
+                ],
+                "returnType": "any[]",
+                "example": "array.keys {\"a\": 1, \"b\": 2}"
+            },
+            "values": {
+                "title": "Values",
+                "group": "access",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Array or object whose values are returned."
+                    }
+                ],
+                "returnType": "any[]",
+                "example": "array.values {\"a\": 1, \"b\": 2}"
+            },
+            "join": {
+                "title": "Join into string",
+                "group": "construct",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Array whose elements will be stringified and concatenated."
+                    },
+                    {
+                        "name": "separator",
+                        "dataType": "string",
+                        "required": false,
+                        "default": ",",
+                        "description": "String inserted between elements."
+                    }
+                ],
+                "returnType": "string",
+                "examples": [
+                    {
+                        "title": "CSV",
+                        "code": "array.join [1,2,3] \",\""
+                    },
+                    {
+                        "title": "Path parts",
+                        "code": "array.join [\"a\",\"b\",\"c\"] \"/\""
+                    }
+                ],
+                "example": "array.join [1,2,3] \",\""
+            },
+            "create": {
+                "title": "Create from args",
+                "summary": "Build an array from variadic arguments.",
+                "group": "construct",
+                "parameters": [
+                    {
+                        "name": "values",
+                        "dataType": "any",
+                        "variadic": true,
+                        "required": false,
+                        "description": "Zero or more values to wrap into a new array."
+                    }
+                ],
+                "returnType": "array",
+                "example": "array.create 1 2 3"
+            }
+        }
+    },
+    "crypto": {
+        "moduleMetadata": {
+            "slug": "crypto",
+            "title": "Crypto",
+            "summary": "Hashing, HMAC, base64 encoding/decoding, and UUID v4 generation. No symmetric encryption.",
+            "category": "core",
+            "version": "1.0.0",
+            "status": "stable",
+            "operationGroups": {
+                "hash": {
+                    "title": "Hash",
+                    "description": "Cryptographic digests, including keyed HMACs.",
+                    "order": 1
+                },
+                "encode": {
+                    "title": "Encode",
+                    "description": "Base64 encoding and decoding.",
+                    "order": 2
+                },
+                "generate": {
+                    "title": "Generate",
+                    "description": "Generate UUIDs and other random tokens.",
+                    "order": 3
+                }
+            },
+            "methods": [
+                "hash",
+                "hmac",
+                "base64Encode",
+                "base64Decode",
+                "uuid"
+            ]
+        },
+        "functionMetadata": {
+            "hash": {
+                "title": "Hash",
+                "summary": "Cryptographic hash digest (hex-encoded). Default sha256.",
+                "group": "hash",
+                "parameters": [
+                    {
+                        "name": "data",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Input to hash. Binary-safe; pass raw bytes if needed (no encoding is applied before hashing)."
+                    },
+                    {
+                        "name": "algorithm",
+                        "dataType": "string",
+                        "required": false,
+                        "default": "sha256",
+                        "description": "Digest algorithm. Defaults to sha256.",
+                        "formInputType": "select",
+                        "choices": [
+                            "md5",
+                            "sha1",
+                            "sha256",
+                            "sha512",
+                            "sha3-256",
+                            "sha3-512"
+                        ]
+                    }
+                ],
+                "returnType": "string",
+                "returnDescription": "Hex digest, or \"error: unsupported hash algorithm\" if invalid.",
+                "example": "crypto.hash \"password\" \"sha256\"",
+                "examples": [
+                    {
+                        "title": "SHA-256 of a string",
+                        "code": "crypto.hash \"hello\" \"sha256\""
+                    },
+                    {
+                        "title": "SHA-3 512-bit digest",
+                        "code": "crypto.hash $payload \"sha3-512\""
+                    }
+                ]
+            },
+            "hmac": {
+                "title": "HMAC signature",
+                "summary": "Keyed hash-based message authentication code.",
+                "group": "hash",
+                "parameters": [
+                    {
+                        "name": "data",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Payload to sign. Binary-safe; pass raw bytes if needed."
+                    },
+                    {
+                        "name": "key",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Secret key. Pass via credential.field, never inline a literal value in scripts."
+                    },
+                    {
+                        "name": "algorithm",
+                        "dataType": "string",
+                        "required": false,
+                        "default": "sha256",
+                        "description": "HMAC digest algorithm. Defaults to sha256.",
+                        "formInputType": "select",
+                        "choices": [
+                            "md5",
+                            "sha1",
+                            "sha256",
+                            "sha512",
+                            "sha3-256",
+                            "sha3-512"
+                        ]
+                    }
+                ],
+                "returnType": "string",
+                "example": "crypto.hmac $body $secret \"sha256\"",
+                "examples": [
+                    {
+                        "title": "Sign a webhook payload",
+                        "code": "crypto.hmac $body credential.stripe.webhook_secret \"sha256\""
+                    },
+                    {
+                        "title": "Verify a GitHub signature",
+                        "code": "crypto.hmac $rawBody credential.github.secret \"sha256\""
+                    }
+                ]
+            },
+            "base64Encode": {
+                "title": "Base64 encode",
+                "group": "encode",
+                "parameters": [
+                    {
+                        "name": "data",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Bytes to encode. Binary-safe input."
+                    }
+                ],
+                "returnType": "string",
+                "example": "crypto.base64Encode \"hello\""
+            },
+            "base64Decode": {
+                "title": "Base64 decode (strict)",
+                "group": "encode",
+                "parameters": [
+                    {
+                        "name": "data",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Base64-encoded string. Strict mode: any characters outside the base64 alphabet cause the function to error out."
+                    }
+                ],
+                "returnType": "string",
+                "returnDescription": "Decoded string, or \"error: invalid base64 input\" on bad input.",
+                "example": "crypto.base64Decode \"aGVsbG8=\""
+            },
+            "uuid": {
+                "title": "UUID v4",
+                "summary": "RFC 4122 random UUID; cryptographically secure via random_bytes.",
+                "group": "generate",
+                "parameters": [],
+                "returnType": "string",
+                "example": "crypto.uuid"
+            }
+        }
+    },
+    "env": {
+        "moduleMetadata": {
+            "slug": "env",
+            "title": "Environment",
+            "summary": "Process environment variable access. Hosts often override env.get to read from a credential vault.",
+            "category": "core",
+            "version": "1.0.0",
+            "status": "stable",
+            "operationGroups": {
+                "read": {
+                    "title": "Read",
+                    "description": "Read env variables and test for their existence.",
+                    "order": 1
+                },
+                "write": {
+                    "title": "Write",
+                    "description": "Set env variables for the current process.",
+                    "order": 2
+                }
+            },
+            "methods": [
+                "get",
+                "set",
+                "has"
+            ]
+        },
+        "functionMetadata": {
+            "get": {
+                "title": "Get env variable",
+                "summary": "Read an env variable; returns the default if not set.",
+                "group": "read",
+                "parameters": [
+                    {
+                        "name": "name",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Environment variable name. Standard env var naming: letters, digits, and underscores; cannot start with a digit.",
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    },
+                    {
+                        "name": "default",
+                        "dataType": "any",
+                        "required": false,
+                        "description": "Value returned when the variable is not set."
+                    }
+                ],
+                "returnType": "any",
+                "example": "env.get \"PATH\" \"/bin\""
+            },
+            "set": {
+                "title": "Set env variable",
+                "summary": "Set an env variable in the current process. Does not persist or affect $_ENV / $_SERVER.",
+                "group": "write",
+                "parameters": [
+                    {
+                        "name": "name",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Environment variable name. Standard env var naming: letters, digits, and underscores; cannot start with a digit.",
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    },
+                    {
+                        "name": "value",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "New value to assign. Only affects the current process; does not persist after the script ends and is not propagated to $_ENV or $_SERVER."
+                    }
+                ],
+                "returnType": "bool",
+                "returnDescription": "true on success.",
+                "example": "env.set \"MY_VAR\" \"value\"",
+                "sideEffects": [
+                    "modifies_environment"
+                ]
+            },
+            "has": {
+                "title": "Env variable exists",
+                "group": "read",
+                "parameters": [
+                    {
+                        "name": "name",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Environment variable name. Standard env var naming: letters, digits, and underscores; cannot start with a digit.",
+                        "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                    }
+                ],
+                "returnType": "bool",
+                "description": "Returns true when the variable is defined (even if its value is an empty string).",
+                "example": "env.has \"HOME\""
+            }
+        }
+    },
+    "file": {
+        "moduleMetadata": {
+            "slug": "file",
+            "title": "File",
+            "summary": "Local filesystem read/write/append/delete operations.",
+            "category": "core",
+            "version": "1.0.0",
+            "status": "stable",
+            "operationGroups": {
+                "read": {
+                    "title": "Read",
+                    "description": "Read file contents and check for existence.",
+                    "order": 1
+                },
+                "write": {
+                    "title": "Write",
+                    "description": "Write or append to files.",
+                    "order": 2
+                },
+                "delete": {
+                    "title": "Delete",
+                    "description": "Remove files from disk.",
+                    "order": 3
+                }
+            },
+            "methods": [
+                "read",
+                "write",
+                "exists",
+                "delete",
+                "append"
+            ]
+        },
+        "functionMetadata": {
+            "read": {
+                "title": "Read file",
+                "summary": "Read full contents of a text file.",
+                "group": "read",
+                "parameters": [
+                    {
+                        "name": "path",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "path",
+                        "description": "Filesystem path to the target file. Absolute paths are recommended; no sandboxing is applied, so the script can reach anything the PHP process can."
+                    }
+                ],
+                "returnType": "string",
+                "returnDescription": "File contents as string, or {error} object on failure.",
+                "example": "file.read \"/tmp/data.txt\"",
+                "sideEffects": [
+                    "reads_filesystem"
+                ]
+            },
+            "write": {
+                "title": "Write file",
+                "summary": "Overwrite a file with new contents. Parent directory must exist.",
+                "group": "write",
+                "parameters": [
+                    {
+                        "name": "path",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "path",
+                        "description": "Filesystem path to the target file. Absolute paths are recommended; no sandboxing is applied, so the script can reach anything the PHP process can."
+                    },
+                    {
+                        "name": "contents",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "textarea",
+                        "description": "Plain text to write. Binary writes should be base64-encoded first and decoded by the consumer."
+                    }
+                ],
+                "returnType": "bool",
+                "returnDescription": "true on success, or {error} object on failure.",
+                "example": "file.write \"/tmp/out.txt\" \"hello\"",
+                "sideEffects": [
+                    "writes_filesystem"
+                ]
+            },
+            "exists": {
+                "title": "File exists",
+                "group": "read",
+                "parameters": [
+                    {
+                        "name": "path",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "path",
+                        "description": "Filesystem path to the target file. Absolute paths are recommended; no sandboxing is applied, so the script can reach anything the PHP process can."
+                    }
+                ],
+                "returnType": "bool",
+                "description": "Returns true when the path exists and is reachable by the PHP process.",
+                "example": "file.exists \"/tmp/test.txt\""
+            },
+            "delete": {
+                "title": "Delete file",
+                "group": "delete",
+                "parameters": [
+                    {
+                        "name": "path",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "path",
+                        "description": "Filesystem path to the target file. Absolute paths are recommended; no sandboxing is applied, so the script can reach anything the PHP process can."
+                    }
+                ],
+                "returnType": "bool",
+                "returnDescription": "true on success, or {error} object on failure.",
+                "example": "file.delete \"/tmp/old.txt\"",
+                "sideEffects": [
+                    "deletes_filesystem"
+                ]
+            },
+            "append": {
+                "title": "Append to file",
+                "summary": "Append contents; creates the file if it does not exist.",
+                "group": "write",
+                "parameters": [
+                    {
+                        "name": "path",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "path",
+                        "description": "Filesystem path to the target file. Absolute paths are recommended; no sandboxing is applied, so the script can reach anything the PHP process can."
+                    },
+                    {
+                        "name": "contents",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "textarea",
+                        "description": "Plain text to append. Binary writes should be base64-encoded first and decoded by the consumer."
+                    }
+                ],
+                "returnType": "bool",
+                "returnDescription": "true on success, or {error} object on failure.",
+                "example": "file.append \"/tmp/log.txt\" \"line\\n\"",
+                "sideEffects": [
+                    "writes_filesystem"
+                ]
+            }
+        }
+    },
+    "http": {
+        "moduleMetadata": {
+            "slug": "http",
+            "title": "HTTP",
+            "summary": "HTTP client: GET, POST, PUT, PATCH, DELETE, HEAD with auto-JSON parsing.",
+            "category": "core",
+            "version": "1.0.0",
+            "status": "stable",
+            "operationGroups": {
+                "read": {
+                    "title": "Read",
+                    "description": "Safe, idempotent reads (GET, HEAD).",
+                    "order": 1
+                },
+                "write": {
+                    "title": "Write",
+                    "description": "Create or update resources (POST, PUT, PATCH).",
+                    "order": 2
+                },
+                "delete": {
+                    "title": "Delete",
+                    "description": "Remove resources.",
+                    "order": 3
+                }
+            },
+            "methods": [
+                "get",
+                "post",
+                "put",
+                "patch",
+                "delete",
+                "head"
+            ]
+        },
+        "functionMetadata": {
+            "get": {
+                "title": "HTTP GET",
+                "summary": "30s timeout, follows up to 5 redirects, auto-parses JSON response.",
+                "group": "read",
+                "parameters": [
+                    {
+                        "name": "url",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "url",
+                        "pattern": "^https?://",
+                        "description": "Full URL including protocol (http:// or https://). HTTPS strongly preferred whenever credentials or sensitive data are sent.",
+                        "placeholder": "https://api.example.com/users"
+                    },
+                    {
+                        "name": "headers",
+                        "dataType": "object",
+                        "required": false,
+                        "formInputType": "json",
+                        "description": "Map of request header names to values. Example: {Authorization: \"Bearer abc123\", Accept: \"application/json\"}."
+                    }
+                ],
+                "returnType": "object",
+                "returnDescription": "{status: int, body: any, headers: object} | {error: string}",
+                "example": "http.get \"https://api.example.com/users\"",
+                "examples": [
+                    {
+                        "title": "Simple GET",
+                        "code": "http.get \"https://api.example.com/users\""
+                    },
+                    {
+                        "title": "With auth header",
+                        "code": "http.get \"https://api.example.com/me\" {Authorization: \"Bearer $token\"}"
+                    },
+                    {
+                        "title": "With error check",
+                        "code": "set $resp as http.get \"https://api.example.com/data\"\nif $resp.error then\n  log \"failed:\" $resp.error\nendif"
+                    }
+                ],
+                "sideEffects": [
+                    "makes_http_call"
+                ]
+            },
+            "post": {
+                "title": "HTTP POST",
+                "summary": "Arrays/objects auto-JSON-encoded; sets Content-Type to application/json.",
+                "group": "write",
+                "parameters": [
+                    {
+                        "name": "url",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "url",
+                        "pattern": "^https?://",
+                        "description": "Full URL including protocol (http:// or https://). HTTPS strongly preferred whenever credentials or sensitive data are sent.",
+                        "placeholder": "https://api.example.com/users"
+                    },
+                    {
+                        "name": "body",
+                        "dataType": "any",
+                        "required": false,
+                        "formInputType": "json",
+                        "description": "Request body. Arrays/objects are auto-encoded as JSON and Content-Type is set to application/json; strings are sent verbatim."
+                    },
+                    {
+                        "name": "headers",
+                        "dataType": "object",
+                        "required": false,
+                        "formInputType": "json",
+                        "description": "Map of request header names to values. Example: {Authorization: \"Bearer abc123\", Accept: \"application/json\"}."
+                    }
+                ],
+                "returnType": "object",
+                "returnDescription": "{status: int, body: any, headers: object} | {error: string}",
+                "example": "http.post \"https://api.example.com/data\" {name: \"test\"}",
+                "examples": [
+                    {
+                        "title": "JSON API",
+                        "code": "http.post \"https://api.example.com/users\" {name: \"Alice\"} {Authorization: \"Bearer $token\"}"
+                    },
+                    {
+                        "title": "Form-encoded body",
+                        "code": "http.post \"https://api.example.com/form\" \"key=value&x=1\" {Content-Type: \"application/x-www-form-urlencoded\"}"
+                    },
+                    {
+                        "title": "With error check",
+                        "code": "set $resp as http.post \"https://api.example.com/data\" $payload\nif $resp.status >= 400 then\n  log \"error:\" $resp.body\nendif"
+                    }
+                ],
+                "sideEffects": [
+                    "makes_http_call"
+                ]
+            },
+            "put": {
+                "title": "HTTP PUT",
+                "summary": "Idempotent replace. Arrays/objects auto-JSON-encoded.",
+                "group": "write",
+                "parameters": [
+                    {
+                        "name": "url",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "url",
+                        "pattern": "^https?://",
+                        "description": "Full URL including protocol (http:// or https://). HTTPS strongly preferred whenever credentials or sensitive data are sent.",
+                        "placeholder": "https://api.example.com/users"
+                    },
+                    {
+                        "name": "body",
+                        "dataType": "any",
+                        "required": false,
+                        "formInputType": "json",
+                        "description": "Request body. Arrays/objects are auto-encoded as JSON and Content-Type is set to application/json; strings are sent verbatim."
+                    },
+                    {
+                        "name": "headers",
+                        "dataType": "object",
+                        "required": false,
+                        "formInputType": "json",
+                        "description": "Map of request header names to values. Example: {Authorization: \"Bearer abc123\", Accept: \"application/json\"}."
+                    }
+                ],
+                "returnType": "object",
+                "returnDescription": "{status: int, body: any, headers: object} | {error: string}",
+                "example": "http.put \"https://api.example.com/1\" {updated: true}",
+                "examples": [
+                    {
+                        "title": "Replace resource",
+                        "code": "http.put \"https://api.example.com/users/42\" {name: \"Bob\", active: true}"
+                    },
+                    {
+                        "title": "With auth",
+                        "code": "http.put \"https://api.example.com/users/42\" $userData {Authorization: \"Bearer $token\"}"
+                    }
+                ],
+                "sideEffects": [
+                    "makes_http_call"
+                ]
+            },
+            "patch": {
+                "title": "HTTP PATCH",
+                "summary": "Partial update. Arrays/objects auto-JSON-encoded.",
+                "group": "write",
+                "parameters": [
+                    {
+                        "name": "url",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "url",
+                        "pattern": "^https?://",
+                        "description": "Full URL including protocol (http:// or https://). HTTPS strongly preferred whenever credentials or sensitive data are sent.",
+                        "placeholder": "https://api.example.com/users"
+                    },
+                    {
+                        "name": "body",
+                        "dataType": "any",
+                        "required": false,
+                        "formInputType": "json",
+                        "description": "Request body. Arrays/objects are auto-encoded as JSON and Content-Type is set to application/json; strings are sent verbatim."
+                    },
+                    {
+                        "name": "headers",
+                        "dataType": "object",
+                        "required": false,
+                        "formInputType": "json",
+                        "description": "Map of request header names to values. Example: {Authorization: \"Bearer abc123\", Accept: \"application/json\"}."
+                    }
+                ],
+                "returnType": "object",
+                "returnDescription": "{status: int, body: any, headers: object} | {error: string}",
+                "example": "http.patch \"https://api.example.com/1\" {field: \"value\"}",
+                "examples": [
+                    {
+                        "title": "Patch one field",
+                        "code": "http.patch \"https://api.example.com/users/42\" {active: false}"
+                    },
+                    {
+                        "title": "With auth",
+                        "code": "http.patch \"https://api.example.com/users/42\" {name: \"Bob\"} {Authorization: \"Bearer $token\"}"
+                    }
+                ],
+                "sideEffects": [
+                    "makes_http_call"
+                ]
+            },
+            "delete": {
+                "title": "HTTP DELETE",
+                "summary": "Remove a resource.",
+                "group": "delete",
+                "parameters": [
+                    {
+                        "name": "url",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "url",
+                        "pattern": "^https?://",
+                        "description": "Full URL including protocol (http:// or https://). HTTPS strongly preferred whenever credentials or sensitive data are sent.",
+                        "placeholder": "https://api.example.com/users"
+                    },
+                    {
+                        "name": "headers",
+                        "dataType": "object",
+                        "required": false,
+                        "formInputType": "json",
+                        "description": "Map of request header names to values. Example: {Authorization: \"Bearer abc123\", Accept: \"application/json\"}."
+                    }
+                ],
+                "returnType": "object",
+                "returnDescription": "{status: int, body: any, headers: object} | {error: string}",
+                "example": "http.delete \"https://api.example.com/1\"",
+                "examples": [
+                    {
+                        "title": "Simple DELETE",
+                        "code": "http.delete \"https://api.example.com/users/42\""
+                    },
+                    {
+                        "title": "With auth",
+                        "code": "http.delete \"https://api.example.com/users/42\" {Authorization: \"Bearer $token\"}"
+                    }
+                ],
+                "sideEffects": [
+                    "makes_http_call"
+                ]
+            },
+            "head": {
+                "title": "HTTP HEAD",
+                "summary": "Like GET but does not return a response body.",
+                "group": "read",
+                "parameters": [
+                    {
+                        "name": "url",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "url",
+                        "pattern": "^https?://",
+                        "description": "Full URL including protocol (http:// or https://). HTTPS strongly preferred whenever credentials or sensitive data are sent.",
+                        "placeholder": "https://api.example.com/users"
+                    },
+                    {
+                        "name": "headers",
+                        "dataType": "object",
+                        "required": false,
+                        "formInputType": "json",
+                        "description": "Map of request header names to values. Example: {Authorization: \"Bearer abc123\", Accept: \"application/json\"}."
+                    }
+                ],
+                "returnType": "object",
+                "returnDescription": "{status: int, body: any, headers: object} | {error: string}",
+                "example": "http.head \"https://api.example.com\"",
+                "examples": [
+                    {
+                        "title": "Probe a URL",
+                        "code": "http.head \"https://example.com/big-file.zip\""
+                    },
+                    {
+                        "title": "Check status only",
+                        "code": "set $resp as http.head \"https://example.com\"\nlog \"status:\" $resp.status"
+                    }
+                ],
+                "sideEffects": [
+                    "makes_http_call"
+                ]
+            }
+        }
+    },
+    "json": {
+        "moduleMetadata": {
+            "slug": "json",
+            "title": "JSON",
+            "summary": "JSON parse, stringify (with pretty-print), and validation.",
+            "category": "core",
+            "version": "1.0.0",
+            "status": "stable",
+            "operationGroups": {
+                "serialize": {
+                    "title": "Serialize",
+                    "description": "Encode PHP values into JSON strings.",
+                    "order": 1
+                },
+                "parse": {
+                    "title": "Parse",
+                    "description": "Decode or validate JSON-encoded text.",
+                    "order": 2
+                }
+            },
+            "methods": [
+                "parse",
+                "stringify",
+                "isValid"
+            ]
+        },
+        "functionMetadata": {
+            "parse": {
+                "title": "Parse JSON",
+                "summary": "Decode a JSON string. Throws RuntimeException on invalid JSON.",
+                "group": "parse",
+                "parameters": [
+                    {
+                        "name": "text",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "textarea",
+                        "description": "A JSON-encoded string. Throws RuntimeException on invalid JSON — wrap with json.isValid first when input is untrusted."
+                    }
+                ],
+                "returnType": "any",
+                "example": "json.parse \"{\\\"a\\\":1}\"",
+                "examples": [
+                    {
+                        "title": "Parse object",
+                        "code": "json.parse \"{\\\"name\\\":\\\"Alice\\\",\\\"age\\\":30}\""
+                    },
+                    {
+                        "title": "Guard against invalid input",
+                        "code": "if json.isValid $raw then\n  set $data as json.parse $raw\nendif"
+                    }
+                ],
+                "errors": {
+                    "json_parse_error": "Thrown when input is not valid JSON."
+                }
+            },
+            "stringify": {
+                "title": "Stringify",
+                "summary": "Serialize any value to a JSON string. Optional indent for pretty-print.",
+                "group": "serialize",
+                "parameters": [
+                    {
+                        "name": "value",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value to serialise. Accepts scalars, arrays, and objects."
+                    },
+                    {
+                        "name": "indent",
+                        "dataType": "int",
+                        "required": false,
+                        "min": 0,
+                        "max": 10,
+                        "description": "Spaces per indent level. 0 = compact, 2 = standard pretty-print."
+                    }
+                ],
+                "returnType": "string",
+                "example": "json.stringify {a: 1, b: 2} 2",
+                "examples": [
+                    {
+                        "title": "Compact",
+                        "code": "json.stringify {a: 1, b: 2}"
+                    },
+                    {
+                        "title": "Pretty-print",
+                        "code": "json.stringify $config 2"
+                    }
+                ],
+                "errors": {
+                    "json_stringify_error": "Thrown when value cannot be encoded."
+                }
+            },
+            "isValid": {
+                "title": "Is valid JSON",
+                "summary": "Non-throwing validity check.",
+                "group": "parse",
+                "parameters": [
+                    {
+                        "name": "text",
+                        "dataType": "string",
+                        "required": true,
+                        "formInputType": "textarea",
+                        "description": "String to test. Returns false rather than throwing on invalid input."
+                    }
+                ],
+                "returnType": "bool",
+                "example": "json.isValid \"{bad json}\""
+            }
+        }
+    },
+    "math": {
+        "moduleMetadata": {
+            "slug": "math",
+            "title": "Math",
+            "summary": "Arithmetic, rounding, trigonometry, and math constants.",
+            "category": "core",
+            "version": "1.0.0",
+            "status": "stable",
+            "operationGroups": {
+                "arithmetic": {
+                    "title": "Arithmetic",
+                    "description": "Basic arithmetic: add, subtract, multiply, divide, modulo.",
+                    "order": 1
+                },
+                "rounding": {
+                    "title": "Rounding",
+                    "description": "Floor, ceiling, round to precision, absolute value.",
+                    "order": 2
+                },
+                "comparison": {
+                    "title": "Comparison",
+                    "description": "Find the minimum or maximum of a set of numbers.",
+                    "order": 3
+                },
+                "power": {
+                    "title": "Power & roots",
+                    "description": "Exponentiation and square root.",
+                    "order": 4
+                },
+                "trig": {
+                    "title": "Trigonometry",
+                    "description": "Sine, cosine, and tangent (radians).",
+                    "order": 5
+                },
+                "constants": {
+                    "title": "Constants",
+                    "description": "Mathematical constants such as pi and Euler's number.",
+                    "order": 6
+                },
+                "random": {
+                    "title": "Random",
+                    "description": "Random number generation.",
+                    "order": 7
+                }
+            },
+            "methods": [
+                "add",
+                "subtract",
+                "multiply",
+                "divide",
+                "mod",
+                "modulo",
+                "pow",
+                "power",
+                "sqrt",
+                "abs",
+                "floor",
+                "ceil",
+                "round",
+                "min",
+                "max",
+                "random",
+                "sin",
+                "cos",
+                "tan",
+                "pi",
+                "e"
+            ]
+        },
+        "functionMetadata": {
+            "add": {
+                "title": "Add",
+                "summary": "Sum all arguments (variadic). Non-numeric values count as 0.",
+                "group": "arithmetic",
+                "parameters": [
+                    {
+                        "name": "values",
+                        "dataType": "number",
+                        "variadic": true,
+                        "required": true,
+                        "description": "Numbers to sum."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.add 1 2 3"
+            },
+            "subtract": {
+                "title": "Subtract",
+                "summary": "a - b. Missing args default to 0.",
+                "group": "arithmetic",
+                "parameters": [
+                    {
+                        "name": "a",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Minuend."
+                    },
+                    {
+                        "name": "b",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Subtrahend."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.subtract 10 3"
+            },
+            "multiply": {
+                "title": "Multiply",
+                "summary": "Product of all arguments (variadic). Non-numeric values count as 1.",
+                "group": "arithmetic",
+                "parameters": [
+                    {
+                        "name": "values",
+                        "dataType": "number",
+                        "variadic": true,
+                        "required": true,
+                        "description": "Numbers to multiply together."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.multiply 2 3 4"
+            },
+            "divide": {
+                "title": "Divide",
+                "summary": "a / b. Throws RuntimeException on division by zero.",
+                "group": "arithmetic",
+                "parameters": [
+                    {
+                        "name": "a",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Dividend."
+                    },
+                    {
+                        "name": "b",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Divisor — must not be zero."
+                    }
+                ],
+                "returnType": "number",
+                "returnDescription": "Quotient as float.",
+                "example": "math.divide 10 2",
+                "errors": {
+                    "division_by_zero": "Thrown when b == 0."
+                }
+            },
+            "mod": {
+                "title": "Modulo",
+                "summary": "Remainder of a / b.",
+                "group": "arithmetic",
+                "parameters": [
+                    {
+                        "name": "a",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Dividend."
+                    },
+                    {
+                        "name": "b",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Divisor."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.mod 17 5"
+            },
+            "modulo": {
+                "title": "Modulo (alias of mod)",
+                "group": "arithmetic",
+                "parameters": [
+                    {
+                        "name": "a",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Dividend."
+                    },
+                    {
+                        "name": "b",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Divisor."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.modulo 17 5"
+            },
+            "pow": {
+                "title": "Power",
+                "summary": "base raised to the power of exponent.",
+                "group": "power",
+                "parameters": [
+                    {
+                        "name": "base",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Base number."
+                    },
+                    {
+                        "name": "exponent",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Exponent the base is raised to."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.pow 2 8"
+            },
+            "power": {
+                "title": "Power (alias of pow)",
+                "group": "power",
+                "parameters": [
+                    {
+                        "name": "base",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Base number."
+                    },
+                    {
+                        "name": "exponent",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Exponent the base is raised to."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.power 2 8"
+            },
+            "sqrt": {
+                "title": "Square root",
+                "group": "power",
+                "parameters": [
+                    {
+                        "name": "n",
+                        "dataType": "number",
+                        "required": true,
+                        "min": 0,
+                        "description": "Non-negative number. Negative input would produce a complex result and returns NAN."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.sqrt 16"
+            },
+            "abs": {
+                "title": "Absolute value",
+                "group": "rounding",
+                "parameters": [
+                    {
+                        "name": "n",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Number to take the absolute value of."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.abs -42"
+            },
+            "floor": {
+                "title": "Floor (round down)",
+                "group": "rounding",
+                "parameters": [
+                    {
+                        "name": "n",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Number to round down to the nearest integer."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.floor 3.7"
+            },
+            "ceil": {
+                "title": "Ceiling (round up)",
+                "group": "rounding",
+                "parameters": [
+                    {
+                        "name": "n",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Number to round up to the nearest integer."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.ceil 3.2"
+            },
+            "round": {
+                "title": "Round to precision",
+                "group": "rounding",
+                "parameters": [
+                    {
+                        "name": "n",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Number to round."
+                    },
+                    {
+                        "name": "precision",
+                        "dataType": "int",
+                        "required": false,
+                        "default": 0,
+                        "min": 0,
+                        "max": 10,
+                        "description": "Number of decimal places."
+                    }
+                ],
+                "returnType": "number",
+                "examples": [
+                    {
+                        "title": "Round to integer",
+                        "code": "math.round 3.7"
+                    },
+                    {
+                        "title": "Two decimal places",
+                        "code": "math.round 3.14159 2"
+                    }
+                ],
+                "example": "math.round 3.14159 2"
+            },
+            "min": {
+                "title": "Minimum",
+                "summary": "Smallest value. Accepts variadic args or a single array.",
+                "group": "comparison",
+                "parameters": [
+                    {
+                        "name": "values",
+                        "dataType": "number",
+                        "variadic": true,
+                        "required": true,
+                        "description": "Numbers to compare, or a single array of numbers."
+                    }
+                ],
+                "returnType": "number",
+                "examples": [
+                    {
+                        "title": "Variadic",
+                        "code": "math.min 3 1 4 1 5"
+                    },
+                    {
+                        "title": "Single array",
+                        "code": "math.min [3,1,4,1,5]"
+                    }
+                ],
+                "example": "math.min 3 1 4 1 5"
+            },
+            "max": {
+                "title": "Maximum",
+                "summary": "Largest value. Accepts variadic args or a single array.",
+                "group": "comparison",
+                "parameters": [
+                    {
+                        "name": "values",
+                        "dataType": "number",
+                        "variadic": true,
+                        "required": true,
+                        "description": "Numbers to compare, or a single array of numbers."
+                    }
+                ],
+                "returnType": "number",
+                "examples": [
+                    {
+                        "title": "Variadic",
+                        "code": "math.max 3 1 4 1 5"
+                    },
+                    {
+                        "title": "Single array",
+                        "code": "math.max [3,1,4,1,5]"
+                    }
+                ],
+                "example": "math.max 3 1 4 1 5"
+            },
+            "random": {
+                "title": "Random integer",
+                "summary": "Random integer in [min, max] inclusive.",
+                "group": "random",
+                "parameters": [
+                    {
+                        "name": "min",
+                        "dataType": "int",
+                        "required": false,
+                        "default": 0,
+                        "description": "Lower bound (inclusive)."
+                    },
+                    {
+                        "name": "max",
+                        "dataType": "int",
+                        "required": false,
+                        "default": 100,
+                        "description": "Upper bound (inclusive). Must be greater than or equal to min."
+                    }
+                ],
+                "returnType": "int",
+                "examples": [
+                    {
+                        "title": "Default range 0..100",
+                        "code": "math.random"
+                    },
+                    {
+                        "title": "Custom range",
+                        "code": "math.random 1 6"
+                    }
+                ],
+                "example": "math.random 1 100"
+            },
+            "sin": {
+                "title": "Sine (radians)",
+                "group": "trig",
+                "parameters": [
+                    {
+                        "name": "angle",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Angle in radians."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.sin 0"
+            },
+            "cos": {
+                "title": "Cosine (radians)",
+                "group": "trig",
+                "parameters": [
+                    {
+                        "name": "angle",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Angle in radians."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.cos 0"
+            },
+            "tan": {
+                "title": "Tangent (radians)",
+                "group": "trig",
+                "parameters": [
+                    {
+                        "name": "angle",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Angle in radians."
+                    }
+                ],
+                "returnType": "number",
+                "example": "math.tan 0"
+            },
+            "pi": {
+                "title": "Pi constant",
+                "group": "constants",
+                "parameters": [],
+                "returnType": "number",
+                "example": "math.pi"
+            },
+            "e": {
+                "title": "Euler's number",
+                "group": "constants",
+                "parameters": [],
+                "returnType": "number",
+                "example": "math.e"
+            }
+        }
+    },
+    "object": {
+        "moduleMetadata": {
+            "slug": "object",
+            "title": "Object",
+            "summary": "Associative collection operations: keys, values, entries, merge, clone.",
+            "category": "core",
+            "version": "1.0.0",
+            "status": "stable",
+            "operationGroups": {
+                "introspect": {
+                    "title": "Introspect",
+                    "description": "Inspect an object: key count, keys, values, and entries.",
+                    "order": 1
+                },
+                "transform": {
+                    "title": "Transform",
+                    "description": "Merge multiple objects or deep-clone a value.",
+                    "order": 2
+                }
+            },
+            "methods": [
+                "keyLength",
+                "keys",
+                "values",
+                "entries",
+                "merge",
+                "clone"
+            ]
+        },
+        "functionMetadata": {
+            "keyLength": {
+                "title": "Number of keys",
+                "group": "introspect",
+                "parameters": [
+                    {
+                        "name": "object",
+                        "dataType": "object",
+                        "required": true,
+                        "description": "Object to inspect."
+                    }
+                ],
+                "returnType": "int",
+                "example": "object.keyLength {\"a\": 1, \"b\": 2}"
+            },
+            "keys": {
+                "title": "Object keys",
+                "group": "introspect",
+                "parameters": [
+                    {
+                        "name": "object",
+                        "dataType": "object",
+                        "required": true,
+                        "description": "Object whose property names are returned as strings."
+                    }
+                ],
+                "returnType": "string[]",
+                "example": "object.keys {\"x\": 10}"
+            },
+            "values": {
+                "title": "Object values",
+                "group": "introspect",
+                "parameters": [
+                    {
+                        "name": "object",
+                        "dataType": "object",
+                        "required": true,
+                        "description": "Object whose property values are returned in declaration order."
+                    }
+                ],
+                "returnType": "any[]",
+                "example": "object.values {\"x\": 10}"
+            },
+            "entries": {
+                "title": "Object entries",
+                "summary": "Returns an array of [key, value] pairs.",
+                "group": "introspect",
+                "parameters": [
+                    {
+                        "name": "object",
+                        "dataType": "object",
+                        "required": true,
+                        "description": "Object to convert into an array of [key, value] pairs."
+                    }
+                ],
+                "returnType": "array",
+                "returnDescription": "Array of [key, value] pair arrays.",
+                "example": "object.entries {\"a\": 1}"
+            },
+            "merge": {
+                "title": "Merge objects",
+                "summary": "Merge multiple objects; later args override earlier keys.",
+                "group": "transform",
+                "parameters": [
+                    {
+                        "name": "objects",
+                        "dataType": "object",
+                        "variadic": true,
+                        "required": true,
+                        "description": "Two or more objects merged left-to-right. Keys in later objects overwrite earlier ones."
+                    }
+                ],
+                "returnType": "object",
+                "examples": [
+                    {
+                        "title": "Merge two",
+                        "code": "object.merge {\"a\": 1} {\"b\": 2}"
+                    },
+                    {
+                        "title": "Override key",
+                        "code": "object.merge {\"a\": 1} {\"a\": 2}"
+                    }
+                ],
+                "example": "object.merge {\"a\": 1} {\"b\": 2}"
+            },
+            "clone": {
+                "title": "Deep clone",
+                "summary": "Deep copy via JSON round-trip. Throws if value is not JSON-serialisable.",
+                "group": "transform",
+                "parameters": [
+                    {
+                        "name": "value",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value to deep-copy. Must be JSON-serialisable (no resources, closures, or cyclic refs)."
+                    }
+                ],
+                "returnType": "any",
+                "example": "object.clone $obj",
+                "errors": {
+                    "clone_failed": "Thrown when value cannot be JSON-serialised."
+                }
+            }
+        }
+    },
+    "random": {
+        "moduleMetadata": {
+            "slug": "random",
+            "title": "Random",
+            "summary": "Random numbers, UUIDs, and array element selection. Non-deterministic by design.",
+            "category": "core",
+            "version": "1.0.0",
+            "status": "stable",
+            "operationGroups": {
+                "numbers": {
+                    "title": "Numbers",
+                    "description": "Random integers and floats.",
+                    "order": 1
+                },
+                "generate": {
+                    "title": "Generate",
+                    "description": "Generate UUIDs and other random tokens.",
+                    "order": 2
+                },
+                "select": {
+                    "title": "Select",
+                    "description": "Pick random elements from a collection.",
+                    "order": 3
+                }
+            },
+            "methods": [
+                "int",
+                "float",
+                "uuid",
+                "choice"
+            ]
+        },
+        "functionMetadata": {
+            "int": {
+                "title": "Random integer",
+                "summary": "Cryptographically secure random integer in [min, max] (inclusive).",
+                "group": "numbers",
+                "parameters": [
+                    {
+                        "name": "min",
+                        "dataType": "int",
+                        "required": false,
+                        "default": 0,
+                        "description": "Lower bound (inclusive). Must be <= max."
+                    },
+                    {
+                        "name": "max",
+                        "dataType": "int",
+                        "required": false,
+                        "default": 1,
+                        "description": "Upper bound (inclusive). Must be >= min. Use math.random for non-secure use cases that don't need random_int."
+                    }
+                ],
+                "returnType": "int",
+                "example": "random.int 1 100",
+                "errors": {
+                    "invalid_range": "Thrown when min > max."
+                },
+                "examples": [
+                    {
+                        "title": "Roll a six-sided die",
+                        "code": "random.int 1 6"
+                    },
+                    {
+                        "title": "Pick a random port in the ephemeral range",
+                        "code": "random.int 49152 65535"
+                    }
+                ]
+            },
+            "float": {
+                "title": "Random float",
+                "summary": "Random float in [0, 1). Not cryptographically secure.",
+                "group": "numbers",
+                "parameters": [],
+                "returnType": "number",
+                "description": "Returns a float in [0, 1). Backed by mt_rand; do not use for security-sensitive randomness.",
+                "example": "random.float"
+            },
+            "uuid": {
+                "title": "Random UUID v4",
+                "summary": "RFC 4122 v4 UUID via random_bytes.",
+                "group": "generate",
+                "parameters": [],
+                "returnType": "string",
+                "example": "random.uuid"
+            },
+            "choice": {
+                "title": "Random choice from array",
+                "group": "select",
+                "parameters": [
+                    {
+                        "name": "array",
+                        "dataType": "array",
+                        "required": true,
+                        "description": "Array to draw from. Must be non-empty; both numeric and associative arrays are supported (values are re-indexed before selection)."
+                    }
+                ],
+                "returnType": "any",
+                "example": "random.choice [\"a\", \"b\", \"c\"]",
+                "errors": {
+                    "not_array": "Thrown when first argument is not an array.",
+                    "empty_array": "Thrown when the array has no elements."
+                }
+            }
+        }
+    },
+    "string": {
+        "moduleMetadata": {
+            "slug": "string",
+            "title": "String",
+            "summary": "String operations: concat, slice, split, search, case conversion.",
+            "category": "core",
+            "version": "1.0.0",
+            "status": "stable",
+            "operationGroups": {
+                "case": {
+                    "title": "Case conversion",
+                    "description": "Switch a string to upper or lower case.",
+                    "order": 1
+                },
+                "trim": {
+                    "title": "Trim",
+                    "description": "Strip leading and trailing whitespace.",
+                    "order": 2
+                },
+                "inspect": {
+                    "title": "Inspect",
+                    "description": "Query length, search for substrings, peek individual characters.",
+                    "order": 3
+                },
+                "slice": {
+                    "title": "Slice & repeat",
+                    "description": "Extract substrings, repeat, or reverse a string.",
+                    "order": 4
+                },
+                "transform": {
+                    "title": "Transform",
+                    "description": "Concatenate, split, join, and replace substrings.",
+                    "order": 5
+                },
+                "pad": {
+                    "title": "Pad",
+                    "description": "Left- or right-pad a string to a target length.",
+                    "order": 6
+                }
+            },
+            "methods": [
+                "concat",
+                "length",
+                "upper",
+                "toUpperCase",
+                "lower",
+                "toLowerCase",
+                "trim",
+                "split",
+                "join",
+                "contains",
+                "indexOf",
+                "lastIndexOf",
+                "substring",
+                "replace",
+                "replaceAll",
+                "startsWith",
+                "endsWith",
+                "repeat",
+                "reverse",
+                "padLeft",
+                "padStart",
+                "padRight",
+                "padEnd",
+                "charAt",
+                "charCodeAt",
+                "slice"
+            ]
+        },
+        "functionMetadata": {
+            "concat": {
+                "title": "Concatenate strings",
+                "summary": "Join two or more strings together.",
+                "group": "transform",
+                "parameters": [
+                    {
+                        "name": "parts",
+                        "dataType": "string",
+                        "variadic": true,
+                        "required": true,
+                        "description": "Strings to concatenate."
+                    }
+                ],
+                "returnType": "string",
+                "returnDescription": "All parts joined in order, no separator.",
+                "example": "string.concat $first \" \" $last",
+                "examples": [
+                    {
+                        "title": "Build full name",
+                        "code": "string.concat $first \" \" $last"
+                    },
+                    {
+                        "title": "Build URL",
+                        "code": "string.concat \"https://\" $host \"/\" $path"
+                    }
+                ]
+            },
+            "length": {
+                "title": "String length",
+                "group": "inspect",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to measure. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    }
+                ],
+                "returnType": "int",
+                "example": "string.length $name"
+            },
+            "upper": {
+                "title": "Uppercase",
+                "group": "case",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to convert. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.upper $title"
+            },
+            "lower": {
+                "title": "Lowercase",
+                "group": "case",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to convert. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.lower $email"
+            },
+            "trim": {
+                "title": "Trim whitespace",
+                "group": "trim",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to trim. Removes spaces, tabs, newlines, and carriage returns from both ends."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.trim $input"
+            },
+            "split": {
+                "title": "Split into parts",
+                "summary": "Split a string by a delimiter.",
+                "group": "transform",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to split."
+                    },
+                    {
+                        "name": "delimiter",
+                        "dataType": "string",
+                        "required": false,
+                        "default": " ",
+                        "description": "Literal substring used as a separator (not a regex). Defaults to a single space."
+                    }
+                ],
+                "returnType": "string[]",
+                "example": "string.split $csv \",\"",
+                "examples": [
+                    {
+                        "title": "CSV row",
+                        "code": "string.split $csv \",\""
+                    },
+                    {
+                        "title": "By newline",
+                        "code": "string.split $text \"\\n\""
+                    }
+                ]
+            },
+            "join": {
+                "title": "Join array",
+                "group": "transform",
+                "parameters": [
+                    {
+                        "name": "parts",
+                        "dataType": "string[]",
+                        "required": true,
+                        "description": "Array of strings to join."
+                    },
+                    {
+                        "name": "delimiter",
+                        "dataType": "string",
+                        "required": false,
+                        "default": " ",
+                        "description": "Separator inserted between each element. Defaults to a single space."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.join $tags \", \""
+            },
+            "contains": {
+                "title": "Contains substring",
+                "group": "inspect",
+                "parameters": [
+                    {
+                        "name": "haystack",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to search within. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    },
+                    {
+                        "name": "needle",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Literal substring to look for (case-sensitive, not a regex)."
+                    }
+                ],
+                "returnType": "bool",
+                "example": "string.contains $email \"@\""
+            },
+            "indexOf": {
+                "title": "Find first index",
+                "group": "inspect",
+                "parameters": [
+                    {
+                        "name": "haystack",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to search within. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    },
+                    {
+                        "name": "needle",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Literal substring to find (case-sensitive)."
+                    }
+                ],
+                "returnType": "int",
+                "returnDescription": "0-based index of the first match, or -1 if not found.",
+                "example": "string.indexOf $email \"@\""
+            },
+            "lastIndexOf": {
+                "title": "Find last index",
+                "group": "inspect",
+                "parameters": [
+                    {
+                        "name": "haystack",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to search within. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    },
+                    {
+                        "name": "needle",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Literal substring to find (case-sensitive)."
+                    }
+                ],
+                "returnType": "int",
+                "returnDescription": "0-based index of the last match, or -1 if not found.",
+                "example": "string.lastIndexOf $path \"/\""
+            },
+            "substring": {
+                "title": "Substring (start, end)",
+                "summary": "Characters from start up to but not including end.",
+                "group": "slice",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Source string. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    },
+                    {
+                        "name": "start",
+                        "dataType": "int",
+                        "required": true,
+                        "min": 0,
+                        "description": "0-based starting byte index (inclusive). Must be non-negative — use string.slice for negative indices."
+                    },
+                    {
+                        "name": "end",
+                        "dataType": "int",
+                        "required": false,
+                        "min": 0,
+                        "description": "0-based ending byte index (exclusive). Defaults to the end of the string."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.substring $url 0 8",
+                "examples": [
+                    {
+                        "title": "First 8 chars",
+                        "code": "string.substring $url 0 8"
+                    },
+                    {
+                        "title": "From index 7 onward",
+                        "code": "string.substring $url 7"
+                    }
+                ]
+            },
+            "replace": {
+                "title": "Replace all",
+                "group": "transform",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Source string."
+                    },
+                    {
+                        "name": "search",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Literal substring to find (not a regex). All occurrences are replaced."
+                    },
+                    {
+                        "name": "replacement",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Replacement text."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.replace $body \"old\" \"new\"",
+                "examples": [
+                    {
+                        "title": "Swap word",
+                        "code": "string.replace $body \"old\" \"new\""
+                    },
+                    {
+                        "title": "Normalize newlines",
+                        "code": "string.replace $text \"\\r\\n\" \"\\n\""
+                    }
+                ]
+            },
+            "startsWith": {
+                "title": "Starts with",
+                "group": "inspect",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to test. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    },
+                    {
+                        "name": "prefix",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Literal prefix to check (case-sensitive)."
+                    }
+                ],
+                "returnType": "bool",
+                "example": "string.startsWith $url \"https://\""
+            },
+            "endsWith": {
+                "title": "Ends with",
+                "group": "inspect",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to test. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    },
+                    {
+                        "name": "suffix",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Literal suffix to check (case-sensitive)."
+                    }
+                ],
+                "returnType": "bool",
+                "example": "string.endsWith $file \".pdf\""
+            },
+            "slice": {
+                "title": "Slice (negative indices allowed)",
+                "summary": "Like substring but accepts negative indices that count from the end.",
+                "group": "slice",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Source string. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    },
+                    {
+                        "name": "start",
+                        "dataType": "int",
+                        "required": true,
+                        "description": "Starting byte index. Negative values count from the end of the string (e.g. -3 = last three bytes)."
+                    },
+                    {
+                        "name": "end",
+                        "dataType": "int",
+                        "required": false,
+                        "description": "Ending byte index (exclusive). Negative values count from the end. Defaults to the end of the string."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.slice $name 0 3",
+                "examples": [
+                    {
+                        "title": "First 3 bytes",
+                        "code": "string.slice $name 0 3"
+                    },
+                    {
+                        "title": "Last 4 bytes",
+                        "code": "string.slice $year -4"
+                    }
+                ]
+            },
+            "repeat": {
+                "title": "Repeat",
+                "summary": "Repeat the string N times.",
+                "group": "slice",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to repeat."
+                    },
+                    {
+                        "name": "count",
+                        "dataType": "int",
+                        "required": false,
+                        "default": 1,
+                        "min": 0,
+                        "description": "Number of repetitions. Must be non-negative; 0 yields the empty string."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.repeat \"ha\" 3"
+            },
+            "reverse": {
+                "title": "Reverse",
+                "group": "slice",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to reverse. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.reverse \"hello\""
+            },
+            "padLeft": {
+                "title": "Pad left",
+                "summary": "Left-pad to a target length with a character. Alias: padStart.",
+                "group": "pad",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to pad."
+                    },
+                    {
+                        "name": "length",
+                        "dataType": "int",
+                        "required": true,
+                        "min": 0,
+                        "description": "Target total length in bytes. If the input is already this long or longer, it is returned unchanged."
+                    },
+                    {
+                        "name": "pad",
+                        "dataType": "string",
+                        "required": false,
+                        "default": " ",
+                        "description": "Padding character or string. Defaults to a single space."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.padLeft \"5\" 3 \"0\"",
+                "examples": [
+                    {
+                        "title": "Zero-pad number",
+                        "code": "string.padLeft \"5\" 3 \"0\""
+                    },
+                    {
+                        "title": "Right-align label",
+                        "code": "string.padLeft $label 20"
+                    }
+                ]
+            },
+            "padStart": {
+                "title": "Pad start (alias of padLeft)",
+                "group": "pad",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to pad."
+                    },
+                    {
+                        "name": "length",
+                        "dataType": "int",
+                        "required": true,
+                        "min": 0,
+                        "description": "Target total length in bytes."
+                    },
+                    {
+                        "name": "pad",
+                        "dataType": "string",
+                        "required": false,
+                        "default": " ",
+                        "description": "Padding character or string. Defaults to a single space."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.padStart \"5\" 3 \"0\""
+            },
+            "padRight": {
+                "title": "Pad right",
+                "summary": "Right-pad to a target length with a character. Alias: padEnd.",
+                "group": "pad",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to pad."
+                    },
+                    {
+                        "name": "length",
+                        "dataType": "int",
+                        "required": true,
+                        "min": 0,
+                        "description": "Target total length in bytes. If the input is already this long or longer, it is returned unchanged."
+                    },
+                    {
+                        "name": "pad",
+                        "dataType": "string",
+                        "required": false,
+                        "default": " ",
+                        "description": "Padding character or string. Defaults to a single space."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.padRight \"5\" 3 \"0\"",
+                "examples": [
+                    {
+                        "title": "Right-fill with dots",
+                        "code": "string.padRight $label 20 \".\""
+                    },
+                    {
+                        "title": "Fixed-width column",
+                        "code": "string.padRight $name 30"
+                    }
+                ]
+            },
+            "padEnd": {
+                "title": "Pad end (alias of padRight)",
+                "group": "pad",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to pad."
+                    },
+                    {
+                        "name": "length",
+                        "dataType": "int",
+                        "required": true,
+                        "min": 0,
+                        "description": "Target total length in bytes."
+                    },
+                    {
+                        "name": "pad",
+                        "dataType": "string",
+                        "required": false,
+                        "default": " ",
+                        "description": "Padding character or string. Defaults to a single space."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.padEnd \"5\" 3 \"0\""
+            },
+            "charAt": {
+                "title": "Character at index",
+                "group": "inspect",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Source string. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    },
+                    {
+                        "name": "index",
+                        "dataType": "int",
+                        "required": true,
+                        "min": 0,
+                        "description": "0-based byte offset. Must be non-negative."
+                    }
+                ],
+                "returnType": "string",
+                "returnDescription": "Single character, or empty string if index is out of bounds.",
+                "example": "string.charAt \"hello\" 1"
+            },
+            "charCodeAt": {
+                "title": "Character code at index",
+                "group": "inspect",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Source string. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    },
+                    {
+                        "name": "index",
+                        "dataType": "int",
+                        "required": true,
+                        "min": 0,
+                        "description": "0-based byte offset. Must be non-negative."
+                    }
+                ],
+                "returnType": "int",
+                "returnDescription": "ASCII/UTF code, or 0 if out of bounds.",
+                "example": "string.charCodeAt \"A\" 0"
+            },
+            "toUpperCase": {
+                "title": "Uppercase (alias of upper)",
+                "group": "case",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to convert. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.toUpperCase $title"
+            },
+            "toLowerCase": {
+                "title": "Lowercase (alias of lower)",
+                "group": "case",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "String to convert. Operates on bytes, not unicode codepoints — multibyte characters (e.g. emoji, accented letters) are not handled atomically."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.toLowerCase $email"
+            },
+            "replaceAll": {
+                "title": "Replace all (alias of replace)",
+                "group": "transform",
+                "parameters": [
+                    {
+                        "name": "str",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Source string."
+                    },
+                    {
+                        "name": "search",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Literal substring to find (not a regex). All occurrences are replaced."
+                    },
+                    {
+                        "name": "replacement",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Replacement text."
+                    }
+                ],
+                "returnType": "string",
+                "example": "string.replaceAll $body \"old\" \"new\""
+            }
+        }
+    },
+    "test": {
+        "moduleMetadata": {
+            "slug": "test",
+            "title": "Test",
+            "summary": "Test assertions for script-based testing. All assertions return null to preserve $ (last value).",
+            "category": "core",
+            "version": "1.0.0",
+            "status": "stable",
+            "operationGroups": {
+                "equality": {
+                    "title": "Equality",
+                    "description": "Compare two values for equality / inequality.",
+                    "order": 1
+                },
+                "truthiness": {
+                    "title": "Truthiness",
+                    "description": "Assert true, false, null, or non-null values.",
+                    "order": 2
+                },
+                "comparison": {
+                    "title": "Comparison",
+                    "description": "Numeric ordering: greater, less, and inclusive variants.",
+                    "order": 3
+                },
+                "shape": {
+                    "title": "Shape",
+                    "description": "Assert membership and type of a value.",
+                    "order": 4
+                },
+                "explicit": {
+                    "title": "Explicit",
+                    "description": "Manually record a failure.",
+                    "order": 5
+                }
+            },
+            "methods": [
+                "assertEqual",
+                "assertNotEqual",
+                "assertTrue",
+                "assertFalse",
+                "assertNull",
+                "assertNotNull",
+                "assertGreater",
+                "assertLess",
+                "assertContains",
+                "assertType",
+                "assertGreaterOrEqual",
+                "assertLessOrEqual",
+                "fail"
+            ]
+        },
+        "functionMetadata": {
+            "assertEqual": {
+                "title": "Assert equal",
+                "summary": "Loose compare for two numerics (5.0 == 5), strict otherwise. Returns null on success.",
+                "group": "equality",
+                "parameters": [
+                    {
+                        "name": "actual",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value under test. Strict comparison except for two numerics (where == is used so 5 and 5.0 match)."
+                    },
+                    {
+                        "name": "expected",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Expected value. Strict comparison except for two numerics (where == is used so 5 and 5.0 match)."
+                    },
+                    {
+                        "name": "message",
+                        "dataType": "string",
+                        "required": false,
+                        "description": "Custom failure message; replaces auto-generated default."
+                    }
+                ],
+                "returnType": "null",
+                "example": "test.assertEqual $result 42 \"math should add\"",
+                "examples": [
+                    {
+                        "title": "Compare a computed result",
+                        "code": "test.assertEqual $sum 7 \"1 + 2 + 4 should equal 7\""
+                    },
+                    {
+                        "title": "Numeric vs float still passes",
+                        "code": "test.assertEqual 5 5.0"
+                    }
+                ]
+            },
+            "assertNotEqual": {
+                "title": "Assert not equal",
+                "summary": "Strict !== comparison.",
+                "group": "equality",
+                "parameters": [
+                    {
+                        "name": "actual",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value under test. Strict comparison except for two numerics (where == is used so 5 and 5.0 match)."
+                    },
+                    {
+                        "name": "notExpected",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value that `actual` must NOT equal. Strict comparison except for two numerics (where == is used)."
+                    },
+                    {
+                        "name": "message",
+                        "dataType": "string",
+                        "required": false,
+                        "description": "Custom failure message; replaces auto-generated default."
+                    }
+                ],
+                "returnType": "null",
+                "example": "test.assertNotEqual $a $b",
+                "examples": [
+                    {
+                        "title": "Ensure two IDs differ",
+                        "code": "test.assertNotEqual $newId $oldId \"create should mint a new ID\""
+                    }
+                ]
+            },
+            "assertTrue": {
+                "title": "Assert true",
+                "summary": "Strict identity to true.",
+                "group": "truthiness",
+                "parameters": [
+                    {
+                        "name": "value",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value under test. Strict comparison except for two numerics (where == is used so 5 and 5.0 match)."
+                    },
+                    {
+                        "name": "message",
+                        "dataType": "string",
+                        "required": false,
+                        "description": "Custom failure message; replaces auto-generated default."
+                    }
+                ],
+                "returnType": "null",
+                "example": "test.assertTrue $isReady",
+                "examples": [
+                    {
+                        "title": "Truthy values do NOT pass — must be identical to true",
+                        "code": "test.assertTrue $hasPermission \"user should be allowed\""
+                    }
+                ]
+            },
+            "assertFalse": {
+                "title": "Assert false",
+                "summary": "Strict identity to false.",
+                "group": "truthiness",
+                "parameters": [
+                    {
+                        "name": "value",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value under test. Strict comparison except for two numerics (where == is used so 5 and 5.0 match)."
+                    },
+                    {
+                        "name": "message",
+                        "dataType": "string",
+                        "required": false,
+                        "description": "Custom failure message; replaces auto-generated default."
+                    }
+                ],
+                "returnType": "null",
+                "example": "test.assertFalse $hasError",
+                "examples": [
+                    {
+                        "title": "Falsy values do NOT pass — must be identical to false",
+                        "code": "test.assertFalse $errored \"request should have succeeded\""
+                    }
+                ]
+            },
+            "assertNull": {
+                "title": "Assert null",
+                "group": "truthiness",
+                "parameters": [
+                    {
+                        "name": "value",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value under test. Strict comparison except for two numerics (where == is used so 5 and 5.0 match)."
+                    },
+                    {
+                        "name": "message",
+                        "dataType": "string",
+                        "required": false,
+                        "description": "Custom failure message; replaces auto-generated default."
+                    }
+                ],
+                "returnType": "null",
+                "example": "test.assertNull $missing",
+                "examples": [
+                    {
+                        "title": "A missing meta key returns null",
+                        "code": "test.assertNull $meta"
+                    }
+                ]
+            },
+            "assertNotNull": {
+                "title": "Assert not null",
+                "group": "truthiness",
+                "parameters": [
+                    {
+                        "name": "value",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value under test. Strict comparison except for two numerics (where == is used so 5 and 5.0 match)."
+                    },
+                    {
+                        "name": "message",
+                        "dataType": "string",
+                        "required": false,
+                        "description": "Custom failure message; replaces auto-generated default."
+                    }
+                ],
+                "returnType": "null",
+                "example": "test.assertNotNull $value",
+                "examples": [
+                    {
+                        "title": "Lookup result should exist",
+                        "code": "test.assertNotNull $post \"post should have been created\""
+                    }
+                ]
+            },
+            "assertGreater": {
+                "title": "Assert greater than",
+                "group": "comparison",
+                "parameters": [
+                    {
+                        "name": "actual",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Numeric value under test."
+                    },
+                    {
+                        "name": "than",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Numeric threshold to compare against."
+                    },
+                    {
+                        "name": "message",
+                        "dataType": "string",
+                        "required": false,
+                        "description": "Custom failure message; replaces auto-generated default."
+                    }
+                ],
+                "returnType": "null",
+                "example": "test.assertGreater $count 0",
+                "examples": [
+                    {
+                        "title": "At least one result",
+                        "code": "test.assertGreater $count 0 \"query should return some rows\""
+                    }
+                ]
+            },
+            "assertLess": {
+                "title": "Assert less than",
+                "group": "comparison",
+                "parameters": [
+                    {
+                        "name": "actual",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Numeric value under test."
+                    },
+                    {
+                        "name": "than",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Numeric threshold to compare against."
+                    },
+                    {
+                        "name": "message",
+                        "dataType": "string",
+                        "required": false,
+                        "description": "Custom failure message; replaces auto-generated default."
+                    }
+                ],
+                "returnType": "null",
+                "example": "test.assertLess $errors 10",
+                "examples": [
+                    {
+                        "title": "Cap on error count",
+                        "code": "test.assertLess $errors 10 \"no more than nine errors allowed\""
+                    }
+                ]
+            },
+            "assertGreaterOrEqual": {
+                "title": "Assert >= ",
+                "group": "comparison",
+                "parameters": [
+                    {
+                        "name": "actual",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Numeric value under test."
+                    },
+                    {
+                        "name": "than",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Numeric threshold to compare against."
+                    },
+                    {
+                        "name": "message",
+                        "dataType": "string",
+                        "required": false,
+                        "description": "Custom failure message; replaces auto-generated default."
+                    }
+                ],
+                "returnType": "null",
+                "example": "test.assertGreaterOrEqual $score 60",
+                "examples": [
+                    {
+                        "title": "Passing grade",
+                        "code": "test.assertGreaterOrEqual $score 60 \"score should pass threshold\""
+                    }
+                ]
+            },
+            "assertLessOrEqual": {
+                "title": "Assert <= ",
+                "group": "comparison",
+                "parameters": [
+                    {
+                        "name": "actual",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Numeric value under test."
+                    },
+                    {
+                        "name": "than",
+                        "dataType": "number",
+                        "required": true,
+                        "description": "Numeric threshold to compare against."
+                    },
+                    {
+                        "name": "message",
+                        "dataType": "string",
+                        "required": false,
+                        "description": "Custom failure message; replaces auto-generated default."
+                    }
+                ],
+                "returnType": "null",
+                "example": "test.assertLessOrEqual $usage 100",
+                "examples": [
+                    {
+                        "title": "Stay within budget",
+                        "code": "test.assertLessOrEqual $usage 100 \"must not exceed 100% capacity\""
+                    }
+                ]
+            },
+            "assertContains": {
+                "title": "Assert contains",
+                "summary": "strpos for strings, strict in_array for arrays.",
+                "group": "shape",
+                "parameters": [
+                    {
+                        "name": "haystack",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "String (searched with strpos) or array (searched with strict in_array)."
+                    },
+                    {
+                        "name": "needle",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value to look for inside the haystack."
+                    },
+                    {
+                        "name": "message",
+                        "dataType": "string",
+                        "required": false,
+                        "description": "Custom failure message; replaces auto-generated default."
+                    }
+                ],
+                "returnType": "null",
+                "example": "test.assertContains \"hello world\" \"world\"",
+                "examples": [
+                    {
+                        "title": "Substring inside a string",
+                        "code": "test.assertContains \"hello world\" \"world\""
+                    },
+                    {
+                        "title": "Membership inside an array",
+                        "code": "test.assertContains [\"red\",\"green\",\"blue\"] \"green\""
+                    }
+                ]
+            },
+            "assertType": {
+                "title": "Assert type",
+                "summary": "Verify value matches the RobinPath type name.",
+                "group": "shape",
+                "parameters": [
+                    {
+                        "name": "value",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Value under test. Strict comparison except for two numerics (where == is used so 5 and 5.0 match)."
+                    },
+                    {
+                        "name": "expectedType",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "RobinPath type name. One of: null, boolean, number, string, array, object.",
+                        "formInputType": "select",
+                        "choices": [
+                            "null",
+                            "boolean",
+                            "number",
+                            "string",
+                            "array",
+                            "object"
+                        ]
+                    },
+                    {
+                        "name": "message",
+                        "dataType": "string",
+                        "required": false,
+                        "description": "Custom failure message; replaces auto-generated default."
+                    }
+                ],
+                "returnType": "null",
+                "example": "test.assertType 42 \"number\"",
+                "examples": [
+                    {
+                        "title": "Verify a number",
+                        "code": "test.assertType 42 \"number\""
+                    },
+                    {
+                        "title": "Verify an associative object",
+                        "code": "test.assertType $row \"object\""
+                    }
+                ]
+            },
+            "fail": {
+                "title": "Force failure",
+                "summary": "Explicitly record a failure with the supplied message.",
+                "group": "explicit",
+                "parameters": [
+                    {
+                        "name": "message",
+                        "dataType": "string",
+                        "required": false,
+                        "description": "Custom failure message; replaces auto-generated default."
+                    }
+                ],
+                "returnType": "null",
+                "example": "test.fail \"should not reach here\"",
+                "examples": [
+                    {
+                        "title": "Mark an unreachable branch as a failure",
+                        "code": "test.fail \"should not reach here\""
+                    }
+                ]
+            }
+        }
+    },
+    "time": {
+        "moduleMetadata": {
+            "slug": "time",
+            "title": "Time",
+            "summary": "Date/time helpers: now, timestamp, format, addDays, diffDays, sleep.",
+            "category": "core",
+            "version": "1.0.0",
+            "status": "stable",
+            "operationGroups": {
+                "now": {
+                    "title": "Now",
+                    "description": "Current time as an ISO string or Unix milliseconds timestamp.",
+                    "order": 1
+                },
+                "format": {
+                    "title": "Format",
+                    "description": "Convert between timestamps and ISO 8601 strings.",
+                    "order": 2
+                },
+                "arithmetic": {
+                    "title": "Arithmetic",
+                    "description": "Add or diff days between dates.",
+                    "order": 3
+                },
+                "pacing": {
+                    "title": "Pacing",
+                    "description": "Pause execution between steps.",
+                    "order": 4
+                }
+            },
+            "methods": [
+                "now",
+                "timestamp",
+                "format",
+                "addDays",
+                "diffDays",
+                "sleep"
+            ]
+        },
+        "functionMetadata": {
+            "now": {
+                "title": "Current time (ISO 8601)",
+                "group": "now",
+                "parameters": [],
+                "returnType": "string",
+                "returnDescription": "ISO 8601 string in the system timezone.",
+                "example": "time.now"
+            },
+            "timestamp": {
+                "title": "Current Unix timestamp (ms)",
+                "group": "now",
+                "parameters": [],
+                "returnType": "int",
+                "returnDescription": "Unix milliseconds.",
+                "example": "time.timestamp"
+            },
+            "format": {
+                "title": "Format date",
+                "summary": "Convert a millisecond timestamp or any strtotime-parseable string to ISO 8601.",
+                "group": "format",
+                "parameters": [
+                    {
+                        "name": "date",
+                        "dataType": "any",
+                        "required": true,
+                        "description": "Accepts an ISO 8601 string OR a Unix milliseconds timestamp. Strings are parsed via strtotime; numeric values are treated as ms since epoch."
+                    }
+                ],
+                "returnType": "string",
+                "example": "time.format 1715610645000",
+                "errors": {
+                    "invalid_date": "Thrown when input cannot be parsed."
+                },
+                "examples": [
+                    {
+                        "title": "Format a millisecond timestamp",
+                        "code": "time.format 1715610645000"
+                    },
+                    {
+                        "title": "Normalize a free-form date string",
+                        "code": "time.format \"May 13, 2026\""
+                    }
+                ]
+            },
+            "addDays": {
+                "title": "Add days",
+                "summary": "Return a new ISO 8601 string N days after the input.",
+                "group": "arithmetic",
+                "parameters": [
+                    {
+                        "name": "isoDate",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "ISO 8601 (or strtotime-parseable) starting date."
+                    },
+                    {
+                        "name": "days",
+                        "dataType": "int",
+                        "required": true,
+                        "description": "Number of days to add. Negative values subtract days."
+                    }
+                ],
+                "returnType": "string",
+                "example": "time.addDays \"2026-05-13\" 7",
+                "errors": {
+                    "invalid_date": "Thrown when input cannot be parsed."
+                },
+                "examples": [
+                    {
+                        "title": "Schedule a follow-up one week later",
+                        "code": "time.addDays \"2026-05-13\" 7"
+                    },
+                    {
+                        "title": "Compute a date in the past",
+                        "code": "time.addDays \"2026-05-13\" -30"
+                    }
+                ]
+            },
+            "diffDays": {
+                "title": "Difference in days",
+                "summary": "Floor of (date2 - date1) in days.",
+                "group": "arithmetic",
+                "parameters": [
+                    {
+                        "name": "isoDate1",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "First date. Order matters: the function returns date2 - date1."
+                    },
+                    {
+                        "name": "isoDate2",
+                        "dataType": "string",
+                        "required": true,
+                        "description": "Second date. Order matters: the function returns date2 - date1."
+                    }
+                ],
+                "returnType": "int",
+                "example": "time.diffDays \"2026-05-01\" \"2026-05-13\"",
+                "errors": {
+                    "invalid_date": "Thrown when either date cannot be parsed."
+                },
+                "examples": [
+                    {
+                        "title": "Days between two dates (positive)",
+                        "code": "time.diffDays \"2026-05-01\" \"2026-05-13\""
+                    },
+                    {
+                        "title": "Reverse order yields a negative result",
+                        "code": "time.diffDays \"2026-05-13\" \"2026-05-01\""
+                    }
+                ]
+            },
+            "sleep": {
+                "title": "Pause execution",
+                "summary": "Block for N milliseconds. Throws on negative input.",
+                "group": "pacing",
+                "parameters": [
+                    {
+                        "name": "ms",
+                        "dataType": "int",
+                        "required": true,
+                        "description": "Milliseconds to sleep; must be >= 0. Values above 600000 (10 minutes) are discouraged because most hosts impose request timeouts well below that.",
+                        "min": 0
+                    }
+                ],
+                "returnType": "null",
+                "example": "time.sleep 1000",
+                "sideEffects": [
+                    "blocks_execution"
+                ]
+            }
+        }
+    }
+}

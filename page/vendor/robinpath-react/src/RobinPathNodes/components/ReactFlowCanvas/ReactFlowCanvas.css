@@ -1,0 +1,999 @@
+/* ══════════════════════════════════════════════════════════
+   React Flow Canvas — Enterprise Theme
+   ══════════════════════════════════════════════════════════ */
+
+:root {
+  --rf-bg: var(--robinpath-bg-main, #0f0f14);
+  --rf-bg-dots: rgba(255, 255, 255, 0.035);
+  --rf-card-bg: var(--robinpath-bg-card, #1a1a22);
+  --rf-card-border: var(--robinpath-border-dim, #2a2a34);
+  --rf-card-border-hover: var(--robinpath-border-main, #3a3a46);
+  --rf-text: var(--robinpath-text-main, #e0e0e6);
+  --rf-text-dim: var(--robinpath-text-dim, #8a8a96);
+  --rf-edge-idle: var(--robinpath-border-dim, #3a3a44);
+  --rf-edge-done: var(--robinpath-accent-green, #4ade80);
+  --rf-edge-running: var(--robinpath-accent-cyan, #22d3ee);
+  --rf-edge-error: var(--robinpath-accent-red, #f87171);
+  --rf-accent-blue: var(--robinpath-accent-blue, #60a5fa);
+  --rf-accent-green: var(--robinpath-accent-green, #6ec99e);
+  --rf-accent-purple: var(--robinpath-accent-purple, #b08de0);
+  --rf-accent-yellow: var(--robinpath-accent-yellow, #d4b85c);
+  --rf-accent-cyan: var(--robinpath-accent-cyan, #5cc4d4);
+}
+
+/* ── Canvas wrapper ── */
+
+.rf-canvas-wrapper {
+  width: 100%;
+  height: 100%;
+  background: var(--rf-bg);
+  position: relative;
+}
+
+.rf-canvas {
+  background: transparent !important;
+}
+
+/* Empty-state overlay sits on top of the empty ReactFlow so the dot
+   grid background still shows through. Pointer events: none on the
+   overlay container so panning works; re-enable on the actual button. */
+.rf-canvas-empty-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.rf-canvas-empty-overlay > * {
+  pointer-events: auto;
+}
+
+.rf-canvas-add-first {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.625rem 1rem;
+  background: rgba(96, 165, 250, 0.08);
+  color: var(--robinpath-text-dim, #a1a1aa);
+  border: 1.5px dashed rgba(96, 165, 250, 0.35);
+  border-radius: 0;
+  font-size: 0.875rem;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.rf-canvas-add-first:hover {
+  background: rgba(96, 165, 250, 0.14);
+  color: #fff;
+  border-color: rgba(96, 165, 250, 0.6);
+}
+
+.rf-canvas-empty-hint {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  color: #94a3b8;
+  font-size: 13px;
+  text-align: center;
+  padding: 24px;
+}
+
+.rf-canvas-empty-hint-title {
+  font-weight: 600;
+  color: #475569;
+}
+
+/* Parse-error variant — neutral, no destructive colour. */
+.rf-canvas-empty-hint--error {
+  align-items: center;
+  gap: 10px;
+  max-width: 520px;
+}
+.rf-canvas-empty-hint--error .rf-canvas-empty-hint-title {
+  color: var(--robinpath-text-main, #e5e7eb);
+  font-size: 16px;
+  font-weight: 600;
+}
+.rf-canvas-empty-hint__message,
+.rf-canvas-empty-hint-message {
+  color: var(--robinpath-text-dim, #94a3b8);
+  text-align: left;
+  word-break: break-word;
+  line-height: 1.45;
+}
+
+/* Plain link-styled button used by the parse-error CTA. No background,
+   no border — just text, blue, underlines on hover. */
+.rf-canvas-link-button {
+  background: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  font-size: 13px;
+  color: var(--robinpath-border-focus, #3b82f6);
+  cursor: pointer;
+}
+.rf-canvas-link-button:hover {
+  text-decoration: underline;
+}
+
+/* ── Loading state ── */
+
+.rf-canvas-loading {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--rf-bg);
+}
+
+.rf-canvas-loading-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid rgba(255, 255, 255, 0.08);
+  border-top-color: var(--rf-accent-cyan);
+  border-radius: 50%;
+  animation: rf-spin 0.8s linear infinite;
+}
+
+@keyframes rf-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* ── Handles (connection ports) ── */
+
+.rf-handle {
+  /* Handles still anchor edges, but the dot is hidden — no
+     drag-to-connect on this canvas, so the visible affordance is
+     misleading. Edges connect to the same anchor point regardless. */
+  width: 1px !important;
+  height: 1px !important;
+  background: transparent !important;
+  border: 0 !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  cursor: default !important;
+}
+
+/* ── Standard AST Node ── */
+
+.rf-ast-node {
+  background: var(--rf-card-bg);
+  border: 1px solid var(--rf-card-border);
+  border-radius: 4px;
+  min-width: 276px;
+  /* Bumped 30% from 345 — long arg values fit without truncation. */
+  max-width: 449px;
+  overflow: visible;
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4);
+  font-family: inherit;
+}
+
+.rf-ast-node:hover {
+  border-color: var(--rf-card-border-hover);
+}
+
+/* Tab anchor — the parent block representation pinned at the top of
+   inside-view tabs. Reads as "this is the container that owns the
+   body below" via a stronger border (darker on light themes, brighter
+   on dark) and an inset accent stripe on the leading edge. */
+.rf-ast-node--anchor {
+  border-color: var(--rf-anchor-border, color-mix(in srgb, var(--rf-card-border) 60%, currentColor 40%));
+  border-width: 1px;
+  border-style: solid;
+  box-shadow:
+    inset 3px 0 0 0 var(--rf-anchor-accent, color-mix(in srgb, var(--robinpath-accent-blue, #60a5fa) 70%, transparent)),
+    0 1px 0 rgba(0, 0, 0, 0.4);
+}
+
+.rf-ast-node--anchor:hover {
+  border-color: var(--rf-anchor-border, color-mix(in srgb, var(--rf-card-border) 50%, currentColor 50%));
+}
+
+/* Disabled node — `@when false` decorator: half opacity + greyscale so
+   the user reads "this won't run" at a glance. The disabled badge sits
+   outside the top-right corner so it stays visible even when the node
+   itself is dimmed. */
+.rf-ast-node--disabled {
+  opacity: 0.5;
+  filter: grayscale(1);
+  position: relative;
+}
+.rf-ast-node--disabled:hover {
+  opacity: 0.7;
+}
+.rf-node-disabled-badge {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 6px;
+  background-color: var(--rf-card-bg, #1a1a22);
+  border: 1px solid var(--rf-text-dim, #8a8a96);
+  border-radius: 4px;
+  color: var(--rf-text-dim, #8a8a96);
+  font-size: 0.7rem;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  /* Cancel the parent's grayscale + opacity dim so the badge stays
+     readable on top of a disabled card. */
+  filter: none;
+  opacity: 1;
+  z-index: 2;
+  pointer-events: none;
+  user-select: none;
+}
+.rf-node-disabled-badge svg {
+  flex-shrink: 0;
+}
+
+/* Blue highlight when node is context menu target */
+.rf-node-context-active {
+  border-color: rgba(96, 165, 250, 0.5) !important;
+  box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.15), 0 2px 8px rgba(0, 0, 0, 0.25) !important;
+}
+
+/* Flow state borders */
+.rf-node-done {
+  border-color: rgba(34, 197, 94, 0.3);
+}
+
+.rf-node-running {
+  border-color: rgba(6, 182, 212, 0.4);
+  animation: rf-pulse 2.5s ease-in-out infinite;
+}
+
+.rf-node-error {
+  border-color: rgba(239, 68, 68, 0.4);
+}
+
+@keyframes rf-pulse {
+  0%, 100% { border-color: rgba(6, 182, 212, 0.3); }
+  50% { border-color: rgba(6, 182, 212, 0.55); }
+}
+
+/* ── Node title bar ── */
+
+.rf-node-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px;
+  min-height: 26px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  position: relative;
+  gap: 8px;
+}
+
+.rf-node-title-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.rf-node-icon {
+  display: flex;
+  align-items: center;
+  color: var(--rf-text-dim);
+  flex-shrink: 0;
+}
+
+.rf-node-label {
+  font-weight: 500;
+  font-size: 13px;
+  color: var(--rf-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rf-node-type-badge {
+  font-size: 9px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  padding: 2px 6px;
+  border-radius: 0;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--rf-text-dim);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+/* Type-specific colors */
+.rf-type-command .rf-node-title { color: var(--rf-accent-green); }
+.rf-type-command .rf-node-type-badge { color: var(--rf-accent-green); background: rgba(34, 197, 94, 0.08); }
+
+.rf-type-assignment .rf-node-title { color: var(--rf-accent-blue); }
+.rf-type-assignment .rf-node-type-badge { color: var(--rf-accent-blue); background: rgba(59, 130, 246, 0.08); }
+
+.rf-type-forLoop .rf-node-title { color: var(--rf-accent-yellow); }
+.rf-type-forLoop .rf-node-type-badge { color: var(--rf-accent-yellow); background: rgba(251, 191, 36, 0.08); }
+
+.rf-type-do .rf-node-title { color: var(--rf-text); }
+
+/* ── Node content ── */
+
+.rf-node-content {
+  padding: 8px 12px;
+}
+
+.rf-node-content:empty {
+  padding: 0;
+}
+
+/* Single SET node reuses the rf-set-multiple-rows layout (which has its
+   own padding). Drop the outer rf-node-content padding so the row sits
+   flush like in the SET MULTIPLE bundle. */
+.rf-type-assignment .rf-node-content {
+  padding: 0;
+}
+
+.rf-node-args {
+  font-size: 11px;
+  color: var(--rf-text-main, #e4e4e7);
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  line-height: 1.4;
+}
+
+.rf-arg-table {
+  width: 100%;
+  border-collapse: collapse;
+  border: 1px solid var(--rf-card-border, rgba(128, 128, 128, 0.25));
+}
+.rf-arg-table td {
+  padding: 3px 6px;
+  vertical-align: top;
+  border: 1px solid var(--rf-card-border, rgba(128, 128, 128, 0.25));
+}
+.rf-arg-table td.rf-arg-key {
+  /* Shrink to content + give value column the rest of the row. */
+  width: 1%;
+  color: var(--rf-text-dim, #8a8a96);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.rf-arg-table td.rf-arg-val {
+  /* Same colour as the key — values were rendering invisibly because
+     the inherited text colour resolved to a near-bg value. */
+  color: var(--rf-text-dim, #8a8a96);
+  word-break: break-word;
+  width: auto;
+}
+
+/* Parent-block "open in tab" handle — overhangs the node's top-right
+   corner so it reads as a doorway out of the box rather than another
+   inline action. Mirrored by the "Edit children" context-menu item. */
+.rf-node-open-tab-btn {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  width: 22px;
+  height: 22px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: var(--rf-card-bg, #18181b);
+  color: var(--rf-text-main, #e4e4e7);
+  border: 1px solid var(--rf-card-border, rgba(128, 128, 128, 0.4));
+  border-radius: 3px;
+  cursor: pointer;
+  z-index: 5;
+}
+.rf-node-open-tab-btn svg {
+  width: 12px;
+  height: 12px;
+}
+.rf-node-open-tab-btn:hover {
+  background: var(--rf-accent-cyan, #5cc4d4);
+  color: var(--rf-card-bg, #18181b);
+  border-color: var(--rf-accent-cyan, #5cc4d4);
+}
+/* Solid theme fill when a tab is currently open for this node — the
+   icon flips to the canvas card bg so the badge reads as "active /
+   already open elsewhere" without changing position. */
+.rf-node-open-tab-btn--has-tab {
+  background: var(--rf-accent-cyan, #5cc4d4);
+  color: var(--rf-card-bg, #18181b);
+  border-color: var(--rf-accent-cyan, #5cc4d4);
+}
+
+.rf-node-desc {
+  font-size: 11px;
+  color: var(--rf-text-dim, #8a8a96);
+  line-height: 1.45;
+  padding: 0 0 6px 0;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.rf-node-details {
+  font-size: 12px;
+  color: var(--rf-text-dim);
+  line-height: 1.45;
+}
+
+/* ── Execution status icon ── */
+
+/* Status pill sitting fully outside the card on the top-left
+   overhang. Glyph (spinner / ✓ / ✕) + optional execution time live
+   side by side. Background carries the status color; glyph is white
+   for solid contrast against the colored fill. */
+.rf-node-exec-status {
+  position: absolute;
+  top: -16px;
+  left: -10px;
+  height: 18px;
+  min-width: 18px;
+  padding: 0 5px 0 4px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  color: #ffffff;
+  font-variant-numeric: tabular-nums;
+  z-index: 5;
+}
+
+.rf-node-exec-status__glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 12px;
+  height: 12px;
+  font-size: 10px;
+  line-height: 1;
+}
+
+.rf-node-exec-status__time {
+  font-size: 9.5px;
+  letter-spacing: 0.01em;
+  opacity: 0.95;
+}
+
+.rf-node-exec-status--done {
+  background: #16a34a;
+}
+
+.rf-node-exec-status--running {
+  background: #0891b2;
+}
+
+.rf-node-exec-status--error {
+  background: #dc2626;
+}
+
+/* Spinner override inside the badge: white on the cyan fill so it
+   reads against the colored background. Default spinner uses the
+   running color which would vanish on a same-color fill. */
+.rf-node-exec-status .rf-spinner {
+  width: 10px;
+  height: 10px;
+  border-width: 1.4px;
+  border-color: rgba(255, 255, 255, 0.3);
+  border-top-color: #ffffff;
+}
+
+.rf-spinner {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid rgba(34, 211, 238, 0.12);
+  border-top-color: #22d3ee;
+  border-radius: 50%;
+  animation: rf-spin 0.9s linear infinite;
+}
+
+/* ── Output preview ── */
+
+.rf-node-output {
+  border-top: 1px solid rgba(255, 255, 255, 0.04);
+  padding: 5px 12px;
+  max-height: 68px;
+  overflow: hidden;
+}
+
+.rf-output-line {
+  font-size: 10px;
+  color: var(--rf-text-dim);
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rf-output-more {
+  font-size: 9px;
+  color: #64748b;
+  margin-top: 2px;
+  font-style: italic;
+}
+
+/* ── Cluster nodes (if-block, together) ── */
+
+.rf-cluster-node {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px dashed rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  padding: 12px 16px;
+  min-width: 100px;
+}
+
+.rf-cluster-status {
+  font-size: 11px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.rf-cluster-status-done {
+  color: #4ade80;
+}
+
+.rf-cluster-status-running {
+  color: #22d3ee;
+}
+
+/* ── Branch labels ── */
+
+.rf-branch-label {
+  padding: 6px 16px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  min-width: 120px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+/* Transparent host that wraps the branch label and its add-node
+   affordance. Width follows the inner pill — empty-branch column
+   width is handled by the phantom node, not the host. */
+.rf-branch-label-host {
+  min-height: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Invisible spacer node pushed under empty branches so elk reserves
+   a full astNode-sized footprint there. The connecting edge is
+   rendered transparently so nothing visually dangles. */
+.rf-branch-phantom {
+  width: 276px;
+  height: 80px;
+  pointer-events: none;
+}
+
+.rf-branch-label-icon {
+  display: inline-flex;
+  align-items: center;
+  font-size: 13px;
+}
+
+/* Unified palette — the ifBlock pill and every branch label
+   (then/elseif/else) share one color so the whole if-construct reads
+   as a single visual family. Color hierarchy is conveyed by the
+   layout (cluster pill above, branch labels below) rather than by
+   distinct hues. Blue rather than amber so it doesn't read as a
+   warning state. */
+.rf-branch-if,
+.rf-branch-then,
+.rf-branch-elseif,
+.rf-branch-else {
+  background: rgba(96, 165, 250, 0.1);
+  color: var(--rf-accent-blue);
+}
+
+/* endif is the closing marker — muted variant of the same blue so it
+   reads as "same family as if, but symbolically closing". */
+.rf-branch-endif {
+  background: rgba(96, 165, 250, 0.06);
+  color: var(--rf-accent-blue);
+  opacity: 0.85;
+  letter-spacing: 0.05em;
+}
+
+/* Cluster container around the entire if-block. Positioned absolutely
+   via React Flow; styled here as a subtle dashed-blue region so the
+   eye reads if/branches/endif as one group instead of loose chips. */
+.rf-if-cluster-bg {
+  width: 100%;
+  height: 100%;
+  border-radius: 12px;
+  border: 1px dashed rgba(96, 165, 250, 0.25);
+  background: rgba(96, 165, 250, 0.03);
+  pointer-events: none;
+}
+
+
+/* ── DO labels ── */
+
+.rf-do-label {
+  padding: 6px 16px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  text-align: center;
+  background: rgba(13, 148, 136, 0.1);
+  color: #5aada0;
+  min-width: 120px;
+}
+
+/* ── React Flow overrides ── */
+
+.react-flow__edge-path {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.react-flow__controls {
+  background: var(--rf-card-bg) !important;
+  border: 1px solid var(--rf-card-border) !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2) !important;
+}
+
+.react-flow__controls-button {
+  background: transparent !important;
+  border: none !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.04) !important;
+  color: var(--rf-text-dim) !important;
+  width: 32px !important;
+  height: 32px !important;
+}
+
+.react-flow__controls-button:hover {
+  background: rgba(255, 255, 255, 0.05) !important;
+  color: var(--rf-text) !important;
+}
+
+.react-flow__controls-button svg {
+  fill: currentColor !important;
+}
+
+.rf-minimap {
+  background: var(--rf-card-bg) !important;
+  border: 1px solid var(--rf-card-border) !important;
+  border-radius: 8px !important;
+  overflow: hidden;
+}
+
+.rf-minimap .react-flow__minimap-mask {
+  fill: var(--rf-bg, #0f0f14);
+  fill-opacity: 0.7;
+}
+
+/* Selection — highlight bumped ~25% to make selection actually
+   readable against the dark canvas. Border alpha 0.5→0.65,
+   ring alpha 0.15→0.2 with thicker 3px stroke. */
+.react-flow__node.selected .rf-ast-node,
+.react-flow__node.selected .rf-branch-label,
+.react-flow__node.selected .rf-do-label,
+.react-flow__node.selected .rf-cluster-node {
+  border-color: rgba(96, 165, 250, 0.65);
+  box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.2);
+}
+
+/* Box selection rectangle (drag-select marquee) */
+.react-flow__selection {
+  background: rgba(96, 165, 250, 0.06) !important;
+  border: 1px solid rgba(96, 165, 250, 0.3) !important;
+  border-radius: 4px;
+}
+
+/* Bounding box that wraps multi-selected nodes after drag-select (React
+   Flow's `nodesselection-rect`). Hugs the actual node bounds tightly —
+   the earlier `padding: 8px / margin: -8px` trick visibly drifted the
+   box off the nodes (especially below an if-block where the wrapper's
+   internal flex layout adds slack), making the selection look like it
+   was floating instead of containing the selected items. */
+.react-flow__nodesselection-rect {
+  background: rgba(96, 165, 250, 0.05) !important;
+  border: 1px dashed rgba(96, 165, 250, 0.45) !important;
+  border-radius: 4px;
+  /* Box-sizing: border-box so React Flow's reported bounds match what
+     the user sees — the rect's outer edge sits exactly where the
+     bounding box of the selected nodes ends. */
+  box-sizing: border-box;
+}
+
+/* Node drag cursor */
+.react-flow__node.dragging {
+  cursor: grabbing;
+  z-index: 1000 !important;
+}
+
+.react-flow__node.dragging .rf-ast-node {
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3);
+  border-color: rgba(96, 165, 250, 0.4);
+}
+
+/* Edge animation */
+.react-flow__edge.animated path {
+  stroke-dasharray: 5;
+  animation: rf-dash 0.6s linear infinite;
+}
+
+@keyframes rf-dash {
+  to { stroke-dashoffset: -10; }
+}
+
+/* ── Hover quick actions ── */
+
+/* Badge and actions share the same slot — swap on hover without layout shift */
+.rf-node-type-badge,
+.rf-node-quick-actions {
+  flex-shrink: 0;
+}
+
+.rf-node-quick-actions {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  opacity: 0;
+  pointer-events: none;
+  position: absolute;
+  right: 10px;
+  transition: opacity 0.12s;
+}
+
+.rf-ast-node:hover .rf-node-quick-actions {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.rf-ast-node:hover .rf-node-type-badge {
+  opacity: 0;
+}
+
+.rf-quick-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  border: none;
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--rf-text-dim);
+  cursor: pointer;
+  transition: background 0.12s, color 0.12s;
+}
+
+.rf-quick-action:hover {
+  background: rgba(255, 255, 255, 0.12);
+  color: var(--rf-text);
+}
+
+.rf-quick-action-danger:hover {
+  background: rgba(239, 68, 68, 0.15);
+  color: #f87171;
+}
+
+/* ── Cursor styles ── */
+
+.rf-canvas {
+  cursor: default;
+}
+
+.react-flow__pane {
+  cursor: default !important;
+}
+
+.react-flow__pane.dragging {
+  cursor: grabbing !important;
+}
+
+.react-flow__node {
+  cursor: grab !important;
+}
+
+.react-flow__node.dragging {
+  cursor: grabbing !important;
+}
+
+/* ── Add Node Inline Button (below last node) ── */
+
+.rf-add-node-inline {
+  position: absolute;
+  bottom: -40px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  border: 1.5px dashed var(--rf-text-dim);
+  background: transparent;
+  color: var(--rf-text-dim);
+  cursor: pointer;
+  z-index: 5;
+}
+
+.rf-add-node-inline:hover {
+  border-color: var(--rf-card-border-hover);
+  color: var(--rf-text);
+  background: rgba(255, 255, 255, 0.04);
+  transform: translateX(-50%) scale(1.1);
+}
+
+.rf-add-node-inline-horizontal {
+  bottom: auto;
+  left: auto;
+  right: -40px;
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.rf-add-node-inline-horizontal:hover {
+  transform: translateY(-50%) scale(1.15);
+}
+
+/* ── Add Node Button (legacy/empty state) ── */
+
+.rf-add-node-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 140px;
+  padding: 12px 16px;
+  border: 2px dashed rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 0.15s, background 0.15s;
+}
+
+.rf-add-node-btn:hover {
+  border-color: rgba(255, 255, 255, 0.25);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.rf-add-node-content {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 12px;
+  font-weight: 500;
+  transition: color 0.15s;
+}
+
+.rf-add-node-btn:hover .rf-add-node-content {
+  color: rgba(255, 255, 255, 0.6);
+}
+
+/* Space-to-pan mode (Figma-style) */
+.rf-space-panning .react-flow__pane {
+  cursor: grab !important;
+}
+
+.rf-space-panning .react-flow__pane.dragging {
+  cursor: grabbing !important;
+}
+
+.rf-space-panning .react-flow__node {
+  cursor: grab !important;
+  pointer-events: none !important;
+}
+
+.rf-space-panning .rf-node-quick-actions {
+  display: none;
+}
+
+/* ── Smooth transitions ── */
+
+/* No transitions on nodes during interaction */
+
+/* No transitions on edges/viewport during interaction — they cause jank */
+
+/* Dot pattern color — inherits from theme (lighter than bg in dark, darker in light) */
+.rf-canvas-wrapper {
+  --xy-background-pattern-color: var(--robinpath-border-dim, #2a2a34);
+}
+
+/* ── Selection edge highlight ── */
+.react-flow__edge.selected path {
+  stroke: var(--rf-accent-blue) !important;
+  stroke-width: 2.5 !important;
+}
+
+/* ── Edge hover ── */
+.react-flow__edge:hover path {
+  stroke-width: 2.5 !important;
+  cursor: pointer;
+}
+
+/* ── Edge insert button (pure SVG) ── */
+
+/* Prevent React Flow's default edge hover width change from causing flicker */
+.react-flow__edge .react-flow__edge-path {
+  pointer-events: none;
+}
+
+/* ── Node focus ring ── */
+.react-flow__node:focus-visible .rf-ast-node {
+  outline: 2px solid var(--rf-accent-blue);
+  outline-offset: 2px;
+}
+
+/* ── Keyboard-accessible handles ── */
+.react-flow__handle:focus-visible {
+  outline: 2px solid var(--rf-accent-blue);
+  outline-offset: 1px;
+}
+
+/* ============================================================
+   Set Multiple — bundle node for consecutive set/assign commands
+   ============================================================ */
+
+.rf-set-multiple-node {
+  border-color: var(--rf-card-border);
+}
+
+.rf-set-multiple-title {
+  border-bottom: 1px solid var(--rf-card-border);
+}
+
+.rf-set-multiple-rows {
+  display: flex;
+  flex-direction: column;
+  padding: 4px 0;
+  font-size: 11px;
+  line-height: 1.4;
+}
+
+.rf-set-multiple-row {
+  display: grid;
+  grid-template-columns: minmax(4rem, 1fr) auto minmax(0, 2fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding: 4px 10px;
+  line-height: 1.3;
+}
+
+.rf-set-multiple-row + .rf-set-multiple-row {
+  border-top: 1px solid color-mix(in srgb, var(--rf-card-border) 60%, transparent);
+}
+
+.rf-set-multiple-row-target {
+  color: var(--robinpath-accent-blue, #60a5fa);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.rf-set-multiple-row-arrow {
+  color: var(--robinpath-text-dim, #71717a);
+  opacity: 0.7;
+}
+
+.rf-set-multiple-row-value {
+  color: var(--robinpath-text-main, #e4e4e7);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: right;
+}

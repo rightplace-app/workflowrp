@@ -1,0 +1,78 @@
+/* Select container with custom arrow */
+.comp-rp-select__container {
+  position: relative;
+  width: 100%;
+}
+
+.robinpath-select {
+  width: 100%;
+  /* WP admin sets `max-width: 25rem` and `background-image: <chevron>`
+     on every `<select>` via wp-admin/css/forms.css with high specificity
+     (`.wrap form select`). `!important` is the surgical override —
+     without it the select shrinks to 400px inside a wider flex
+     container, WP paints its own chevron INSIDE the select, and our
+     custom `.comp-rp-select__arrow` floats to the right edge of the
+     container ~270px away from the select. Two arrows, neither aligned. */
+  max-width: none !important;
+  background-image: none !important;
+  height: 36px;
+  padding: 8px 12px;
+  padding-right: 32px;
+  background-color: transparent;
+  border: 1px solid var(--robinpath-border-main, #3a3a3a);
+  border-radius: var(--robinpath-radius-md, 0.375rem);
+  font-family: var(--robinpath-mono-font, monospace);
+  font-size: var(--robinpath-font-size-sm, 0.9em);
+  color: var(--robinpath-text-main, #e4e4e7);
+  outline: none;
+  box-sizing: border-box;
+  cursor: pointer;
+  appearance: none;
+  -webkit-appearance: none;
+  -moz-appearance: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+
+.robinpath-select:hover {
+  border-color: var(--robinpath-border-hover, #52525b);
+}
+
+/* Custom arrow icon */
+.comp-rp-select__arrow {
+  position: absolute;
+  right: var(--robinpath-spacing-3, 0.75rem);
+  top: 50%;
+  transform: translateY(-50%);
+  pointer-events: none;
+  width: var(--robinpath-spacing-4, 1rem);
+  height: var(--robinpath-spacing-4, 1rem);
+  color: var(--robinpath-text-dim, #a1a1aa);
+}
+
+.robinpath-select:focus {
+  border-color: var(--robinpath-border-focus, #60a5fa);
+  box-shadow: 0 0 0 1px var(--robinpath-accent-blue-dim, rgba(96, 165, 250, 0.15));
+}
+
+/* Wrapper for label + select */
+.comp-rp-select__wrapper {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+.comp-rp-select__label {
+  font-size: var(--robinpath-font-size-xs, 0.825rem);
+  font-weight: var(--robinpath-font-weight-medium, 500);
+  color: var(--robinpath-text-main, #e4e4e7);
+  margin-bottom: 0.5rem;
+}
+
+.comp-rp-select__required {
+  color: var(--robinpath-accent-red, #ef4444);
+  margin-left: var(--robinpath-spacing-1, 0.25rem);
+}
+
+.comp-rp-select__value {
+  width: 100%;
+}
