@@ -13,6 +13,9 @@ One Resource (`rightplace.workflow.collection`) is one folder, with one folder p
 `backend/` holds the Rust methods and `page/` the screen; both use the same methods agents use.
 The script editor is behind `page/components/WorkflowEditor.tsx`: the RobinPath node editor, copied
 into `page/vendor/robinpath-react/` (its `LOCAL-EDITS.md` lists what differs from the source).
+The parts of a script (main, its functions and events, and blocks opened on their own) are rows under their
+workflow in RightPlace's left sidebar (`page/lib/workflow-host-sidebar.ts`); what the page says in the footer is
+in `page/components/WorkflowView.tsx`.
 `page/lib/robinpath-language.ts` writes a changed step into the script and keeps the rest as it is.
 
 ```bash
