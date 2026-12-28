@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode } from "react";
+import type { ComponentType, ReactNode, Ref } from "react";
 
 export type EditMode = "node" | "node-code" | "code" | "result";
 /** RobinPath's own syntax tree; the page only carries it between the parser and the editor. */
@@ -12,6 +12,28 @@ export interface EditorSettings {
   sideCodePanelWidth: number;
   codeLayoutPreference: "code" | "node-code";
   showMiniMap: boolean;
+}
+
+/** A step opened on its own. `id` is its place in the script, as `root-2`. */
+export interface EditorTab {
+  id: string;
+  label: string;
+  node?: { type: string } | null;
+}
+
+export interface EditorControls {
+  closeTab(id: string): void;
+  /** Leaves the nodes for the code; does nothing when code is already shown. */
+  showCode(): void;
+}
+
+/** The part of a Monaco editor the page uses. */
+export interface CodeView {
+  getPosition(): { lineNumber: number; column: number } | null;
+  setPosition(position: { lineNumber: number; column: number }): void;
+  revealLineInCenter(line: number): void;
+  onDidChangeCursorPosition(listener: (event: { position: { lineNumber: number; column: number } }) => void): unknown;
+  onDidDispose(listener: () => void): unknown;
 }
 
 export interface InstalledModule {
@@ -36,7 +58,12 @@ export const RobinPathNodes: ComponentType<{
   onAstToCode(script: string, ast: Ast): Promise<string>;
   theme: Record<string, string>;
   monacoTheme: object;
-  customComponents: { fullCodeEditor: ReactNode };
+  /** `headerLeft` and `headerRight` stand in the editor's own header row. */
+  customComponents: { fullCodeEditor: ReactNode; headerLeft?: ReactNode; headerRight?: ReactNode };
+  /** The open tab: "main" or a step's key. With it the editor draws no tab strip. */
+  activeTab: string;
+  onUiStateChange(state: { tabs: EditorTab[]; activeTab: string }): void;
+  controls?: Ref<EditorControls>;
   initialSettings?: Partial<EditorSettings>;
   onSettingsChange(settings: EditorSettings): void;
   initialEditMode?: EditMode;
@@ -46,4 +73,4 @@ export const RobinPathNodes: ComponentType<{
   hideFooter: boolean;
 }>;
 
-export const RobinPathEditor: ComponentType<{ value: string; onChange(value: string): void; height?: string; readOnly?: boolean }>;
+export const RobinPathEditor: ComponentType<{ value: string; onChange(value: string): void; onReady?(editor: CodeView): void; height?: string; readOnly?: boolean }>;

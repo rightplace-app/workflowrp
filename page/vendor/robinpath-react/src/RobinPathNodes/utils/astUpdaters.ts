@@ -22,6 +22,17 @@ import { cleanTemplateString } from "./nodeUtils";
 /**
  * Converts form values to AST argument nodes
  */
+/**
+ * The value of a new step's field. The form gives a parameter without a widget
+ * of its own as text; a number typed for one that takes numbers is a number.
+ */
+export function newArg(param: { dataType?: string; formInputType?: string }, value: unknown, type?: string): ArgValue | null {
+  const text = !type || type === "string";
+  const takesNumbers = !param.formInputType && ["number", "int", "any"].includes(param.dataType ?? "");
+  const isNumber = text && takesNumbers && typeof value === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(value);
+  return formValueToArg(value, isNumber ? "number" : type || param.formInputType || "string");
+}
+
 export function formValueToArg(value: unknown, formInputType: string, _originalArg?: unknown): ArgValue | null {
   console.log('[formValueToArg] input:', { value, formInputType, _originalArg });
   if (value === null || value === undefined) return null;

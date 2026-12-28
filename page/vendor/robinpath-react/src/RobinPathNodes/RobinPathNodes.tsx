@@ -44,6 +44,9 @@ import {
   parserAtom,
   printerAtom,
   scriptAtom,
+  selectedNodeKeyAtom,
+  internalSelectedNodeAtom,
+  codeLayoutPreferenceAtom,
 } from './atoms';
 import {
   devToolTabAtom,
@@ -62,7 +65,8 @@ import { usePanelResize } from './hooks/usePanelResize';
 import { RUN_AVAILABLE } from '../../shims/run-available';
 import { themePresets, currentThemeIdAtom } from './atoms/theme';
 import { injectTheme } from './utils/themeUtils';
-import { useAtomValue, useAtom, useSetAtom } from 'jotai';
+import { useAtomValue, useAtom, useSetAtom, useStore } from 'jotai';
+import { findNodeInAST } from './utils/astUtils';
 import './RobinPathNodes.css';
 import { getNodeLabel, formatValue, getNodeDetails, formatExpr, getNodeIcon, getNodeTypeLabel } from './utils/nodeUtils';
 
@@ -102,6 +106,8 @@ function RobinPathNodesInner({
   onCodeModeChange,
   aiPanel,
   onTabsChange,
+  activeTab: activeTabProp,
+  controls,
   triggerRun: triggerRunProp,
   hideFooter,
   footerPortalTarget,
@@ -426,6 +432,28 @@ function RobinPathNodesInner({
   const onTabsChangeRef = React.useRef(onTabsChange);
   React.useEffect(() => { onTabsChangeRef.current = onTabsChange; }, [onTabsChange]);
   React.useEffect(() => { onTabsChangeRef.current?.(tabs); }, [tabs]);
+
+  // The host shows the tabs and says which one is open (`activeTab`).
+  const tabAst = useAtomValue(astAtom);
+  const store = useStore();
+  React.useEffect(() => {
+    const open = store.get(activeTabAtom);
+    if (activeTabProp === undefined || activeTabProp === open) return;
+    if (activeTabProp !== "main" && !store.get(tabsAtom).some((tab) => tab.id === activeTabProp)) {
+      if (tabAst.length === 0) return; // not read yet
+      const node = findNodeInAST(activeTabProp, tabAst);
+      if (!node) return;
+      store.set(tabsAtom, (all) => [...all, { id: activeTabProp, nodeKey: activeTabProp, label: getNodeLabel(node), node }]);
+    }
+    setActiveTab(activeTabProp);
+    // A step chosen in the tab that is left is not in this one.
+    store.set(selectedNodeKeyAtom, null);
+    store.set(internalSelectedNodeAtom, null);
+  }, [activeTabProp, tabAst, store, setActiveTab]);
+  React.useImperativeHandle(controls, () => ({
+    closeTab: (id: string) => closeTab(id, id),
+    showCode: () => { if (store.get(editModeAtom) === "node") store.set(editModeAtom, store.get(codeLayoutPreferenceAtom)); },
+  }), [closeTab, store]);
   
   const {
     effectiveSelectedNode,
@@ -686,6 +714,7 @@ function RobinPathNodesInner({
         />
         <TabBar
         tabs={tabs}
+        hideTabs={activeTabProp !== undefined}
         activeTab={activeTab}
         onSetActiveTab={setActiveTab}
         onCloseTab={closeTab}

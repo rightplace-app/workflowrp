@@ -34,15 +34,29 @@ export function useTabManager() {
   useEffect(() => {
     if (!ast || ast.length === 0) return;
 
+    // A tab is known by its place in the script. A step added or removed above
+    // it moves the block: a function or an event is found again by its name, and
+    // a tab whose place now holds another kind of step is closed.
+    const moved = (tab: TabInfo): TabInfo => {
+      const name = (node?: ASTNode | null) => node && `${node.type} ${node.name ?? node.eventName ?? ""}`;
+      if (tab.node?.type !== "define" && tab.node?.type !== "onBlock") return tab;
+      if (name(findNodeInAST(tab.nodeKey, ast)) === name(tab.node)) return tab;
+      const at = ast.findIndex((node) => name(node) === name(tab.node));
+      return at < 0 ? tab : { ...tab, id: `root-${at}`, nodeKey: `root-${at}` };
+    };
+    const activeNow = tabs.find((tab) => tab.id === activeTab);
+    const activeId = activeNow ? moved(activeNow).id : activeTab;
+    if (activeId !== activeTab) setActiveTab(activeId);
+
     setTabs((prevTabs) => {
       const updatedTabs: TabInfo[] = [];
 
-      for (const tab of prevTabs) {
+      for (const tab of prevTabs.map(moved)) {
         if (tab.nodeKey.startsWith("func-")) {
           updatedTabs.push(tab);
         } else {
           const node = findNodeInAST(tab.nodeKey, ast);
-          if (node) {
+          if (node && (!tab.node || node.type === tab.node.type)) {
             const doTitle = (node.type === "do" || node.type === "node") ? getDecoratorValue(node, "title") : undefined;
             const tabLabel =
               node.type === "define"
@@ -65,8 +79,8 @@ export function useTabManager() {
       }
 
       if (
-        activeTab !== "main" &&
-        !updatedTabs.find((t) => t.id === activeTab)
+        activeId !== "main" &&
+        !updatedTabs.find((t) => t.id === activeId)
       ) {
         Promise.resolve().then(() => setActiveTab("main"));
       }

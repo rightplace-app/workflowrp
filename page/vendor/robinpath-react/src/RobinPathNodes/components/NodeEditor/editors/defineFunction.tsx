@@ -4,7 +4,8 @@ import { ReadOnlyRow, HintLine, TextField, type SimpleEditorProps } from "./shar
 export function DefineFunctionSimpleEditor({ node, onCommit }: SimpleEditorProps) {
   const n = node as any;
   const name: string = n.name ?? "";
-  const params: string[] = Array.isArray(n.params) ? n.params : [];
+  // `@robinpath/core` names them `paramNames`.
+  const params: string[] = Array.isArray(n.paramNames) ? n.paramNames : [];
   const bodyLen = (n.body ?? []).length;
 
   const setName = useCallback(
@@ -18,7 +19,7 @@ export function DefineFunctionSimpleEditor({ node, onCommit }: SimpleEditorProps
     (next: string) => {
       // Accept comma- or whitespace-separated. Drop empty entries +
       // strip leading `$` so the user can type either form.
-      n.params = next
+      n.paramNames = next
         .split(/[\s,]+/)
         .map((p) => p.trim().replace(/^\$/, ""))
         .filter(Boolean);

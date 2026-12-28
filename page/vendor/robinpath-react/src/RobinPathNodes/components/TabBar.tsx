@@ -66,6 +66,8 @@ export interface RunControlConfig {
 
 interface TabBarProps {
   tabs: TabInfo[];
+  /** The host shows the tabs itself. */
+  hideTabs?: boolean;
   activeTab: string;
   onSetActiveTab: (tabId: string) => void;
   onCloseTab: (tabId: string, nodeKey: string) => void;
@@ -111,6 +113,7 @@ interface TabBarProps {
 
 export function TabBar({
   tabs,
+  hideTabs,
   activeTab,
   onSetActiveTab,
   onCloseTab,
@@ -271,7 +274,7 @@ export function TabBar({
           strip is gone. The drawer (right-side, auto-opens on Run)
           renders its own tab strip in its header. */}
 
-      <div
+      {!hideTabs && <div
         className="comp-rp-graph-tab-bar__tabs-strip"
         ref={tabsStripRef}
         style={editorChromeHidden ? { display: "none" } : undefined}
@@ -365,7 +368,7 @@ export function TabBar({
             </div>
           );
         })}
-      </div>
+      </div>}
       <div className="comp-rp-graph-tab-bar__menu-container" ref={menuRef}>
         {viewModeExtras}
         {/* Outer Edit / Result toggle — picks which top-level view

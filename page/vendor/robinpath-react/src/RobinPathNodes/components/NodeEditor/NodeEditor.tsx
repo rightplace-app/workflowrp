@@ -32,12 +32,13 @@ import { ObjectEditor } from "../ObjectEditor";
 import { MetadataDisplay } from "../MetadataDisplay";
 import RobinPathEditor from "../../../RobinPathEditor";
 import { formatValue, cleanTemplateString } from "../../utils/nodeUtils";
-import { reconstructCodeFromASTNode, astNodeToCode } from "../../utils/astUtils";
+import { reconstructCodeFromASTNode, astNodeToCode, findNodeInAST } from "../../utils/astUtils";
 import { createNode } from "./nodeFactory";
 import { useRobinPathOps } from "../../contexts/RobinPathOpsContext";
 import { updateDecoratorValue, type DecoratorInfo } from "../../utils/metadataUtils";
 import {
   formValueToArg,
+  newArg,
   updateNodeFromFormData,
   updateAssignmentNodeFromFormData,
   updateAssignCommandFromFormData,
@@ -349,8 +350,7 @@ export function NodeEditor({
             }
             // Use the shared helper to convert form value to AST argument
             // Use the type from the form if available
-            const formInputType = addFormValues[`${param.name}_type`] || param.formInputType;
-            const arg = formValueToArg(val, formInputType);
+            const arg = newArg(param, val, addFormValues[`${param.name}_type`] as string | undefined);
             console.log('[handleAddNode] arg result:', arg);
             if (arg) {
               // Special case: for 'set' command's first argument, ensure it's a 'var' type
@@ -1563,7 +1563,9 @@ export function NodeEditor({
                 `onAstToCode` via `updateCodeAndNotify` — same pattern
                 as the assignment branch. */}
             {SimpleNodeEditorFor({
-              node: resolvedSelectedNode,
+              // The node in the tree that is written back: `resolvedSelectedNode`
+              // may be an older copy, or the header card of a block's own tab.
+              node: (nodeKey && findNodeInAST(nodeKey, fullAst || ast || [])) || resolvedSelectedNode,
               onCommit: () => updateCodeAndNotify(fullAst || ast || []),
               // Surrounding AST for the structured ConditionEditor's
               // $variable autocomplete (operand inputs in if/elseif rows).

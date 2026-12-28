@@ -315,6 +315,14 @@ export const NodeForm = React.memo(
         clearTimeout(pendingSubmitRef.current);
       }
 
+      // A step that is not in the script yet costs nothing to change, and
+      // "Add Node" may be clicked at once: it must find what was typed.
+      if (!node) {
+        clearErrors();
+        onChange(getValues());
+        return;
+      }
+
       // 150 ms is short enough that the canvas/code update lands
       // before the user looks elsewhere, but still coalesces fast
       // typing into a single AST mutation. The previous 500 ms made
@@ -326,7 +334,7 @@ export const NodeForm = React.memo(
         onChange(values);
         pendingSubmitRef.current = null;
       }, 150);
-    }, [getValues, onChange, clearErrors]);
+    }, [getValues, onChange, clearErrors, node]);
 
     // Cleanup timeout
     useEffect(() => {

@@ -62,6 +62,10 @@ function astToFlowElements(
     (filteredNodes[0] as any)?._isTabAnchor === true;
   const anchorNode = hasAnchor ? filteredNodes[0] : null;
   const mainNodes = hasAnchor ? filteredNodes.slice(1) : filteredNodes;
+  // The place of each node in the script's own list. The functions and events
+  // left out above still count, else a step added after the last node lands
+  // that many steps too early.
+  const places = mainNodes.map((n) => ast.indexOf(n) - (hasAnchor ? 1 : 0));
   // `prevKeys` is the merge frontier: every key listed here will be a
   // source of an edge into the next node we render. Normally it holds
   // a single key (linear chain). After an ifBlock with branches, it
@@ -115,7 +119,7 @@ function astToFlowElements(
 
   for (let index = 0; index < mainNodes.length; index++) {
     const node = mainNodes[index];
-    const nodeKey = `${parentKey}-${index}`;
+    const nodeKey = `${parentKey}-${places[index]}`;
 
     if (node.type === 'comment') {
       // Skip comments
@@ -137,9 +141,9 @@ function astToFlowElements(
       }
 
       if (bundleIndices.length >= 2) {
-        const bundleKey = `${parentKey}-${bundleIndices[0]}-set-bundle`;
+        const bundleKey = `${parentKey}-${places[bundleIndices[0]]}-set-bundle`;
         const bundleChildren = bundleIndices.map((i) => mainNodes[i]);
-        const bundleChildKeys = bundleIndices.map((i) => `${parentKey}-${i}`);
+        const bundleChildKeys = bundleIndices.map((i) => `${parentKey}-${places[i]}`);
         nodes.push({
           id: bundleKey,
           type: 'setMultipleNode',

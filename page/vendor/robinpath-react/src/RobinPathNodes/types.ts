@@ -543,6 +543,15 @@ interface RobinPathNodesProps {
   onTabsChange?: (tabs: TabInfo[]) => void;
 
   /**
+   * The host shows the tabs: the strip is not drawn, and this names the open
+   * one ("main" or a block's nodeKey, opened when it has no tab yet). The host
+   * follows `onUiStateChange` for the tabs and for a change made in here.
+   */
+  activeTab?: string;
+  /** What the host can ask for besides the open tab. */
+  controls?: import("react").Ref<{ closeTab(id: string): void; showCode(): void }>;
+
+  /**
    * Snapshot of the host-restorable UI state. When this prop is
    * provided, RobinPathNodes seeds its internal atoms from it on
    * mount — replacing the inner `atomWithStorage` rehydration so

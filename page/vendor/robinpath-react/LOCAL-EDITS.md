@@ -30,6 +30,17 @@ workflow can run.
 | `components/ASTNavigator.tsx` | No Nodes / Variables tabs: variables have a value only after a run |
 | `components/KeyboardShortcutsOverlay/KeyboardShortcutsOverlay.tsx` | No "Run script" line |
 
+## The page shows the tabs and the header
+
+| File | Edit | Why |
+|---|---|---|
+| `RobinPathNodes/types.ts`, `RobinPathNodes.tsx` | New props `activeTab` (the open tab, named by the page) and `controls` (`closeTab`, `showCode`). Outward the page uses `onUiStateChange`, which was there | A workflow's functions, events and opened blocks are rows in RightPlace's left sidebar |
+| `components/TabBar.tsx` | `hideTabs`: no tab strip when `activeTab` is given | The same. The bar itself is the page's one header row, through `headerLeft` and `headerRight`, which were there |
+| `hooks/useTabManager.tsx` | A function's or event's tab follows it by name when steps above it come or go; a tab whose place holds another kind of step closes | A tab is a place in the script (`root-2`), so it showed whatever moved there |
+| `RobinPathEditor.tsx` | `onReady` gives the Monaco editor | Cursor position in the footer, going to a line |
+
+`page/workflow.css` hides the breadcrumb row: the header names the open part.
+
 ## Other
 
 | File | Edit | Why |
@@ -38,6 +49,11 @@ workflow can run.
 | `RobinPathEditor.tsx` | `monacoThemeProp` is a dependency of `handleEditorDidMount` | Without it the first code editor kept no theme and showed white on dark |
 | `components/NodeForm.tsx` | No reset while a change waits to be written | Typing a field back to what it was when the node was opened brought the value before that back |
 | `components/assignmentNode/AssignmentNodeForm.tsx`, `utils/astUpdaters.ts` | A new name leaves the value alone; a new value takes the place of the old one; "Result of a command" is shown | Renaming the variable of `$x = math.add($a, $b)` emptied its value |
+| `components/ReactFlowCanvas/useASTToFlow.ts`, `atoms/execution.ts` | A step's key counts the functions and events above it; events use `root-` keys as all steps do | A step added after the last one landed as many steps too early as there were functions and events; the step tree opened the wrong step |
+| `components/NodeForm.tsx` | In Add Node a typed value is handed over at once, not after 150 ms | "Add Node" right after typing wrote `null` |
+| `utils/astUpdaters.ts` (`newArg`), `components/NodeEditor/NodeEditor.tsx` | In Add Node a number typed for a parameter that takes numbers is a number | `math.add` got `"12"` |
+| `components/NodeEditor/NodeEditor.tsx` | The forms of blocks get the step from the tree that is written back | A second change, or one on the header card of a block's own tab, was lost |
+| `components/NodeEditor/editors/defineFunction.tsx` | Parameters are read and written as `paramNames` | The field was empty; `@robinpath/core` uses that name |
 | `components/NodeEditor/NodeEditor.tsx` | A loop or `node` block changed in its own tab is changed in the whole tree | It was looked for among the steps inside it, so the change was lost |
 | `components/ui/Select.tsx` | Draws the package's own `CustomSelect` from the same `<option>` children | No native select in RightPlace |
 | `components/NodeEditor/editors/thinkBlock.tsx` | Uses `Select` | The same |

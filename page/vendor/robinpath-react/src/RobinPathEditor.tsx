@@ -19,6 +19,8 @@ export interface RobinPathEditorProps {
   ast?: ASTNode[];
   onNodeSelect?: (node: ASTNode | null) => void;
   onFocusChange?: (focused: boolean) => void;
+  /** Gives the host the Monaco editor. */
+  onReady?: (editor: Monaco.editor.IStandaloneCodeEditor) => void;
   readOnly?: boolean;
   showGutter?: boolean;
   moduleLookup?: ModuleLookup | null;
@@ -43,6 +45,7 @@ function RobinPathEditorComponent({
   ast,
   onNodeSelect,
   onFocusChange,
+  onReady,
   readOnly = false,
   showGutter = true,
   moduleLookup = null,
@@ -104,6 +107,7 @@ function RobinPathEditorComponent({
   const handleEditorDidMount: OnMount = useCallback((editor, monaco) => {
     editorRef.current = editor;
     monacoRef.current = monaco;
+    onReady?.(editor);
 
     // Register and apply host-injected Monaco theme if provided
     if (monacoThemeProp && typeof monacoThemeProp === 'object') {
@@ -168,7 +172,7 @@ function RobinPathEditorComponent({
     editor.onDidChangeCursorPosition(() => {
       // Don't trigger on every keystroke — only care about deliberate navigation
     });
-  }, [onFocusChange, onNodeSelect, ast, monacoThemeProp]);
+  }, [onFocusChange, onNodeSelect, onReady, ast, monacoThemeProp]);
 
   // Handle click → find AST node at cursor.
   //

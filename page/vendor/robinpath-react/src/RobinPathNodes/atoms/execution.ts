@@ -5,7 +5,7 @@
 import { atom } from "jotai";
 import { atomWithStorage } from "../../../shims/jotai-utils";
 import type { ASTNode, RunLog, ExecutionStep } from "../types";
-import { astAtom, eventASTAtom } from "./ast";
+import { astAtom } from "./ast";
 
 // Dev tool tab atom. The `form` tab is host-supplied — it appears only
 // when a host plugs into `customComponents.devToolFormTab` (typically
@@ -235,19 +235,12 @@ function collectVariables(nodes: ASTNode[] | undefined): ParsedVariable[] {
 /** Derived atom — always in sync with AST, no effects needed */
 export const scriptStructureAtom = atom((get) => {
   const ast = get(astAtom);
-  const events = get(eventASTAtom);
   if (!ast || ast.length === 0) return null;
   return {
-    main: ast
-      .filter((n) => n.type !== "define" && n.type !== "onBlock")
-      .map((n, i) => buildStructureNode(n, "root", i)),
-    functions: ast
-      .filter((n) => n.type === "define")
-      .map((n, i) => buildStructureNode(n, "root", i)),
-    // Events use the `event-${i}` key scheme so navigator clicks resolve
-    // against eventAST (via findNodeInAST(.., 'event')) and tabs open
-    // under the `event-` prefix that astForConnectionsAtom understands.
-    events: (events || []).map((n, i) => buildStructureNode(n, "event", i)),
+    // Keys count every step of the script, as `findNodeInAST` does.
+    main: ast.flatMap((n, i) => (n.type !== "define" && n.type !== "onBlock" ? [buildStructureNode(n, "root", i)] : [])),
+    functions: ast.flatMap((n, i) => (n.type === "define" ? [buildStructureNode(n, "root", i)] : [])),
+    events: ast.flatMap((n, i) => (n.type === "onBlock" ? [buildStructureNode(n, "root", i)] : [])),
     /** Declared variables walked from the AST. Powers the Variable tab. */
     variables: collectVariables(ast),
   };
