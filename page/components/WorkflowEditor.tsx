@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { nativeModules, RobinPathEditor, RobinPathNodes, type CanvasView, type CodeView, type EditorControls, type EditorTab } from "../vendor/robinpath-react/entry.js";
+import { nativeModules, RobinPathEditor, RobinPathNodes, type CanvasView, type CodeView, type EditorControls, type EditorTab, type ShownTab } from "../vendor/robinpath-react/entry.js";
 import { parse, print } from "../lib/robinpath-language.js";
 import { codeTheme, ROBINPATH_THEME } from "../lib/robinpath-theme.js";
 import type { EditorView } from "../lib/use-editor-view.js";
@@ -71,8 +71,8 @@ export function WorkflowEditor({ script, onChange, view, onViewChange, documentI
   // The editor tells its whole state at any change of it; before it has opened
   // the part it was asked for, that still names "main".
   const canvasViews = useMemo(() => ({
-    get: (tab: Pick<EditorTab, "id" | "node">) => views.of(workflow)?.views[keyOf(partOf(tab))],
-    keep: (tab: Pick<EditorTab, "id" | "node">, view: CanvasView | null) => views.change(setView(workflow, keyOf(partOf(tab)), view)),
+    get: (tab: ShownTab) => views.of(workflow)?.views[keyOf(partOf(tab), tab.nth)],
+    keep: (tab: ShownTab, view: CanvasView | null) => views.change(setView(workflow, keyOf(partOf(tab), tab.nth), view)),
   }), [views, workflow]);
   // The blocks that were open when this workflow was left.
   const [start] = useState(() => ({ tabs: (views.of(workflow)?.blocks ?? []).map(({ id, label, type }) => ({ id, label, nodeKey: id, node: { type: type ?? "" } })) }));

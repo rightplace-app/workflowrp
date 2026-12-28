@@ -18,6 +18,8 @@ export interface UseGraphCanvasShortcutsOptions {
    * to the right AST node. Defaults to `"root"` when unspecified.
    */
   astPrefix?: string;
+  /** The key of the block whose tab is open, if it is one. */
+  openBlock?: string;
   script: string;
   selectedNodeKey: string | null;
   selectedNodeKeys: string[];
@@ -56,6 +58,7 @@ export function useGraphCanvasShortcuts({
   isUndoRedoRef,
   ast,
   astPrefix = "root",
+  openBlock,
   script,
   selectedNodeKey,
   selectedNodeKeys,
@@ -145,7 +148,8 @@ export function useGraphCanvasShortcuts({
           if (n.type === "assignment" || n.type === "shorthand") return true;
           return false;
         };
-        const keySet = new Set(selectedKeys);
+        // The block whose tab this is stays: only steps inside it are deleted here.
+        const keySet = new Set(selectedKeys.filter((key) => key !== openBlock));
         const found: ASTNode[] = [];
         const walk = (nodes: ASTNode[], parentKey: string) => {
           nodes.forEach((node, i) => {
@@ -275,6 +279,8 @@ export function useGraphCanvasShortcuts({
     isRunning,
     script,
     ast,
+    astPrefix,
+    openBlock,
     initiateDelete,
     transformRef,
     undoStackRef,

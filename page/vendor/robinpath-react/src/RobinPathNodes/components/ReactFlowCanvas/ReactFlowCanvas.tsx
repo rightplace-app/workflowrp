@@ -35,6 +35,7 @@ import { edgeTypes } from './InsertableEdge';
 import { useLayoutNodes } from './useLayoutNodes';
 import { useASTToFlow } from './useASTToFlow';
 import type { ASTNode } from '../../types';
+import { nthOfName } from '../../utils/astParts';
 import { setDecoratorMultiArg, removeDecoratorByName } from '../../utils/metadataUtils';
 import { useRobinPathOps } from '../../contexts/RobinPathOpsContext';
 import './ReactFlowCanvas.css';
@@ -64,8 +65,6 @@ const MINIMAP_NODE_COLOR = (n: Node) => {
 interface InnerCanvasProps {
   /** The open tab, by the key of its block; `root` is main. */
   rootKey?: string;
-  /** Whether this orientation is the one whose view the host keeps. */
-  keepsView?: boolean;
   initialNodes: Node[];
   initialEdges: Edge[];
   layoutMode?: 'horizontal' | 'vertical';
@@ -81,7 +80,6 @@ interface InnerCanvasProps {
 
 const InnerCanvas = memo(function InnerCanvas({
   rootKey = 'root',
-  keepsView = true,
   initialNodes,
   initialEdges,
   layoutMode = 'vertical',
@@ -137,13 +135,13 @@ const InnerCanvas = memo(function InnerCanvas({
   // (fit). `elkBaseRef.current[id]` exposes elk's computed base so the
   // drag handler can derive a relative `@pos`.
   const rfInstance = useReactFlow();
-  const { onAstToCode, canvasViews: hostViews } = useRobinPathOps();
-  const canvasViews = keepsView ? hostViews : undefined;
+  const { onAstToCode, canvasViews } = useRobinPathOps();
   const store = useStore();
-  const tab = useCallback(
-    () => (rootKey === 'root' ? { id: 'main' } : store.get(tabsAtom).find((open) => open.id === rootKey)),
-    [rootKey, store],
-  );
+  const tab = useCallback(() => {
+    if (rootKey === 'root') return { id: 'main' };
+    const open = store.get(tabsAtom).find(({ id }) => id === rootKey);
+    return open && { ...open, nth: nthOfName(store.get(astAtom), rootKey) };
+  }, [rootKey, store]);
   // The view the person left, and the one the first layout gave when there was none.
   const [startView] = React.useState(() => {
     const open = tab();
@@ -623,14 +621,15 @@ export function ReactFlowCanvas({ ast, eventAST, rootKey, layoutMode, script, on
   const { nodes: rawNodes, edges } = useASTToFlow(ast, eventAST, rootKey);
   const astError = useAtomValue(astErrorAtom);
 
-  // Find the last node in the flow — the one with no outgoing edges (leaf)
-  const lastNodeId = useMemo(() => {
+  // The nodes a step can be added after: the last one of the flow (no edge leaves
+  // it), or in the tab of an `if` the last one of each branch, since what comes
+  // after its `endif` is not in this tab.
+  const lastNodeIds = useMemo(() => {
+    const ofBranches = edges.filter(e => e.target === `${rootKey}-end`).map(e => e.source);
+    if (ofBranches.length > 0) return ofBranches;
     const sources = new Set(edges.map(e => e.source));
-    // Find nodes that are NOT a source of any edge = leaf nodes
-    const leafs = rawNodes.filter(n => !sources.has(n.id));
-    // Pick the last one (deepest in the flow)
-    return leafs.length > 0 ? leafs[leafs.length - 1].id : null;
-  }, [rawNodes, edges]);
+    return rawNodes.filter(n => !sources.has(n.id)).slice(-1).map(n => n.id);
+  }, [rawNodes, edges, rootKey]);
 
   // Inject callbacks, mark last node, and set handle positions based on layout
   const isHorizontal = layoutMode === 'horizontal';
@@ -647,10 +646,10 @@ export function ReactFlowCanvas({ ast, eventAST, rootKey, layoutMode, script, on
         // canvas's own dbl-click handler already routes to the same
         // host callback; the icon is a discoverable surface for it.
         onOpenInTab: onNodeDoubleClick,
-        isLastTopLevel: n.id === lastNodeId,
+        isLastTopLevel: lastNodeIds.includes(n.id),
       },
     })),
-    [rawNodes, onRunNode, onDeleteNode, onAddNode, onNodeDoubleClick, lastNodeId, isHorizontal],
+    [rawNodes, onRunNode, onDeleteNode, onAddNode, onNodeDoubleClick, lastNodeIds, isHorizontal],
   );
 
   // Build a map from React Flow node id → AST nodeKey
@@ -691,8 +690,6 @@ export function ReactFlowCanvas({ ast, eventAST, rootKey, layoutMode, script, on
   // fires fitView on every add/delete/cut/paste. Orientation flip still
   // warrants a remount so handle positions get rebuilt.
   const stableKey = useMemo(() => layoutMode, [layoutMode]);
-  // The orientation is not kept, so a view is kept only of the one it opens with.
-  const [firstLayoutMode] = React.useState(layoutMode);
 
   // Empty-state: render an empty ReactFlow canvas so the dot grid
   // background still paints, and overlay an "Add" affordance / loading
@@ -823,7 +820,6 @@ export function ReactFlowCanvas({ ast, eventAST, rootKey, layoutMode, script, on
       <ReactFlowProvider key={stableKey}>
         <InnerCanvas
           rootKey={rootKey}
-          keepsView={layoutMode === firstLayoutMode}
           initialNodes={nodes}
           initialEdges={enrichedEdges}
           layoutMode={layoutMode}

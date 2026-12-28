@@ -1,8 +1,9 @@
-import { useEffect, useCallback } from "react";
+import { useEffect, useCallback, useRef } from "react";
 import { useAtom, useSetAtom, useAtomValue } from "jotai";
 import type { ASTNode, TabInfo } from "../types";
 import { findNodeInAST } from "../utils/astUtils";
-import { getNodeLabel, formatExpr, getDecoratorValue } from "../utils/nodeUtils";
+import { movedKey } from "../utils/astParts";
+import { tabLabel } from "../utils/nodeUtils";
 import {
   tabsAtom,
   activeTabAtom,
@@ -26,6 +27,9 @@ export function useTabManager() {
   const setOnSetActiveTab = useSetAtom(onSetActiveTabAtom);
   const setOnCloseTab = useSetAtom(onCloseTabAtom);
 
+  /** The tree the tabs' places are of. */
+  const lastAst = useRef<ASTNode[]>([]);
+
   // Update tabs when AST changes. Bail out when the AST is still
   // empty (initial mount, restore-from-localStorage, parse in-flight)
   // — wiping tabs at that point would erase the host-restored tab
@@ -33,16 +37,15 @@ export function useTabManager() {
   // sync loop below trims tabs whose nodeKeys no longer resolve.
   useEffect(() => {
     if (!ast || ast.length === 0) return;
+    const before = lastAst.current;
+    lastAst.current = ast;
 
     // A tab is known by its place in the script. A step added or removed above
     // it moves the block: a function or an event is found again by its name, and
     // a tab whose place now holds another kind of step is closed.
     const moved = (tab: TabInfo): TabInfo => {
-      const name = (node?: ASTNode | null) => node && `${node.type} ${node.name ?? node.eventName ?? ""}`;
-      if (tab.node?.type !== "define" && tab.node?.type !== "onBlock") return tab;
-      if (name(findNodeInAST(tab.nodeKey, ast)) === name(tab.node)) return tab;
-      const at = ast.findIndex((node) => name(node) === name(tab.node));
-      return at < 0 ? tab : { ...tab, id: `root-${at}`, nodeKey: `root-${at}` };
+      const key = movedKey(tab.nodeKey, before, ast);
+      return key === tab.nodeKey ? tab : { ...tab, id: key, nodeKey: key };
     };
     const activeNow = tabs.find((tab) => tab.id === activeTab);
     const activeId = activeNow ? moved(activeNow).id : activeTab;
@@ -57,21 +60,9 @@ export function useTabManager() {
         } else {
           const node = findNodeInAST(tab.nodeKey, ast);
           if (node && (!tab.node || node.type === tab.node.type)) {
-            const doTitle = (node.type === "do" || node.type === "node") ? getDecoratorValue(node, "title") : undefined;
-            const tabLabel =
-              node.type === "define"
-                ? `def ${node.name || "function"}`
-                : node.type === "forLoop"
-                ? getNodeLabel(node)
-                : node.type === "do"
-                ? doTitle ? `do:${doTitle}` : "do"
-                : node.type === "node"
-                ? doTitle ? `node:${doTitle}` : (node.label || "node")
-                : getNodeLabel(node);
-
             updatedTabs.push({
               ...tab,
-              label: tabLabel,
+              label: tabLabel(node),
               node: node,
             });
           }
@@ -111,25 +102,11 @@ export function useTabManager() {
           });
         } else {
           newSet.add(nodeKey);
-          const doTitle = (node.type === "do" || node.type === "node") ? getDecoratorValue(node, "title") : undefined;
-          const tabLabel =
-            node.type === "define"
-              ? `def ${node.name || "function"}`
-              : node.type === "forLoop"
-              ? getNodeLabel(node)
-              : node.type === "ifBlock"
-              ? `if ${formatExpr(node.conditionExpr) || "condition"}`
-              : node.type === "together"
-              ? "together"
-              : node.type === "do"
-              ? doTitle ? `do:${doTitle}` : "do"
-              : node.type === "node"
-              ? doTitle ? `node:${doTitle}` : (node.label || "node")
-              : getNodeLabel(node);
+          const label = tabLabel(node);
 
           const newTab: TabInfo = {
             id: nodeKey,
-            label: tabLabel,
+            label,
             nodeKey: nodeKey,
             node: node,
           };
@@ -150,7 +127,7 @@ export function useTabManager() {
             },
             {
               nodeKey: nodeKey,
-              label: tabLabel,
+              label,
               node: node,
             },
           ]);

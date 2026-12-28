@@ -389,6 +389,25 @@ export const getNodeLabel = (node: ASTNode): string => {
   }
 };
 
+/** The name of a block opened on its own, the same when it is opened and when the script is read again. */
+export function tabLabel(node: ASTNode): string {
+  const title = getDecoratorValue(node, "title");
+  switch (node.type) {
+    case "define":
+    case "defineFunction":
+      return `def ${node.name || "function"}`;
+    case "ifBlock":
+      return title || `if ${formatExpr(node.conditionExpr || node.condition) || "condition"}`;
+    case "do":
+    case "doBlock":
+      return title ? `do:${title}` : "do";
+    case "node":
+      return title ? `node:${title}` : node.label || "node";
+    default:
+      return getNodeLabel(node);
+  }
+}
+
 /** Render the into-target path used by command/do/think/node. */
 function formatIntoTarget(into: any): string {
   if (!into) return "";

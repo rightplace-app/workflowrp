@@ -70,7 +70,7 @@ import { injectTheme } from './utils/themeUtils';
 import { useAtomValue, useAtom, useSetAtom, useStore } from 'jotai';
 import { findNodeInAST } from './utils/astUtils';
 import './RobinPathNodes.css';
-import { getNodeLabel, formatValue, getNodeDetails, formatExpr, getNodeIcon, getNodeTypeLabel } from './utils/nodeUtils';
+import { getNodeLabel, tabLabel, formatValue, getNodeDetails, formatExpr, getNodeIcon, getNodeTypeLabel } from './utils/nodeUtils';
 
 
 function RobinPathNodesInner({
@@ -230,6 +230,11 @@ function RobinPathNodesInner({
     ? (hostCredentialHintsLoading ?? false)
     : selfCredentialHintsLoading;
 
+  // The orientation is not kept, so views are kept only of the one the editor opens with.
+  const layoutMode = useAtomValue(layoutModeAtom);
+  const [firstLayoutMode] = React.useState(layoutMode);
+  const keptViews = layoutMode === firstLayoutMode ? canvasViews : undefined;
+
   // RobinPathOps context value. Includes the Add Node picker
   // customization props so nested components / hooks can consume them
   // without prop drilling.
@@ -250,9 +255,9 @@ function RobinPathNodesInner({
       credentialHintsLoading,
       templatesProvider,
       onInsertCode,
-      canvasViews,
+      canvasViews: keptViews,
     }),
-    [parseAST, onFormatScript, onAstToCode, moduleLookup, categoryRegistry, labels, canUseMethod, searchableFunctionFields, renderModuleIcon, showDebugTab, listCredentials, credentialHints, credentialHintsLoading, templatesProvider, onInsertCode, canvasViews]
+    [parseAST, onFormatScript, onAstToCode, moduleLookup, categoryRegistry, labels, canUseMethod, searchableFunctionFields, renderModuleIcon, showDebugTab, listCredentials, credentialHints, credentialHintsLoading, templatesProvider, onInsertCode, keptViews]
   );
 
   // Script state — Day-4 migration. Previously a `useState` mirror
@@ -465,15 +470,22 @@ function RobinPathNodesInner({
   // The host shows the tabs and says which one is open (`activeTab`).
   const tabAst = useAtomValue(astAtom);
   const store = nodesStore;
+  // The part the host asked for last, once it was open. After that the editor may
+  // move its tab with the step; the host's old place is not a new request then.
+  const openedFor = React.useRef<string | undefined>(undefined);
   React.useEffect(() => {
-    const open = store.get(activeTabAtom);
-    if (activeTabProp === undefined || activeTabProp === open) return;
+    if (activeTabProp === undefined || activeTabProp === openedFor.current) return;
+    if (activeTabProp === store.get(activeTabAtom)) {
+      openedFor.current = activeTabProp;
+      return;
+    }
     if (activeTabProp !== "main" && !store.get(tabsAtom).some((tab) => tab.id === activeTabProp)) {
       if (tabAst.length === 0) return; // not read yet
       const node = findNodeInAST(activeTabProp, tabAst);
       if (!node) return;
-      store.set(tabsAtom, (all) => [...all, { id: activeTabProp, nodeKey: activeTabProp, label: getNodeLabel(node), node }]);
+      store.set(tabsAtom, (all) => [...all, { id: activeTabProp, nodeKey: activeTabProp, label: tabLabel(node), node }]);
     }
+    openedFor.current = activeTabProp;
     setActiveTab(activeTabProp);
     // A step chosen in the tab that is left is not in this one.
     store.set(selectedNodeKeyAtom, null);
@@ -492,7 +504,6 @@ function RobinPathNodesInner({
   
   // UI state from atoms
   const isEditorFocused = useAtomValue(isEditorFocusedAtom);
-  const layoutMode = useAtomValue(layoutModeAtom);
   const hoveredConnection = useAtomValue(hoveredConnectionAtom);
   const editorPlacement = useAtomValue(editorPlacementAtom);
   const showEditorPanel = useAtomValue(showEditorPanelAtom);

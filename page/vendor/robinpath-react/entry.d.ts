@@ -21,6 +21,9 @@ export interface EditorTab {
   node?: TabStep | null;
 }
 
+/** The tab a canvas shows. `nth`: which one of its name it is, from 0; two events can have one name. */
+export type ShownTab = Pick<EditorTab, "id" | "node"> & { nth?: number };
+
 /** The panning and zoom of a canvas. */
 export interface CanvasView { x: number; y: number; zoom: number }
 
@@ -74,7 +77,7 @@ export const RobinPathNodes: ComponentType<{
   onUiStateChange(state: { tabs: EditorTab[]; activeTab: string }): void;
   controls?: Ref<EditorControls>;
   /** Where the page keeps each tab's view; `null` forgets it. */
-  canvasViews?: { get(tab: Pick<EditorTab, "id" | "node">): CanvasView | undefined; keep(tab: Pick<EditorTab, "id" | "node">, view: CanvasView | null): void };
+  canvasViews?: { get(tab: ShownTab): CanvasView | undefined; keep(tab: ShownTab, view: CanvasView | null): void };
   /** The tabs that are open from the start. */
   initialUiState?: { tabs: (EditorTab & { nodeKey: string })[] };
   onFixInCode?(): void;

@@ -37,6 +37,25 @@ test("a function that gets another name keeps its view", () => {
   assert.deepEqual(keys(setParts("a", [MAIN, fn("other")], [MAIN, fn("greet"), on("x")])(kept())), ["main", "root-4"]);
 });
 
+test("two events of one name each keep their own view", () => {
+  const [first, second] = [on("x"), on("x")];
+  assert.equal(keyOf(first, 0), "event on x");
+  assert.equal(keyOf(second, 1), "event 2 on x");
+  assert.notEqual(keyOf(second, 1), keyOf(on("2 on x")));
+  const both = setView("a", keyOf(second, 1), at(9))(kept());
+  const views = (now: Part[], before?: Part[]) => setParts("a", now, before)(both).a.views;
+  assert.deepEqual(views([MAIN, first, fn("greet"), second]), both.a.views);
+  // One of them is gone: there is no second one.
+  assert.deepEqual(views([MAIN, first, fn("greet")], [MAIN, first, fn("greet"), second]), kept().a.views);
+  // Another name for the first or the second: each view stays with its event.
+  const { "event on x": x, "event 2 on x": x2, ...others } = both.a.views;
+  assert.deepEqual(views([MAIN, on("y"), fn("greet"), second], [MAIN, first, fn("greet"), second]), { ...others, "event on y": x, "event on x": x2 });
+  assert.deepEqual(views([MAIN, first, fn("greet"), on("y")], [MAIN, first, fn("greet"), second]), { ...others, "event on x": x, "event on y": x2 });
+  // The page in a second tab writes the same change after this one.
+  const rename = setParts("a", [MAIN, on("y"), fn("greet"), second], [MAIN, first, fn("greet"), second]);
+  assert.deepEqual(rename(rename(both)), rename(both));
+});
+
 test("what is kept of a deleted workflow goes, and an empty entry too", () => {
   assert.deepEqual(Object.keys(setWorkflows(new Set(["b", "c"]))(kept())), ["b"]);
   assert.deepEqual(Object.keys(setView("b", "main", null)(kept())), ["a"]);

@@ -25,6 +25,8 @@ interface SelectionSetters {
 
 interface UseKeyboardShortcutsOptions {
   ast: ASTNode[];
+  /** The key of the block whose tab is open, if it is one. */
+  openBlock?: string;
   clipboard: NodeClipboard | null;
   selection: SelectionState;
   selectionSetters: SelectionSetters;
@@ -43,6 +45,7 @@ interface UseKeyboardShortcutsOptions {
  */
 export function useKeyboardShortcuts({
   ast,
+  openBlock,
   clipboard,
   selection,
   selectionSetters,
@@ -100,13 +103,19 @@ export function useKeyboardShortcuts({
         return;
       }
 
+      // The block whose tab this is, chosen when the tab opens, is not deleted
+      // or cut from inside: only steps in it are.
+      const removes = e.key === "Delete" || e.key === "Backspace" || (cmdOrCtrl && e.key === "x");
+      const keys = removes ? selectedNodeKeys.filter((key) => key !== openBlock) : selectedNodeKeys;
+      if (removes && keys.length === 0 && selectedNodeKey === openBlock) return;
+
       // Get the selected node(s)
       let targetNode = internalSelectedNode;
       let targetNodes: ASTNode[] = [];
 
-      if (selectedNodeKeys.length > 0) {
+      if (keys.length > 0) {
         // Multi-selection
-        targetNodes = selectedNodeKeys
+        targetNodes = keys
           .map((key) => findNodeInAST(key, ast))
           .filter(Boolean) as ASTNode[];
         targetNode = targetNodes[0] || null;
@@ -181,6 +190,7 @@ export function useKeyboardShortcuts({
     selectedNodeKeys,
     internalSelectedNode,
     ast,
+    openBlock,
     clipboard,
     copyNodeDirect,
     cutNodeDirect,

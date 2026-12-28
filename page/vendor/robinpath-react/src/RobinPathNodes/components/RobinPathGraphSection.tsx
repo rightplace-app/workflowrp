@@ -1234,6 +1234,7 @@ export function RobinPathGraphSection({
   // Keyboard shortcuts for node operations
   useKeyboardShortcuts({
     ast,
+    openBlock: activeTab,
     clipboard,
     selection: {
       selectedNodeKey,
@@ -1453,7 +1454,7 @@ export function RobinPathGraphSection({
       "forLoop", "forBlock",
       "whileLoop", "whileBlock",
       "do", "doBlock",
-      "together", "togetherBlock",
+      "togetherBlock", // `together` and `ifBlock` have branches: looked up in the whole tree
       "onBlock",
       "node",
     ]);
@@ -1470,6 +1471,8 @@ export function RobinPathGraphSection({
 
     return ast;
   }, [activeTab, ast, extractedFunctions, tabs, eventAST]);
+  /** What the keys of the steps in `astForNodeEditor` begin with. */
+  const keysFrom = astForNodeEditor === ast ? "root" : activeTab;
 
   // Keyboard shortcuts + middle-mouse pan — must live AFTER
   // `astForNodeEditor` is computed because the keyboard-delete walker
@@ -1490,7 +1493,8 @@ export function RobinPathGraphSection({
     redoStackRef,
     isUndoRedoRef,
     ast: astForNodeEditor,
-    astPrefix: activeTab === "main" ? "root" : activeTab,
+    astPrefix: keysFrom,
+    openBlock: activeTab,
     script,
     selectedNodeKey,
     selectedNodeKeys,
@@ -1534,6 +1538,9 @@ export function RobinPathGraphSection({
     }
 
     if (!parentNode) return [];
+
+    // These keep their steps in branches, which the canvas draws with the block.
+    if (parentNode.type === 'ifBlock' || parentNode.type === 'together') return [{ ...parentNode, _tabKey: tab.nodeKey } as ASTNode];
 
     // Return the parent node followed by its body children as a flat list.
     // useASTToFlow only expands ifBlock/together/forLoop bodies — for
@@ -2382,7 +2389,7 @@ export function RobinPathGraphSection({
     ast: astForNodeEditor,
     fullAst: ast,
     eventAst: eventAST,
-    astPrefix: activeTab === "main" ? "root" : activeTab,
+    astPrefix: keysFrom,
     onScriptChange: onScriptChange,
     onNodeSelect: handleNodeEditorSelect,
     onChange: (newScript: string, newAst: ASTNode[]) => {
@@ -2651,7 +2658,7 @@ export function RobinPathGraphSection({
                       if (selectedNodeKeys.length > 1 && selectedNodeKeys.includes(nodeKey)) {
                         const selectedNodes: ASTNode[] = [];
                         for (const key of selectedNodeKeys) {
-                          const found = (activeTab === 'main' ? ast : tabBodyAst) ? findNodeByKey(key, activeTab === 'main' ? ast : tabBodyAst) : null;
+                          const found = findNodeByKey(key, ast); // a key is a place in the whole script, in every tab
                           if (found) selectedNodes.push(found);
                         }
                         openContextMenu(e, node, nodeKey, selectedNodes, selectedNodeKeys);
@@ -2782,7 +2789,7 @@ export function RobinPathGraphSection({
           canWrapAsGroup={canWrapAsGroup}
           canUnwrapGroup={canUnwrapGroup}
           isRunnable={!!onRunPartial && !!contextMenu.nodeKey}
-          isTabAnchor={(contextMenu.node as any)?._isTabAnchor === true}
+          isTabAnchor={(contextMenu.node as any)?._isTabAnchor === true || contextMenu.nodeKey === activeTab}
           isDisabled={contextMenu.node?.decorators?.some((d: any) => d.name === 'when' && d.args?.[0]?.value === false) || false}
           onUndo={doUndo}
           onRedo={doRedo}

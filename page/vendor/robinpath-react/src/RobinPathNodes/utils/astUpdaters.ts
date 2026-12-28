@@ -20,14 +20,43 @@ import type { ASTNode, ArgValue } from "../types";
 import { cleanTemplateString } from "./nodeUtils";
 
 /**
+ * Whether the whole text is one list or object of plain values, variables and
+ * `$( )`. `[INFO] done [ok]` is not, and `[완료]` would be read as an empty list.
+ */
+function isListOrObject(text: string): boolean {
+  let rest = text
+    .replace(/"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/gs, '"')
+    .replace(/\$\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)/g, "0")
+    .replace(/\$\w+(?:\.\w+|\[(?:\d+|"|\$\w+)\])*/g, "0")
+    .replace(/\b(?:true|false|null)\b|-?\b\d+(?:\.\d+)?\b/g, "0");
+  for (let before = ""; before !== rest; ) {
+    before = rest;
+    rest = rest
+      .replace(/\[\s*(?:["0]\s*,\s*)*(?:["0]\s*)?\]/g, "0")
+      .replace(/\{\s*(?:(?:"|[A-Za-z_]\w*)\s*:\s*["0]\s*,\s*)*(?:(?:"|[A-Za-z_]\w*)\s*:\s*["0]\s*)?\}/g, "0");
+  }
+  return rest === "0";
+}
+
+/**
  * Converts form values to AST argument nodes
  */
 /**
  * The value of a new step's field. The form gives a parameter without a widget
- * of its own as text; a number typed for one that takes numbers is a number.
+ * of its own as text; a number typed for one that takes numbers is a number,
+ * and `""` is an empty text. Text in brackets is a list or an object only when
+ * it is one from end to end. `false` for one that takes anything is not a text:
+ * an `if` takes the text "false" as true.
  */
 export function newArg(param: { dataType?: string; formInputType?: string }, value: unknown, type?: string): ArgValue | null {
+  const typed = typeof value === "string" ? value.trim() : "";
+  if (typed === '""') return { type: "string", value: "" };
+  // Spaces around a variable or `$( )` are not meant; in a text (` $5 off`) they may be.
+  if (/^\$(\S*|\(.*\))$/s.test(typed)) value = typed;
   const text = !type || type === "string";
+  if (text && param.dataType === "any" && !param.formInputType && /^(true|false|null)$/.test(typed)) return { type: "literal", value: JSON.parse(typed) };
+  const takesText = ["any", "string"].includes(param.dataType ?? "") && param.formInputType !== "json";
+  if (text && takesText && /^(\[.*\]|\{.*\})$/s.test(typed) && !isListOrObject(typed)) return { type: "string", value };
   const takesNumbers = !param.formInputType && ["number", "int", "any"].includes(param.dataType ?? "");
   const isNumber = text && takesNumbers && typeof value === "string" && /^\s*-?\d+(\.\d+)?\s*$/.test(value);
   return formValueToArg(value, isNumber ? "number" : type || param.formInputType || "string");

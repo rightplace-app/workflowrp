@@ -26,6 +26,8 @@
 import type { ASTNode, ArgValue } from "../../types";
 import * as think from "./nodeShape/think";
 import type { NodeLike } from "./nodeShape/types";
+import { newArg } from "../../utils/astUpdaters";
+import { argToCode } from "../../utils/astUtils";
 
 /**
  * Options accepted by `createNode`. Each factory picks the fields it
@@ -65,18 +67,30 @@ export function createNode(type: string, opts: CreateNodeOptions = {}): ASTNode 
 }
 
 /**
- * The text of a new `if` or `for`. Both are blocks, which no command makes; the
- * caller parses the text, so the step it adds is one the language can read.
+ * The text of a new step of the language itself, or why there is none yet. The
+ * caller parses it, so the step it adds is one the language can read.
  * The language does not read a `for` with no line inside it.
  */
-export function blockStepCode(method: string | null, values: Record<string, unknown>): string | null {
+export function coreStepCode(method: string | null, values: Record<string, unknown>): string | null {
   const text = (name: string, missing: string) => {
     const typed = String(values[name] ?? "").trim();
     if (!typed) throw new Error(missing);
     return typed;
   };
+  const variable = (missing: string) => {
+    const name = text("variable", missing).replace(/^\$/, "");
+    // `set $my total as 5` can be read: it gives `$my` the result of a command `total`.
+    if (/\s/.test(name)) throw new Error("A name cannot have a space in it.");
+    return `$${name}`;
+  };
+  const value = (name: string, missing: string) => {
+    text(name, missing);
+    return argToCode(newArg({ dataType: "any" }, values[name], values[`${name}_type`] as string | undefined)!);
+  };
+  if (method === "log") return `log ${value("message", "Fill in the message first.")}`;
+  if (method === "set") return `set ${variable("Give the variable a name first.")} as ${value("value", "Fill in the value first.")}`;
   if (method === "if") return `if ${text("condition", "Fill in the condition first.")}\nendif`;
-  if (method === "for") return `for $${text("variable", "Give the item a name first.").replace(/^\$/, "")} in ${text("list", "Fill in the list first.")}\n\nendfor`;
+  if (method === "for") return `for ${variable("Give the item a name first.")} in ${text("list", "Fill in the list first.")}\n\nendfor`;
   return null;
 }
 

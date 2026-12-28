@@ -7,7 +7,7 @@ import {
   findParentBlock,
   buildNodeMap,
 } from "../utils/astUtils";
-import { getNodeLabel, formatExpr } from "../utils/nodeUtils";
+import { tabLabel } from "../utils/nodeUtils";
 import {
   internalSelectedNodeAtom,
   selectedNodeKeyAtom,
@@ -430,23 +430,7 @@ export function useNodeSelection(
       if (isClickedNodeABlock && nodeKeyFromGraph && activeTab === "main") {
         const existingTab = tabs.find((t) => t.nodeKey === nodeKeyFromGraph);
         if (!existingTab) {
-          const tabLabel =
-            node.type === "define" || node.type === "defineFunction"
-              ? `def ${node.name || "function"}`
-              : node.type === "forLoop" || node.type === "forBlock"
-              ? getNodeLabel(node)
-              : node.type === "ifBlock"
-              ? `if ${formatExpr(node.conditionExpr || node.condition) || "condition"}`
-              : node.type === "whileBlock"
-              ? `while ${formatExpr(node.conditionExpr || node.condition) || "condition"}`
-              : node.type === "together" || node.type === "togetherBlock"
-              ? "together"
-              : node.type === "do" || node.type === "doBlock"
-              ? "do"
-              : node.type === "node"
-              ? (node.label || "node")
-              : getNodeLabel(node);
-          setTabs((prev) => [...prev, { id: nodeKeyFromGraph, label: tabLabel, nodeKey: nodeKeyFromGraph, node }]);
+          setTabs((prev) => [...prev, { id: nodeKeyFromGraph, label: tabLabel(node), nodeKey: nodeKeyFromGraph, node }]);
           setExpandedNodes((prev: Set<string>) => new Set(prev).add(nodeKeyFromGraph));
         }
         setActiveTab(nodeKeyFromGraph);
@@ -559,24 +543,6 @@ export function useNodeSelection(
 
         if (!existingTab) {
           // Create new tab
-          const tabLabel =
-            blockNode.type === "define" || blockNode.type === "defineFunction"
-              ? `def ${blockNode.name || "function"}`
-              : blockNode.type === "forLoop" || blockNode.type === "forBlock"
-              ? `for $${((blockNode.iterable || blockNode.iterableExpr) as { type?: string } | undefined)?.type || "loop"}`
-              : blockNode.type === "ifBlock"
-              ? `if ${formatExpr(blockNode.conditionExpr) || "condition"}`
-              : blockNode.type === "whileBlock"
-              ? `while ${formatExpr(blockNode.conditionExpr || blockNode.condition) || "condition"}`
-              : blockNode.type === "together" || blockNode.type === "togetherBlock"
-              ? "together"
-              : blockNode.type === "do" || blockNode.type === "doBlock"
-              ? "do"
-              : blockNode.type === "node"
-              ? (blockNode.label || "node")
-              : blockNode.type === "onBlock"
-              ? `on ${blockNode.eventName || "event"}`
-              : getNodeLabel(blockNode);
 
           const newTab: {
             id: string;
@@ -585,7 +551,7 @@ export function useNodeSelection(
             node: ASTNode;
           } = {
             id: blockNodeKey,
-            label: tabLabel,
+            label: tabLabel(blockNode),
             nodeKey: blockNodeKey,
             node: blockNode,
           };
@@ -738,26 +704,7 @@ export function useNodeSelection(
       const existingTab = tabs.find((t) => t.nodeKey === nodeKey);
 
       if (!existingTab) {
-        // Create new tab. Accept both legacy and upstream parser type
-        // names (see openableTypes above for the full pairing).
-        const tabLabel =
-          node.type === "define" || node.type === "defineFunction"
-            ? `def ${node.name || "function"}`
-            : node.type === "forLoop" || node.type === "forBlock"
-            ? `for $${((node.iterable || node.iterableExpr) as { type?: string } | undefined)?.type || "loop"}`
-            : node.type === "ifBlock"
-            ? `if ${formatExpr(node.conditionExpr || node.condition) || "condition"}`
-            : node.type === "whileBlock"
-            ? `while ${formatExpr(node.conditionExpr || node.condition) || "condition"}`
-            : node.type === "together" || node.type === "togetherBlock"
-            ? "together"
-            : node.type === "onBlock"
-            ? `on ${node.eventName || "event"}`
-            : node.type === "do" || node.type === "doBlock"
-            ? "do"
-            : node.type === "node"
-            ? (node.label || "node")
-            : getNodeLabel(node);
+        // Create new tab
 
         const newTab: {
           id: string;
@@ -766,7 +713,7 @@ export function useNodeSelection(
           node: ASTNode;
         } = {
           id: nodeKey,
-          label: tabLabel,
+          label: tabLabel(node),
           nodeKey: nodeKey,
           node: node,
         };

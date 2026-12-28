@@ -36,7 +36,11 @@ workflow can run.
 |---|---|---|
 | `RobinPathNodes/types.ts`, `RobinPathNodes.tsx` | New props `activeTab` (the open tab, named by the page), `controls` (`closeTab`, `showCode`) and `onFixInCode` (the page shows the code at the line of the problem). Outward the page uses `onUiStateChange`, which was there | A workflow's functions, events and opened blocks are rows in RightPlace's left sidebar |
 | `components/TabBar.tsx` | `hideTabs`: no tab strip when `activeTab` is given | The same. The bar itself is the page's one header row, through `headerLeft` and `headerRight`, which were there |
-| `hooks/useTabManager.tsx` | A function's or event's tab follows it by name when steps above it come or go; a tab whose place holds another kind of step closes | A tab is a place in the script (`root-2`), so it showed whatever moved there |
+| `hooks/useTabManager.tsx`, `utils/astParts.ts` (`movedKey`, `nthOfName`) | A function's or event's tab follows it by name when steps above it come or go, two of one name by their order; a tab whose place holds another kind of step closes. | A tab is a place in the script (`root-2`), so it showed whatever moved there. |
+| `utils/nodeUtils.tsx` (`tabLabel`), `hooks/useNodeSelection.tsx`, `hooks/useTabManager.tsx` | One name for an opened block, in place of five ways to make it | `if $total > 3` was called "if block" after the next change |
+| `components/RobinPathGraphSection.tsx`, `ReactFlowCanvas/useASTToFlow.ts`, `ReactFlowCanvas/ReactFlowCanvas.tsx` | An `if` or `together` opened on its own is drawn whole, with its branches | Only its header card was there: its steps are not in `body` |
+| `hooks/useKeyboardShortcuts.ts`, `hooks/useGraphCanvasShortcuts.ts`, `components/RobinPathGraphSection.tsx` | In the tab of a block, the Delete and Cut keys take steps inside it, never the block (Delete in the block's own menu still does); a right-click on several chosen steps finds them in every tab | The block is the chosen step when its tab opens, so Delete took the whole function out of the script |
+| `RobinPathNodes.tsx` | A part the page asked for is opened once, not again at every new tree | When a tab moved with its step, the page still had the old place, and the step that is there now was opened and kept as a block |
 | `RobinPathEditor.tsx` | `onReady` gives the Monaco editor | Cursor position in the footer, going to a line |
 
 `page/workflow.css` hides the breadcrumb row: the header names the open part.
@@ -60,8 +64,8 @@ and a change of them took lines out of the new one.
 
 | File | Edit |
 |---|---|
-| `types.ts`, `RobinPathNodes.tsx`, `contexts/RobinPathOpsContext.tsx` | New prop `canvasViews`: `get(tab)` and `keep(tab, view)`. The page stores the views (`page/lib/canvas-views.ts`) |
-| `components/ReactFlowCanvas/ReactFlowCanvas.tsx` | A canvas opens with the kept view, and hands over every later one. What the first layout gave is not kept, so a part nobody moved still fits a growing script. The other orientation is not kept: it is not remembered either |
+| `types.ts`, `RobinPathNodes.tsx`, `contexts/RobinPathOpsContext.tsx` | New prop `canvasViews`: `get(tab)` and `keep(tab, view)`. The page stores the views (`page/lib/canvas-views.ts`). Only for the orientation the editor opens with, in every tab: the other one is not remembered either |
+| `components/ReactFlowCanvas/ReactFlowCanvas.tsx` | A canvas opens with the kept view, and hands over every later one. What the first layout gave is not kept, so a part nobody moved still fits a growing script. `nth` of the tab tells two parts of one name apart |
 | `components/ReactFlowCanvas/useLayoutNodes.ts` | `onFirstFit`: the first layout does not fit a kept view, and tells when it has fitted another |
 
 ## Add Node offers the steps of the language
@@ -72,7 +76,8 @@ already wrote a `core` step without a prefix and had the `expression` field for 
 | File | Edit |
 |---|---|
 | `components/NodeEditor/components/AddModePanel.tsx` | The steps of `core` stand in the list by name, not behind a module row. Why a step could not be added is shown; it went to the console only |
-| `components/NodeEditor/nodeFactory.ts`, `components/NodeEditor/NodeEditor.tsx` | `blockStepCode`: the text of a new `if` or `for`, which is parsed before it is added. Every line of a new step is set in, not only the first |
+| `components/NodeEditor/nodeFactory.ts`, `components/NodeEditor/NodeEditor.tsx` | `coreStepCode`: the text of a new `log`, `set`, `if` or `for`, which is parsed before it is added. An empty field is refused with a message; it became `null`, and a missing name became `$x`. Every line of a new step is set in, not only the first |
+| `utils/astUtils.ts` | `argToCode` writes a list, an object, `$( )` and `$`, which were left out, for steps of modules too. The `assignment` of `astNodeToCode` is gone: `coreStepCode` writes a new `set` |
 | `components/ReactFlowCanvas/useASTToFlow.ts` | An `if` with nothing in it keeps the label of its branch, whose `+` adds the first step; there was no way to put one in |
 
 ## Other
@@ -85,7 +90,7 @@ already wrote a `core` step without a prefix and had the `expression` field for 
 | `components/assignmentNode/AssignmentNodeForm.tsx`, `utils/astUpdaters.ts` | A new name leaves the value alone; a new value takes the place of the old one; "Result of a command" is shown | Renaming the variable of `$x = math.add($a, $b)` emptied its value |
 | `components/ReactFlowCanvas/useASTToFlow.ts`, `atoms/execution.ts` | A step's key counts the functions and events above it; events use `root-` keys as all steps do | A step added after the last one landed as many steps too early as there were functions and events; the step tree opened the wrong step |
 | `components/NodeForm.tsx` | In Add Node a typed value is handed over at once, not after 150 ms | "Add Node" right after typing wrote `null` |
-| `utils/astUpdaters.ts` (`newArg`), `components/NodeEditor/NodeEditor.tsx` | In Add Node a number typed for a parameter that takes numbers is a number | `math.add` got `"12"` |
+| `utils/astUpdaters.ts` (`newArg`), `components/NodeEditor/NodeEditor.tsx` | In Add Node a number typed for a parameter that takes numbers is a number, `""` is an empty text, and spaces around `$price` are left out. Text in brackets is a list or an object only when it is one from end to end. `true`, `false` and `null` are themselves where any value fits | `math.add` got `"12"`; `if` reads the text `"false"` as true; `[INFO] done [ok]` became three values and `[완료]` an empty list |
 | `components/NodeEditor/NodeEditor.tsx` | The forms of blocks get the step from the tree that is written back | A second change, or one on the header card of a block's own tab, was lost |
 | `components/NodeEditor/editors/shared.tsx` | Enter writes a changed text field, as leaving it does | Enter did nothing |
 | `components/NodeEditor/editors/defineFunction.tsx` | Parameters are read and written as `paramNames` | The field was empty; `@robinpath/core` uses that name |

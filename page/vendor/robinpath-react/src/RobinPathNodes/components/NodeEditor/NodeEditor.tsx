@@ -33,7 +33,7 @@ import { MetadataDisplay } from "../MetadataDisplay";
 import RobinPathEditor from "../../../RobinPathEditor";
 import { formatValue, cleanTemplateString } from "../../utils/nodeUtils";
 import { reconstructCodeFromASTNode, astNodeToCode, findNodeInAST } from "../../utils/astUtils";
-import { blockStepCode, createNode } from "./nodeFactory";
+import { coreStepCode, createNode } from "./nodeFactory";
 import { useRobinPathOps } from "../../contexts/RobinPathOpsContext";
 import { updateDecoratorValue, type DecoratorInfo } from "../../utils/metadataUtils";
 import {
@@ -356,30 +356,24 @@ export function NodeEditor({
             // Use the type from the form if available
             const arg = newArg(param, val, addFormValues[`${param.name}_type`] as string | undefined);
             console.log('[handleAddNode] arg result:', arg);
-            if (arg) {
-              // Special case: for 'set' command's first argument, ensure it's a 'var' type
-              if (selectedModule === "core" && selectedMethod === "set" && param.name === "variable" && arg.type === "string") {
-                args.push({ type: "var", name: arg.value });
-              } else {
-                args.push(arg);
-              }
-            }
+            if (arg) args.push(arg);
           } else if (param.required) {
             args.push({ type: "literal", value: null });
           }
         });
       }
 
-      // All three branches (think / set / generic command) route through
+      // `log`, `set`, `if` and `for` are written as text and read back.
+      // The other two branches (think / generic command) route through
       // one factory so the preview path and the real-add path can never
       // drift. The factory also encodes defaults — fresh think nodes
       // ship with `outputType: null`, `stream: false` instead of
       // undefined keys that surprised the Configure tab.
       let newNode: ASTNode;
-      const blockCode = selectedModule === "core" ? blockStepCode(selectedMethod, addFormValues) : null;
-      if (blockCode) {
+      const coreCode = selectedModule === "core" ? coreStepCode(selectedMethod, addFormValues) : null;
+      if (coreCode) {
         // The parser would name an `endif` or a line the person never typed.
-        const steps = ((await onParseAST(blockCode).catch(() => [])) ?? []) as ASTNode[];
+        const steps = ((await onParseAST(coreCode).catch(() => [])) ?? []) as ASTNode[];
         if (steps.length !== 1) throw new Error("This step cannot be read. Check what is typed.");
         newNode = { ...steps[0], codePos: undefined } as ASTNode;
       } else if (selectedModule === "core" && selectedMethod === "think") {
@@ -389,12 +383,6 @@ export function NodeEditor({
           prompt: typeof promptVal === "string" ? promptVal : "",
           into: typeof intoVal === "string" ? intoVal : "",
         });
-      } else if (
-        selectedModule === "core" &&
-        selectedMethod === "set" &&
-        args.length === 2
-      ) {
-        newNode = createNode("assignment", { args });
       } else {
         newNode = createNode("command", {
           module: selectedModule,
@@ -761,7 +749,7 @@ export function NodeEditor({
       }
 
       // Generate code for the new node and insert it into the script
-      const newNodeCode = blockCode ?? astNodeToCode(newNode);
+      const newNodeCode = coreCode ?? astNodeToCode(newNode);
       // A block has several lines, each as far in as the first.
       const indented = (indent: string) => newNodeCode.split('\n').map((line) => line && indent + line).join('\n');
       let newScript = script || '';

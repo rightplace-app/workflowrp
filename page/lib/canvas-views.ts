@@ -16,11 +16,14 @@ export interface StateRow {
   read(): Promise<{ value: string | null; replace(value: string): Promise<boolean> }>;
 }
 
+const isNamed = ({ kind }: Pick<Part, "kind">) => kind === "function" || kind === "event";
+
 /**
  * A part's key. A function or an event is known by its name, which stays when
- * steps above it come or go; a block only has its place in the script.
+ * steps above it come or go; a block only has its place in the script. `nth`
+ * tells parts of one name apart, from 0: the second is `event 2 on saved`.
  */
-export const keyOf = (part: Pick<Part, "id" | "kind" | "label">): string => (part.kind === "function" || part.kind === "event" ? `${part.kind} ${part.label}` : part.id);
+export const keyOf = (part: Pick<Part, "id" | "kind" | "label">, nth = 0): string => (isNamed(part) ? `${part.kind} ${nth > 0 ? `${nth + 1} ` : ""}${part.label}` : part.id);
 
 const isView = (value: unknown): value is CanvasView => typeof value === "object" && value !== null && ["x", "y", "zoom"].every((name) => Number.isFinite((value as Record<string, unknown>)[name]));
 
@@ -58,21 +61,29 @@ export const setBlocks = (workflow: string, open: Part[]): Change => (all) =>
     return { views: without(views, (key) => closed.has(key)), blocks: open };
   });
 
-const named = (parts: Part[]) => parts.filter(({ kind }) => kind === "function" || kind === "event");
+/** The names of the functions and events, and their keys. */
+const named = (parts: Part[]) => {
+  const own = parts.filter(isNamed);
+  const names = own.map((part) => keyOf(part));
+  return { names, keys: own.map((part, at) => keyOf(part, names.slice(0, at).filter((name) => name === names[at]).length)) };
+};
 
 /**
  * The functions and events the script has now. The view of one that is gone
  * goes with it. One that only got another name, which is typed letter by
  * letter, keeps its view: `before` is what the script had the last time.
  */
-export const setParts = (workflow: string, now: Part[], before?: Part[]): Change => (all) => {
-  const was = named(before ?? []).map(keyOf);
-  const is = named(now).map(keyOf);
-  const renamed = was.length === is.length ? was.flatMap((key, at) => (key !== is[at] && !is.includes(key) && !was.includes(is[at]) ? [[key, is[at]] as const] : [])) : [];
+export const setParts = (workflow: string, now: Part[], before: Part[] = []): Change => (all) => {
+  const was = named(before);
+  const is = named(now);
+  const renamed = was.names.length === is.names.length && was.names.filter((name, at) => name !== is.names[at]).length === 1;
   return changed(all, workflow, ({ views, blocks }) => {
     const next = { ...views };
-    if (renamed.length === 1 && next[renamed[0][0]]) next[renamed[0][1]] = next[renamed[0][0]];
-    return { blocks, views: without(next, (key) => /^(function|event) /.test(key) && !is.includes(key)) };
+    // A new name can change the numbers of the others too, so every view moves with its part.
+    // The page in a second tab may have written that already: then the new key has its view.
+    const written = is.keys.some((key) => next[key] && !was.keys.includes(key));
+    if (renamed && !written) is.keys.forEach((key, at) => (next[key] = views[was.keys[at]]));
+    return { blocks, views: without(next, (key) => !next[key] || (/^(function|event) /.test(key) && !is.keys.includes(key))) };
   });
 };
 

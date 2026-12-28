@@ -183,10 +183,13 @@ interface ProjectInfo {
 
 export interface CanvasView { x: number; y: number; zoom: number }
 
-/** The canvas asks with the open tab; "main" has no node. `null` forgets the view. */
+/** The open tab; "main" has no node. `nth`: which one of its name it is, from 0. */
+export type ShownTab = Pick<TabInfo, "id" | "node"> & { nth?: number };
+
+/** `null` forgets the view. */
 export interface CanvasViews {
-  get(tab: Pick<TabInfo, "id" | "node">): CanvasView | undefined;
-  keep(tab: Pick<TabInfo, "id" | "node">, view: CanvasView | null): void;
+  get(tab: ShownTab): CanvasView | undefined;
+  keep(tab: ShownTab, view: CanvasView | null): void;
 }
 
 interface RobinPathNodesProps {

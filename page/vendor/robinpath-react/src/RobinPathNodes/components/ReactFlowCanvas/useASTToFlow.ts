@@ -119,7 +119,8 @@ function astToFlowElements(
 
   for (let index = 0; index < mainNodes.length; index++) {
     const node = mainNodes[index];
-    const nodeKey = `${parentKey}-${places[index]}`;
+    // A block drawn whole in its own tab has the tab's place.
+    const nodeKey: string = (node as any)._tabKey ?? `${parentKey}-${places[index]}`;
 
     if (node.type === 'comment') {
       // Skip comments

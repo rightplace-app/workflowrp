@@ -34,7 +34,7 @@ export function reconstructCodeFromASTNode(node: ASTNode | null, script: string 
 /**
  * Convert an argument value to RobinPath code text.
  */
-function argToCode(arg: ArgValue): string {
+export function argToCode(arg: ArgValue): string {
   if (!arg) return '';
   switch (arg.type) {
     case 'string':
@@ -47,6 +47,14 @@ function argToCode(arg: ArgValue): string {
       if (arg.value === null || arg.value === undefined) return 'null';
       if (typeof arg.value === 'boolean') return String(arg.value);
       return String(arg.value);
+    case 'array':
+      return `[${arg.code}]`;
+    case 'object':
+      return `{${arg.code}}`;
+    case 'subexpr':
+      return `$(${arg.code})`;
+    case 'lastValue':
+      return '$';
     default:
       if (arg.value !== undefined) return String(arg.value);
       return '';
@@ -63,25 +71,6 @@ export function astNodeToCode(node: ASTNode): string {
     const name = node.name || '';
     const args = (node.args || []).map(argToCode).filter(Boolean);
     return args.length > 0 ? `${name} ${args.join(' ')}` : name;
-  }
-
-  if (node.type === 'assignment') {
-    const varName = node.targetName || 'x';
-    if (node.isLastValue) {
-      return `set $${varName}`;
-    }
-    if (node.command) {
-      const cmdCode = astNodeToCode(node.command);
-      return `set $${varName} as ${cmdCode}`;
-    }
-    const val = node.literalValue;
-    if (val === undefined || val === null) {
-      return `set $${varName} as null`;
-    }
-    if (node.literalValueType === 'string') {
-      return `set $${varName} as "${String(val).replace(/"/g, '\\"')}"`;
-    }
-    return `set $${varName} as ${val}`;
   }
 
   if (node.type === 'think' || node.type === 'thinkBlock') {
