@@ -2622,7 +2622,7 @@ export function RobinPathGraphSection({
                 {/* React Flow Canvas — always mounted; renders its own
                     empty-state with dot bg + Add overlay when AST is empty */}
                 {canvasReplacement ?? (
-                  <div className="comp-rp-ast-canvas-lock" inert={!!locked}>
+                  <div className={`comp-rp-ast-canvas-lock${locked ? " comp-rp-ast-canvas-lock--on" : ""}`}>
                   <ReactFlowCanvas
                     key={activeTab}
                     ast={activeTab === 'main' ? ast : tabBodyAst}

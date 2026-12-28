@@ -181,6 +181,14 @@ interface ProjectInfo {
   description?: string;
 }
 
+export interface CanvasView { x: number; y: number; zoom: number }
+
+/** The canvas asks with the open tab; "main" has no node. `null` forgets the view. */
+export interface CanvasViews {
+  get(tab: Pick<TabInfo, "id" | "node">): CanvasView | undefined;
+  keep(tab: Pick<TabInfo, "id" | "node">, view: CanvasView | null): void;
+}
+
 interface RobinPathNodesProps {
   script?: string;
   project?: ProjectInfo;
@@ -548,6 +556,10 @@ interface RobinPathNodesProps {
    * follows `onUiStateChange` for the tabs and for a change made in here.
    */
   activeTab?: string;
+  /** Where the host keeps the panning and zoom of each tab's canvas. */
+  canvasViews?: CanvasViews;
+  /** "Fix in Code" beside a script that cannot be read; without it the code is shown. */
+  onFixInCode?: () => void;
   /** What the host can ask for besides the open tab. */
   controls?: import("react").Ref<{ closeTab(id: string): void; showCode(): void }>;
 

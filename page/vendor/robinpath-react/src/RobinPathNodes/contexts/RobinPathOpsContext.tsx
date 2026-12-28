@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react';
-import type { ASTNode, CategoryRegistry, AddNodeLabels, CapabilityCheck, SearchableFunctionField, RenderModuleIcon } from '../types';
+import type { ASTNode, CanvasViews, CategoryRegistry, AddNodeLabels, CapabilityCheck, SearchableFunctionField, RenderModuleIcon } from '../types';
 import type { ModuleLookup } from '../utils/codeExtraction';
 import type { TemplatesProvider } from '../components/NodeEditor/components/templates';
 
@@ -55,6 +55,9 @@ export interface RobinPathOps {
    *  + navigateUrl (the create-new-automation flow used by the standalone
    *  Templates page). */
   onInsertCode?: (code: string) => void;
+
+  /** The host's store of each tab's panning and zoom. */
+  canvasViews?: CanvasViews;
 }
 
 const RobinPathOpsContext = createContext<RobinPathOps | null>(null);

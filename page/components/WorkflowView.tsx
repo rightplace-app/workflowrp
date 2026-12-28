@@ -5,6 +5,7 @@ import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import type { Api, WorkflowRow } from "../api.js";
 import type { CodeView, EditorControls } from "../vendor/robinpath-react/entry.js";
 import { CopyContextIcon } from "../lib/CopyContextIcon.js";
+import type { CanvasViews } from "../lib/canvas-views.js";
 import type { EditorView } from "../lib/use-editor-view.js";
 import { useFooter, type FooterItem } from "../lib/use-footer.js";
 import { useScriptFacts } from "../lib/use-script-facts.js";
@@ -18,18 +19,19 @@ const CURSOR_EVERY_MS = 200;
 const PROBLEM = "problem";
 
 /** One workflow: one header row, and its script as nodes or as code. */
-export function WorkflowView({ ctx, methods, id, view, onViewChange, part, blocks, onPart, onParts, onBlocks, controls, flushRef, onCopyContext, onDetails }: {
+export function WorkflowView({ ctx, methods, id, view, views, onViewChange, part, blocks, onPart, onParts, onBlocks, controls, flushRef, onCopyContext, onDetails }: {
   ctx: AppletCtx;
   methods: Api;
   id: string;
   view: EditorView;
+  views: CanvasViews;
   onViewChange: (change: EditorView) => void;
   /** The part of the script that is shown: "main", a function, an event or an opened block. */
   part: string;
   blocks: Part[];
   onPart: (part: string) => void;
-  /** The script's own parts, whenever they were read. */
-  onParts: (id: string, parts: Part[]) => void;
+  /** The script's own parts, whenever they were read; not `readable`: the last ones known. */
+  onParts: (id: string, parts: Part[], readable: boolean) => void;
   onBlocks: (blocks: Part[]) => void;
   controls: RefObject<EditorControls | null>;
   /** Lets the page save what is typed here before it renames or deletes. */
@@ -41,6 +43,7 @@ export function WorkflowView({ ctx, methods, id, view, onViewChange, part, block
   const { shown, flush } = draft;
   const facts = useScriptFacts(shown?.script);
   const parts = facts?.parts;
+  const readable = !facts?.problem;
   const open = [...(facts?.parts ?? []), ...blocks].find((entry) => entry.id === part) ?? MAIN;
   const openLine = open.kind === "function" || open.kind === "event" ? open.line : open.kind === "main" ? 1 : undefined;
   const code = useCodeView(open.kind === "main" ? undefined : openLine);
@@ -53,8 +56,8 @@ export function WorkflowView({ ctx, methods, id, view, onViewChange, part, block
     };
   }, [flush, flushRef]);
   useEffect(() => {
-    if (parts) onParts(id, parts);
-  }, [id, parts, onParts]);
+    if (parts) onParts(id, parts, readable);
+  }, [id, parts, readable, onParts]);
 
   // Where the code is shown, opening a part goes to its first line.
   const shownPart = useRef(part);
@@ -65,6 +68,10 @@ export function WorkflowView({ ctx, methods, id, view, onViewChange, part, block
   }, [part, openLine, code, reveal]);
 
   const problem = facts?.problem ?? "";
+  const goToProblem = useCallback(() => {
+    controls.current?.showCode();
+    reveal(lineOf(problem) ?? 1);
+  }, [controls, problem, reveal]);
   const items: FooterItem[] = [];
   if (problem) items.push({ id: PROBLEM, text: "1 problem", title: `${problem}. The nodes show the script as it was before.`.slice(0, 200), tone: "attention" });
   // The steps of what is shown; none is told while the script cannot be read, or for a block.
@@ -72,9 +79,7 @@ export function WorkflowView({ ctx, methods, id, view, onViewChange, part, block
   if (!problem && steps !== undefined) items.push({ text: steps === 1 ? "1 step" : `${steps} steps`, tone: "muted" });
   if (code.cursor) items.push({ text: code.cursor, tone: "muted" });
   useFooter(ctx, [shown?.name.trim(), ...(open.kind === "main" ? [] : [open.label])].filter(Boolean).join(" › "), items, (item) => {
-    if (item !== PROBLEM) return;
-    controls.current?.showCode();
-    reveal(lineOf(problem) ?? 1);
+    if (item === PROBLEM) goToProblem();
   });
 
   if (!shown) {
@@ -159,6 +164,9 @@ export function WorkflowView({ ctx, methods, id, view, onViewChange, part, block
           headerRight={headerRight}
           controls={controls}
           onCode={code.ready}
+          onFixInCode={goToProblem}
+          views={views}
+          workflow={id}
         />
       </div>
     </section>

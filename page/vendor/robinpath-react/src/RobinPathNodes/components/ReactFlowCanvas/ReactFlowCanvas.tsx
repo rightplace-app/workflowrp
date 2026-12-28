@@ -23,11 +23,13 @@ import {
   type Edge,
   type Node,
   type OnSelectionChangeParams,
+  type Viewport,
+  useStore as useFlowStore,
   ConnectionLineType,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import { useAtomValue, useSetAtom } from 'jotai';
-import { nodeFlowStateAtom, isSpacePanningAtom, reactFlowInstanceAtom, astAtom, showMiniMapAtom, forceLayoutCounterAtom, astErrorAtom } from '../../atoms';
+import { useAtomValue, useSetAtom, useStore } from 'jotai';
+import { nodeFlowStateAtom, isSpacePanningAtom, reactFlowInstanceAtom, astAtom, showMiniMapAtom, forceLayoutCounterAtom, astErrorAtom, nodesLockedAtom, tabsAtom } from '../../atoms';
 import { nodeTypes } from './CustomNodes';
 import { edgeTypes } from './InsertableEdge';
 import { useLayoutNodes } from './useLayoutNodes';
@@ -60,6 +62,10 @@ const MINIMAP_NODE_COLOR = (n: Node) => {
 // ── Inner canvas (inside ReactFlowProvider) ──
 
 interface InnerCanvasProps {
+  /** The open tab, by the key of its block; `root` is main. */
+  rootKey?: string;
+  /** Whether this orientation is the one whose view the host keeps. */
+  keepsView?: boolean;
   initialNodes: Node[];
   initialEdges: Edge[];
   layoutMode?: 'horizontal' | 'vertical';
@@ -74,6 +80,8 @@ interface InnerCanvasProps {
 }
 
 const InnerCanvas = memo(function InnerCanvas({
+  rootKey = 'root',
+  keepsView = true,
   initialNodes,
   initialEdges,
   layoutMode = 'vertical',
@@ -128,10 +136,45 @@ const InnerCanvas = memo(function InnerCanvas({
   // on layout-mode flip (fit), and whenever `forceLayoutSignal` bumps
   // (fit). `elkBaseRef.current[id]` exposes elk's computed base so the
   // drag handler can derive a relative `@pos`.
-  const { elkBaseRef } = useLayoutNodes(layoutMode, posDeltas, nodeIdSignature, forceLayoutSignal);
+  const rfInstance = useReactFlow();
+  const { onAstToCode, canvasViews: hostViews } = useRobinPathOps();
+  const canvasViews = keepsView ? hostViews : undefined;
+  const store = useStore();
+  const tab = useCallback(
+    () => (rootKey === 'root' ? { id: 'main' } : store.get(tabsAtom).find((open) => open.id === rootKey)),
+    [rootKey, store],
+  );
+  // The view the person left, and the one the first layout gave when there was none.
+  const [startView] = React.useState(() => {
+    const open = tab();
+    return open && canvasViews?.get(open);
+  });
+  const fitted = React.useRef<Viewport | null>(null);
+  const isKept = React.useRef(!!startView);
+  const { elkBaseRef } = useLayoutNodes(layoutMode, posDeltas, nodeIdSignature, forceLayoutSignal,
+    startView ? false : () => { fitted.current = rfInstance.getViewport(); });
+  const handleMoveEnd = useCallback((_event: unknown, view: Viewport) => {
+    const open = tab();
+    if (!canvasViews || !open) return;
+    if (!isKept.current && !fitted.current) return; // the first layout is still on its way
+    const at = fitted.current;
+    // As the first layout left it, there is nothing to keep.
+    const untouched = !!at && Math.abs(at.x - view.x) < 1 && Math.abs(at.y - view.y) < 1 && Math.abs(at.zoom - view.zoom) < 0.001;
+    if (untouched && !isKept.current) return;
+    isKept.current = !untouched;
+    canvasViews.keep(open, untouched ? null : view);
+  }, [canvasViews, tab]);
+
+  // While the nodes are of an older script they can be looked at, not used:
+  // the pane under them still takes the mouse.
+  const locked = !!useAtomValue(nodesLockedAtom);
+  const flowElement = useFlowStore((state) => state.domNode);
+  useEffect(() => {
+    const layer = flowElement?.querySelector<HTMLElement>('.react-flow__viewport');
+    if (layer) layer.inert = locked;
+  }, [flowElement, locked]);
 
   // Expose React Flow instance for external controls (ZoomControls)
-  const rfInstance = useReactFlow();
   const setRfInstance = useSetAtom(reactFlowInstanceAtom);
   React.useEffect(() => {
     setRfInstance(rfInstance);
@@ -151,7 +194,6 @@ const InnerCanvas = memo(function InnerCanvas({
   const fullAst = useAtomValue(astAtom);
   const fullAstRef = React.useRef(fullAst);
   fullAstRef.current = fullAst;
-  const { onAstToCode } = useRobinPathOps();
   const { getNodes } = rfInstance;
   const pendingPositionsRef = React.useRef<Map<string, { x: number; y: number }>>(new Map());
   const posWriteTimeoutRef = React.useRef<ReturnType<typeof setTimeout>>();
@@ -473,6 +515,7 @@ const InnerCanvas = memo(function InnerCanvas({
   //     show its pane-level menu (Auto Arrange, Paste at End, …)
   const handlePaneContextMenu = useCallback((e: React.MouseEvent | MouseEvent) => {
     e.preventDefault();
+    if (locked) return;
     const selected = selectedNodesRef.current.filter(n => n.data?.node && n.data?.nodeKey);
     if (selected.length > 0) {
       const first = selected[0];
@@ -480,7 +523,7 @@ const InnerCanvas = memo(function InnerCanvas({
       return;
     }
     onPaneContextMenu?.(e, { x: (e as MouseEvent).clientX, y: (e as MouseEvent).clientY });
-  }, [onNodeContextMenu, onPaneContextMenu]);
+  }, [locked, onNodeContextMenu, onPaneContextMenu]);
 
   // Right-click on the multi-selection box → context menu for all selected
   const handleSelectionContextMenu = useCallback((e: React.MouseEvent, selectedNodes: Node[]) => {
@@ -497,8 +540,8 @@ const InnerCanvas = memo(function InnerCanvas({
   // `onPaneContextMenu`. Middle-button (1) pans. Space-mode lets the
   // primary button pan as well.
   const panOnDrag = useMemo(() =>
-    isSpacePanning ? [0, 1] as number[] : [1] as number[],
-    [isSpacePanning]
+    isSpacePanning || locked ? [0, 1] as number[] : [1] as number[],
+    [isSpacePanning, locked]
   );
 
   return (
@@ -519,11 +562,13 @@ const InnerCanvas = memo(function InnerCanvas({
       defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}
       connectionLineType={ConnectionLineType.SmoothStep}
 
-      selectionOnDrag={!isSpacePanning}
+      selectionOnDrag={!isSpacePanning && !locked}
+      elementsSelectable={!locked}
+      {...(locked && { selectionKeyCode: null, deleteKeyCode: null })}
       selectionMode={SelectionMode.Partial}
       panOnDrag={panOnDrag}
       selectNodesOnDrag={!isSpacePanning}
-      nodesDraggable={!isSpacePanning}
+      nodesDraggable={!isSpacePanning && !locked}
       nodesConnectable={false}
 
       panOnScroll
@@ -531,7 +576,9 @@ const InnerCanvas = memo(function InnerCanvas({
       zoomOnPinch
       zoomOnDoubleClick={false}
 
-      fitView
+      fitView={!startView}
+      defaultViewport={startView}
+      onMoveEnd={handleMoveEnd}
       fitViewOptions={FIT_VIEW_OPTIONS}
       minZoom={0.1}
       maxZoom={3}
@@ -644,6 +691,8 @@ export function ReactFlowCanvas({ ast, eventAST, rootKey, layoutMode, script, on
   // fires fitView on every add/delete/cut/paste. Orientation flip still
   // warrants a remount so handle positions get rebuilt.
   const stableKey = useMemo(() => layoutMode, [layoutMode]);
+  // The orientation is not kept, so a view is kept only of the one it opens with.
+  const [firstLayoutMode] = React.useState(layoutMode);
 
   // Empty-state: render an empty ReactFlow canvas so the dot grid
   // background still paints, and overlay an "Add" affordance / loading
@@ -773,6 +822,8 @@ export function ReactFlowCanvas({ ast, eventAST, rootKey, layoutMode, script, on
     <div className="rf-canvas-wrapper">
       <ReactFlowProvider key={stableKey}>
         <InnerCanvas
+          rootKey={rootKey}
+          keepsView={layoutMode === firstLayoutMode}
           initialNodes={nodes}
           initialEdges={enrichedEdges}
           layoutMode={layoutMode}

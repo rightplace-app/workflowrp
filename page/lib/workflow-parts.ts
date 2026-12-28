@@ -15,6 +15,9 @@ export interface Part {
 
 export const MAIN: Part = { id: "main", kind: "main", label: "main", line: 1 };
 
+export const functionLabel = (name?: string): string => name || "function";
+export const eventLabel = (name?: string): string => `on ${name || "event"}`;
+
 interface Step {
   type?: string;
   name?: string;
@@ -30,8 +33,8 @@ interface Step {
 export function partsOf(tree: unknown[]): Part[] {
   const own = (tree as Step[]).flatMap((step, index): Part[] => {
     const at = { id: `root-${index}`, line: (step.codePos?.startRow ?? 0) + 1, steps: countSteps(step.body ?? []) };
-    if (step.type === "define") return [{ ...at, kind: "function", label: step.name || "function" }];
-    if (step.type === "onBlock") return [{ ...at, kind: "event", label: `on ${step.eventName || "event"}` }];
+    if (step.type === "define") return [{ ...at, kind: "function", label: functionLabel(step.name) }];
+    if (step.type === "onBlock") return [{ ...at, kind: "event", label: eventLabel(step.eventName) }];
     return [];
   });
   return [MAIN, ...own];

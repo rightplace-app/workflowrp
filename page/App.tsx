@@ -8,6 +8,8 @@ import { api, messageOf, type Api, type WorkflowRow } from "./api.js";
 import { DetailsModal, type Details } from "./components/DetailsModal.js";
 import { WorkflowMenu } from "./components/WorkflowMenu.js";
 import { WorkflowSkeleton, WorkflowView } from "./components/WorkflowView.js";
+import { setParts, setWorkflows, type CanvasViews } from "./lib/canvas-views.js";
+import { useCanvasViews } from "./lib/use-canvas-views.js";
 import { copyWorkflowContext, placeOf } from "./lib/copy-context.js";
 import { CopyContextIcon } from "./lib/CopyContextIcon.js";
 import { useEditorView } from "./lib/use-editor-view.js";
@@ -30,12 +32,13 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
   const { data: rows, error } = useAppletQuery(ctx, useCallback(() => methods.list(), [methods]));
   const [openId, keepOpenId] = useOpenWorkflow(ctx);
   const [view, keepView] = useEditorView(ctx);
+  const views = useCanvasViews(ctx);
   const [naming, setNaming] = useState<"new" | WorkflowRow | null>(null);
   /** The part of the open workflow that is shown, and the blocks opened on their own in it. */
   const [part, setPart] = useState(MAIN.id);
   const [blocks, setBlocks] = useState<Part[]>(NO_PARTS);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const { parts, setParts } = useParts(methods, rows, expanded, openId ?? null);
+  const { parts, keepParts } = useParts(methods, rows, expanded, openId ?? null, views);
   const editor = useRef<EditorControls>(null);
   /** A click on a workflow's row also turns it open or closed; the one that opened it leaves it open. */
   const justOpened = useRef<{ id: string; at: number } | null>(null);
@@ -46,8 +49,8 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
   const setOpenId = useCallback((id: string | null, next: string = MAIN.id) => {
     keepOpenId(id);
     setPart(next);
-    setBlocks(NO_PARTS);
-  }, [keepOpenId]);
+    setBlocks((id && views?.of(id)?.blocks) || NO_PARTS);
+  }, [keepOpenId, views]);
   const open = (id: string, next?: string) => {
     if (id !== openId) setOpenId(id, next);
     else if (next) setPart(next);
@@ -56,6 +59,12 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
   useEffect(() => {
     if (openId) setExpanded((now) => new Set(now).add(openId));
   }, [openId]);
+
+  // What was kept of a workflow goes with it, wherever it was deleted.
+  useEffect(() => {
+    if (!views || !rows) return;
+    views.change(setWorkflows(new Set([...rows.map((row) => row.id), ...(justMade.current ? [justMade.current] : [])])), { stored: true });
+  }, [views, rows]);
 
   // Keep something open: the kept workflow, else the newest one.
   useEffect(() => {
@@ -145,10 +154,6 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
       }
     },
   });
-  // A tab opened by an agent carries no icon of its own; RightPlace knows this one by name.
-  useEffect(() => {
-    void Promise.resolve(ctx.sdk.workspaces?.updateTab?.({ icon: "robinpath" })).catch(() => {});
-  }, [ctx]);
   const ownMenu = useOwnMenu(hostSidebar, typeof ctx.sdk.workspaces?.setSidebar === "function");
 
   return (
@@ -168,18 +173,19 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
         />
       )}
       <main className="page-workflow__main">
-        {openId && rows && view ? (
+        {openId && rows && view && views ? (
           <WorkflowView
             key={openId}
             ctx={ctx}
             methods={methods}
             id={openId}
             view={view}
+            views={views}
             onViewChange={keepView}
             part={part}
             blocks={blocks}
             onPart={setPart}
-            onParts={setParts}
+            onParts={keepParts}
             onBlocks={setBlocks}
             controls={editor}
             flushRef={flushOpen}
@@ -188,7 +194,7 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
           />
         ) : !rows && error ? (
           <p className="page-workflow__message" role="alert">The workflows could not be read: {messageOf(error)}</p>
-        ) : !rows || !view || openId === undefined || rows.length > 0 ? (
+        ) : !rows || !view || !views || openId === undefined || rows.length > 0 ? (
           <WorkflowSkeleton />
         ) : (
           <div className="page-workflow__empty">
@@ -227,21 +233,29 @@ function useOpenWorkflow(ctx: AppletCtx): [string | null | undefined, (id: strin
 }
 
 /** The parts of the workflows whose rows are turned open. The open workflow's come from its editor. */
-function useParts(methods: Api, rows: WorkflowRow[] | undefined, expanded: ReadonlySet<string>, openId: string | null) {
+function useParts(methods: Api, rows: WorkflowRow[] | undefined, expanded: ReadonlySet<string>, openId: string | null, views: CanvasViews | undefined) {
   const [parts, setAll] = useState<Readonly<Record<string, Part[]>>>({});
   const read = useRef(new Map<string, number>());
-  const setParts = useCallback((id: string, found: Part[]) => setAll((now) => ({ ...now, [id]: found })), []);
+  const known = useRef<Record<string, Part[]>>({});
+  const keepParts = useCallback((id: string, found: Part[], readable = true) => {
+    if (readable) {
+      views?.change(setParts(id, found, known.current[id]));
+      known.current[id] = found;
+    }
+    setAll((now) => ({ ...now, [id]: found }));
+  }, [views]);
   useEffect(() => {
+    if (!views) return;
     for (const row of rows ?? []) {
       if (!expanded.has(row.id) || row.id === openId || read.current.get(row.id) === row.updatedAt) continue;
       read.current.set(row.id, row.updatedAt);
       methods.get(row.id).then(({ script }) => parse(script)).then(partsOf).then(
-        (found) => setParts(row.id, found),
+        (found) => keepParts(row.id, found),
         () => setAll((now) => ({ ...now, [row.id]: now[row.id] ?? [MAIN] })), // it cannot be read as it is now
       );
     }
-  }, [methods, rows, expanded, openId, setParts]);
-  return { parts, setParts };
+  }, [methods, rows, expanded, openId, views, keepParts]);
+  return { parts, keepParts };
 }
 
 function useOwnMenu(hostSidebar: boolean, possible: boolean): boolean {

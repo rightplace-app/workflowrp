@@ -18,8 +18,14 @@ export interface EditorSettings {
 export interface EditorTab {
   id: string;
   label: string;
-  node?: { type: string } | null;
+  node?: TabStep | null;
 }
+
+/** The panning and zoom of a canvas. */
+export interface CanvasView { x: number; y: number; zoom: number }
+
+/** The step a tab shows, as far as the page names it. */
+export interface TabStep { type: string; name?: string; eventName?: string }
 
 export interface EditorControls {
   closeTab(id: string): void;
@@ -42,6 +48,9 @@ export interface InstalledModule {
   version: string;
   description: string;
   functions: string[];
+  /** The heading it stands under in Add Node. */
+  category?: string;
+  moduleMetadata?: { title?: string; summary?: string };
   functionMetadata: Record<string, unknown>;
 }
 
@@ -64,11 +73,17 @@ export const RobinPathNodes: ComponentType<{
   activeTab: string;
   onUiStateChange(state: { tabs: EditorTab[]; activeTab: string }): void;
   controls?: Ref<EditorControls>;
+  /** Where the page keeps each tab's view; `null` forgets it. */
+  canvasViews?: { get(tab: Pick<EditorTab, "id" | "node">): CanvasView | undefined; keep(tab: Pick<EditorTab, "id" | "node">, view: CanvasView | null): void };
+  /** The tabs that are open from the start. */
+  initialUiState?: { tabs: (EditorTab & { nodeKey: string })[] };
+  onFixInCode?(): void;
   initialSettings?: Partial<EditorSettings>;
   onSettingsChange(settings: EditorSettings): void;
   initialEditMode?: EditMode;
   onEditModeChange(mode: EditMode): void;
   installedModules: InstalledModule[];
+  labels?: Record<string, string>;
   showDebugTab: boolean;
   hideFooter: boolean;
 }>;

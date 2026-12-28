@@ -34,7 +34,7 @@ workflow can run.
 
 | File | Edit | Why |
 |---|---|---|
-| `RobinPathNodes/types.ts`, `RobinPathNodes.tsx` | New props `activeTab` (the open tab, named by the page) and `controls` (`closeTab`, `showCode`). Outward the page uses `onUiStateChange`, which was there | A workflow's functions, events and opened blocks are rows in RightPlace's left sidebar |
+| `RobinPathNodes/types.ts`, `RobinPathNodes.tsx` | New props `activeTab` (the open tab, named by the page), `controls` (`closeTab`, `showCode`) and `onFixInCode` (the page shows the code at the line of the problem). Outward the page uses `onUiStateChange`, which was there | A workflow's functions, events and opened blocks are rows in RightPlace's left sidebar |
 | `components/TabBar.tsx` | `hideTabs`: no tab strip when `activeTab` is given | The same. The bar itself is the page's one header row, through `headerLeft` and `headerRight`, which were there |
 | `hooks/useTabManager.tsx` | A function's or event's tab follows it by name when steps above it come or go; a tab whose place holds another kind of step closes | A tab is a place in the script (`root-2`), so it showed whatever moved there |
 | `RobinPathEditor.tsx` | `onReady` gives the Monaco editor | Cursor position in the footer, going to a line |
@@ -51,9 +51,29 @@ and a change of them took lines out of the new one.
 |---|---|
 | `atoms/ast.ts`, `atoms/index.ts` | `astScriptAtom`: the script the tree was read from. `treeAtom` sets both together, with the functions and events. `nodesLockedAtom`: why the nodes are of an older script |
 | `RobinPathNodes.tsx` | Everything the nodes write goes through `nodesMayWrite`; what does not fit is refused with a message. Undo, redo and Format do not depend on the nodes and still work |
-| `components/RobinPathGraphSection.tsx` | While locked: the canvas is `inert`, no form is open, and the notice says why, with "Fix in Code". Props `onRestoreScript` and `onFixInCode` are new |
+| `components/RobinPathGraphSection.tsx` | While locked: no form is open, and the notice says why, with "Fix in Code". Props `onRestoreScript` and `onFixInCode` are new |
+| `components/ReactFlowCanvas/ReactFlowCanvas.tsx` | While locked: the layer with the nodes is `inert`, so the mouse reaches the pane under it and still pans (by dragging too) and zooms; nothing can be selected, moved, deleted or added, and there is no menu |
 | `hooks/useASTGeneration.ts`, `utils/astParts.ts` | One reader instead of two; it leaves a tree alone that is of this script already; an error stays until the script can be read. The flags `isUpdatingFromNodeEditorAtom` and `lastScriptFromNodeEditorAtom` have no use left |
 | `components/NodeEditor/NodeEditor.tsx`, `components/NodeEditor/hooks/useNodeEditorActions.ts` | A change after which the script could not be read is shown as an error and not written |
+
+## Each tab keeps its panning and zoom
+
+| File | Edit |
+|---|---|
+| `types.ts`, `RobinPathNodes.tsx`, `contexts/RobinPathOpsContext.tsx` | New prop `canvasViews`: `get(tab)` and `keep(tab, view)`. The page stores the views (`page/lib/canvas-views.ts`) |
+| `components/ReactFlowCanvas/ReactFlowCanvas.tsx` | A canvas opens with the kept view, and hands over every later one. What the first layout gave is not kept, so a part nobody moved still fits a growing script. The other orientation is not kept: it is not remembered either |
+| `components/ReactFlowCanvas/useLayoutNodes.ts` | `onFirstFit`: the first layout does not fit a kept view, and tells when it has fitted another |
+
+## Add Node offers the steps of the language
+
+The page passes a module `core` with `log`, `set`, `if` and `for` (`page/lib/core-steps.ts`); the editor
+already wrote a `core` step without a prefix and had the `expression` field for a condition.
+
+| File | Edit |
+|---|---|
+| `components/NodeEditor/components/AddModePanel.tsx` | The steps of `core` stand in the list by name, not behind a module row. Why a step could not be added is shown; it went to the console only |
+| `components/NodeEditor/nodeFactory.ts`, `components/NodeEditor/NodeEditor.tsx` | `blockStepCode`: the text of a new `if` or `for`, which is parsed before it is added. Every line of a new step is set in, not only the first |
+| `components/ReactFlowCanvas/useASTToFlow.ts` | An `if` with nothing in it keeps the label of its branch, whose `+` adds the first step; there was no way to put one in |
 
 ## Other
 
@@ -76,6 +96,7 @@ and a change of them took lines out of the new one.
 
 ## Known, left as it is
 
+- The language does not read a `for` without a line in it, so a new one gets a blank line, and the last step of a loop cannot be deleted from the nodes.
 - `FormBuilder.tsx` calls `confirm()`. The page does not pass `formBuilder`, so it is never shown.
 - Many stylesheets set their own text sizes and some faint text. `page/workflow.css`
   switches off the hover animations; `page/lib/robinpath-theme.ts` sets the colours,

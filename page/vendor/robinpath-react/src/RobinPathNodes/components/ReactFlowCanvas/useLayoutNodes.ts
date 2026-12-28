@@ -285,7 +285,8 @@ async function getLayoutedNodes(
  * Call this inside a component that's wrapped with ReactFlowProvider.
  *
  * Layout fires on four events, all gated on `nodesInitialized`:
- *   - first measure (initial mount): runLayout({fit: true})
+ *   - first measure (initial mount): runLayout({fit: true}), without the fit
+ *     when the host kept a view
  *   - structural change (`nodeIdSignature` differs): runLayout({fit: false})
  *   - layout-mode flip (vertical ↔ horizontal): runLayout({fit: true})
  *   - external `forceLayoutSignal` increment (Auto Arrange / Recenter):
@@ -309,6 +310,8 @@ export function useLayoutNodes(
   posDeltas: ElkBaseMap = {},
   nodeIdSignature: string = '',
   forceLayoutSignal: number = 0,
+  /** Called after the first layout has fitted the view; `false` leaves the view as it is. */
+  onFirstFit: (() => void) | false = false,
 ) {
   const nodesInitialized = useNodesInitialized();
   const { getNodes, getEdges, setNodes, setEdges, fitView } = useReactFlow();
@@ -327,9 +330,12 @@ export function useLayoutNodes(
   posDeltasRef.current = posDeltas;
   const elkBaseRef = React.useRef<ElkBaseMap>({});
 
+  const onFirstFitRef = React.useRef(onFirstFit);
+  onFirstFitRef.current = onFirstFit;
+
   const elkDirection = layoutMode === 'horizontal' ? 'RIGHT' : 'DOWN';
 
-  const runLayout = useCallback(async (opts: { fit?: boolean } = {}) => {
+  const runLayout = useCallback(async (opts: { fit?: boolean; first?: boolean } = {}) => {
     if (isLayouting.current) return;
     isLayouting.current = true;
     const shouldFit = opts.fit !== false;
@@ -370,8 +376,9 @@ export function useLayoutNodes(
         // Wait a frame then fit view. Duration 0 = instant snap; the
         // earlier 200ms tween produced a noticeable pan animation each
         // time the user opened a tab inside code mode.
-        requestAnimationFrame(() => {
-          fitView({ padding: 0.3, maxZoom: 1.2, duration: 0 });
+        requestAnimationFrame(async () => {
+          await fitView({ padding: 0.3, maxZoom: 1.2, duration: 0 });
+          if (opts.first && onFirstFitRef.current) onFirstFitRef.current();
         });
       }
     } finally {
@@ -423,7 +430,7 @@ export function useLayoutNodes(
 
     if (!hasLayouted.current) {
       hasLayouted.current = true;
-      runLayout({ fit: true });
+      runLayout({ fit: onFirstFitRef.current !== false, first: true });
       return;
     }
     // Only consume the structural flag on the false→true edge.

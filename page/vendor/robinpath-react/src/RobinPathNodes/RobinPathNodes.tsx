@@ -110,6 +110,8 @@ function RobinPathNodesInner({
   onTabsChange,
   activeTab: activeTabProp,
   controls,
+  canvasViews,
+  onFixInCode,
   triggerRun: triggerRunProp,
   hideFooter,
   footerPortalTarget,
@@ -248,8 +250,9 @@ function RobinPathNodesInner({
       credentialHintsLoading,
       templatesProvider,
       onInsertCode,
+      canvasViews,
     }),
-    [parseAST, onFormatScript, onAstToCode, moduleLookup, categoryRegistry, labels, canUseMethod, searchableFunctionFields, renderModuleIcon, showDebugTab, listCredentials, credentialHints, credentialHintsLoading, templatesProvider, onInsertCode]
+    [parseAST, onFormatScript, onAstToCode, moduleLookup, categoryRegistry, labels, canUseMethod, searchableFunctionFields, renderModuleIcon, showDebugTab, listCredentials, credentialHints, credentialHintsLoading, templatesProvider, onInsertCode, canvasViews]
   );
 
   // Script state — Day-4 migration. Previously a `useState` mirror
@@ -871,7 +874,7 @@ function RobinPathNodesInner({
               onChange={handleNodesChange}
               onScriptChange={handleNodesScriptChange}
               onRestoreScript={handleScriptChange}
-              onFixInCode={showCode}
+              onFixInCode={onFixInCode ?? showCode}
               selectedNode={effectiveSelectedNode}
               onNodeSelect={(node) => {
                 if (externalSelectedNode === undefined) {
