@@ -39,6 +39,8 @@ Tell the person which lines changed.
 ## When it does not work
 
 - `NOTHING_TO_UPDATE`: the call had an `id` and nothing to change.
-- `NAME_REQUIRED`, `NAME_TOO_LONG`, `DESCRIPTION_TOO_LONG`, `SCRIPT_TOO_LARGE`: over the limits of 120 characters, 2000
-  characters and 1 MiB.
+- `invalid params for @rightplace/workflow.update`, with the name of the field: a name has 1 to 120 characters and a
+  description at most 2000.
+- `NAME_REQUIRED`: the name has only spaces in it.
+- `SCRIPT_TOO_LARGE`: the script is over 1 MiB.
 - `NOT_FOUND`: it was deleted. Do not make it again without asking.

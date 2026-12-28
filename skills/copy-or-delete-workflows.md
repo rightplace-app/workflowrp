@@ -15,7 +15,8 @@ ask.
 `@rightplace/workflow.duplicate` with `{ "resourceId", "id" }` and, if you have one, `name`. The copy has its own `id`, and the script,
 description and icon of the first one. Without `name` it is called "<name> copy", then "<name> copy 2". It answers the new
 record. A copy stays in the same Workflow Applet. To bring one to another, read it with `@rightplace/workflow.get` `{ "resourceId", "id" }`
-and make it there with `@rightplace/workflow.create` `{ "resourceId", "name", "description", "script" }`.
+and make it there with `@rightplace/workflow.create` `{ "resourceId", "name", "description", "icon", "script" }`: the
+`resourceId` of the other one, and the rest as `get` gave it.
 
 ## Tidy
 
