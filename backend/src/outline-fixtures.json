@@ -322,5 +322,65 @@
         "steps": 7
       }
     ]
+  },
+  {
+    "name": "brackets in text for a model",
+    "script": "---\nSmile :(\n---\ndef f\n  think\n    first (or\n  endthink\n  log 1\nenddef\nlog 2\nremember\n  a [note\nendremember\nlog 3\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 7
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 4,
+        "steps": 2
+      }
+    ]
+  },
+  {
+    "name": "with and two names",
+    "script": "array.each $list with $a, $b\n  log $a\nendwith\nlog 2\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 2
+      }
+    ]
+  },
+  {
+    "name": "an apostrophe in text for a model",
+    "script": "---\nDon't stop\n---\ndef f\n  log 1\nenddef\nlog 2\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "a semicolon in text for a model",
+    "script": "think\n  set the tone; be brief\nendthink\ndef f\n  remember\n    $5; ok\n  endremember\n  $a = 1; $b = 2\nenddef\nlog 1\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 6
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 4,
+        "steps": 3
+      }
+    ]
   }
 ]

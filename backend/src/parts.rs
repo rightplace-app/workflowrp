@@ -45,9 +45,34 @@ impl Token {
     }
 }
 
+/// Where text for a model ends: at a line with this word, or at this whole line.
+#[derive(Clone, Copy)]
+enum End {
+    Word(&'static str),
+    Line(&'static str),
+}
+
+/// The end of the text that begins after this statement, if one does.
+fn text_after(statement: &[Token], line: &str) -> Option<End> {
+    let (first, rest) = statement.split_first()?;
+    if first.leads && line.starts_with("---") {
+        return match line.strip_prefix("---cell ").map(str::trim_start) {
+            Some(cell) => (!cell.starts_with("code")).then_some(End::Line(CELL_END)),
+            None => (line == "---").then_some(End::Line("---")),
+        };
+    }
+    let dotted = rest.first().is_some_and(|token| token.kind == Kind::Other('.'));
+    let (_, end) = TEXT_BLOCKS.iter().find(|(word, _)| first.is(word) && !dotted)?;
+    (!rest.iter().any(|token| token.is(end))).then_some(End::Word(end))
+}
+
 /// Statements, each as its tokens. A statement ends with its line, unless a
-/// bracket is open, a string goes on, or the line ends with `\`.
+/// bracket is open, a string goes on, or the line ends with `\`. Text for a
+/// model is left out with the line that ends it: a bracket in it opens nothing.
 fn statements(script: &str) -> Vec<Vec<Token>> {
+    let lines: Vec<&str> = script.lines().map(str::trim).collect();
+    let line_of = |statement: &[Token]| statement.first().and_then(|first| lines.get(first.row)).copied().unwrap_or_default();
+    let mut prose: Option<End> = None;
     let chars: Vec<char> = script.chars().collect();
     let mut out: Vec<Vec<Token>> = Vec::new();
     let mut now: Vec<Token> = Vec::new();
@@ -57,7 +82,17 @@ fn statements(script: &str) -> Vec<Vec<Token>> {
         let c = chars[i];
         match c {
             '\n' => {
-                if open == 0 && !now.is_empty() {
+                if let Some(end) = prose {
+                    let ended = match end {
+                        End::Word(word) => now.iter().any(|token| token.is(word)),
+                        End::Line(line) => line_of(&now) == line,
+                    };
+                    if ended {
+                        prose = None;
+                    }
+                    now.clear();
+                } else if open == 0 && !now.is_empty() {
+                    prose = text_after(&now, line_of(&now));
                     out.push(std::mem::take(&mut now));
                 }
                 i += 1;
@@ -79,7 +114,7 @@ fn statements(script: &str) -> Vec<Vec<Token>> {
                 continue;
             }
             // `$a = 1; $b = 2`: only giving values stands several times on one line.
-            ';' if open == 0 && now.first().is_some_and(|first| first.kind == Kind::Other('$') || ["set", "var", "const"].iter().any(|word| first.is(word))) => {
+            ';' if prose.is_none() && open == 0 && now.first().is_some_and(|first| first.kind == Kind::Other('$') || ["set", "var", "const"].iter().any(|word| first.is(word))) => {
                 out.push(std::mem::take(&mut now));
                 i += 1;
                 continue;
@@ -157,7 +192,7 @@ fn statements(script: &str) -> Vec<Vec<Token>> {
             }
         };
         match kind {
-            Kind::Other('(' | '[' | '{') => open += 1,
+            Kind::Other('(' | '[' | '{') if prose.is_none() => open += 1,
             Kind::Other(')' | ']' | '}') => open = open.saturating_sub(1),
             _ => {}
         }
@@ -177,7 +212,7 @@ fn statements(script: &str) -> Vec<Vec<Token>> {
         }
         now.push(Token { kind, text, row: start, leads: first });
     }
-    if !now.is_empty() {
+    if prose.is_none() && !now.is_empty() {
         out.push(now);
     }
     out
@@ -200,36 +235,18 @@ pub fn outline(script: &str) -> Vec<Part> {
     let mut parts = vec![Part { kind: "main", name: "main".to_owned(), line: 1, steps: 0 }];
     let mut steps = 0;
     let mut open: Vec<Block> = Vec::new();
-    // Text goes on until this word, or until this whole line.
-    let mut until_word: Option<&str> = None;
-    let mut until_line: Option<&str> = None;
 
     for statement in statements(script) {
         let (first, rest) = (&statement[0], &statement[1..]);
-        if let Some(end) = until_word {
-            if statement.iter().any(|token| token.is(end)) {
-                until_word = None;
-            }
-            continue;
-        }
         let line = lines.get(first.row).copied().unwrap_or_default();
-        if let Some(end) = until_line {
-            if line == end {
-                until_line = None;
-            }
-            continue;
-        }
         if first.leads && line.starts_with("---") {
             if line == CELL_END {
                 open.pop_if(|block| block.end == CELL_END);
                 continue;
             }
             steps += 1;
-            match line.strip_prefix("---cell ").map(str::trim_start) {
-                Some(cell) if cell.starts_with("code") => open.push(Block { end: CELL_END, part: None, counted: true }),
-                Some(_) => until_line = Some(CELL_END),
-                None if line == "---" => until_line = Some("---"),
-                None => {}
+            if line.strip_prefix("---cell ").is_some_and(|cell| cell.trim_start().starts_with("code")) {
+                open.push(Block { end: CELL_END, part: None, counted: true });
             }
             continue;
         }
@@ -256,12 +273,6 @@ pub fn outline(script: &str) -> Vec<Part> {
         }
         if open.iter().all(|block| block.counted) {
             steps += 1;
-        }
-        if let Some((_, end)) = TEXT_BLOCKS.iter().find(|(word, _)| *word == head) {
-            if !rest.iter().any(|token| token.is(end)) {
-                until_word = Some(end);
-            }
-            continue;
         }
         let opened = match head {
             "for" => Some(("endfor", true)),
@@ -298,8 +309,8 @@ pub fn outline(script: &str) -> Vec<Part> {
 
 const CELL_END: &str = "---end---";
 
-/// `array.each $list with $item`: a block follows.
+/// `array.each $list with $item, $index`: a block follows.
 fn opens_with(tokens: &[Token]) -> bool {
     let Some(at) = tokens.iter().rposition(|token| token.is("with")) else { return false };
-    tokens[at + 1..].iter().all(|token| matches!(token.kind, Kind::Other('$')) || token.is("into") || token.is("as"))
+    tokens[at + 1..].iter().all(|token| matches!(token.kind, Kind::Other('$' | ',')) || token.is("into") || token.is("as"))
 }
