@@ -1,0 +1,326 @@
+[
+  {
+    "name": "an empty script",
+    "script": "",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 0
+      }
+    ]
+  },
+  {
+    "name": "only comments",
+    "script": "# one\n\n# two\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 0
+      }
+    ]
+  },
+  {
+    "name": "functions and events between the steps",
+    "script": "# note\n$a = 1\ndef greet $name\n  log $name\nenddef\non \"order.created\"\n  if $a then\n    log 1\n  else\n    log 2\n  endif\nendon\ngreet \"Ada\"\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 8
+      },
+      {
+        "kind": "function",
+        "name": "greet",
+        "line": 3,
+        "steps": 1
+      },
+      {
+        "kind": "event",
+        "name": "order.created",
+        "line": 6,
+        "steps": 3
+      }
+    ]
+  },
+  {
+    "name": "words that only look like parts",
+    "script": "$text = \"def not_one\"\nlog \"on\" # def neither\n$on = 2\nlog 'line one\ndef inside a string\nenddef'\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 4
+      }
+    ]
+  },
+  {
+    "name": "blocks inside blocks",
+    "script": "for $i in range 1 3\n  if $i > 1\n    log $i\n  elseif $i == 0\n    log 0\n  endif\nendfor\ndef a\n  for $x in $list\n    log $x\n  endfor\n  return 1\nenddef\ndef b\nenddef\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 9
+      },
+      {
+        "kind": "function",
+        "name": "a",
+        "line": 8,
+        "steps": 3
+      },
+      {
+        "kind": "function",
+        "name": "b",
+        "line": 14,
+        "steps": 0
+      }
+    ]
+  },
+  {
+    "name": "one line if",
+    "script": "if $a == 1 then log \"yes\"\ndef f $x\n  if $x then return $x\n  log 2\nenddef\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 4
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 2,
+        "steps": 2
+      }
+    ]
+  },
+  {
+    "name": "steps over several lines",
+    "script": "$user = {\n  name: \"Ada\",\n  on: true\n}\n$list = [\n  1,\n  2\n]\nlog \"a\" \\\n  \"b\"\ndef after\n  log 1\nenddef\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 5
+      },
+      {
+        "kind": "function",
+        "name": "after",
+        "line": 11,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "decorators and comments above a part",
+    "script": "@title \"First\"\nlog 1\n\n# greets\n@description \"Says hello\"\ndef greet\n  # inside\n  @title \"x\"\n  log 1\nenddef\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 3
+      },
+      {
+        "kind": "function",
+        "name": "greet",
+        "line": 6,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "two events of one name, and an odd name",
+    "script": "on \"a\"\n  log 1\nendon\non \"a\"\n  log 2\n  log 3\nendon\non 'user/signed up'\nendon\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 6
+      },
+      {
+        "kind": "event",
+        "name": "a",
+        "line": 1,
+        "steps": 1
+      },
+      {
+        "kind": "event",
+        "name": "a",
+        "line": 4,
+        "steps": 2
+      },
+      {
+        "kind": "event",
+        "name": "user/signed up",
+        "line": 8,
+        "steps": 0
+      }
+    ]
+  },
+  {
+    "name": "parallel and scope blocks",
+    "script": "together\n  do\n    log 1\n  enddo\n  do\n    log 2\n    log 3\n  enddo\nendtogether\ndo\n  log 4\nenddo\nwhile $a < 3\n  $a = $a + 1\nendwhile\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 9
+      }
+    ]
+  },
+  {
+    "name": "a prompt for a model",
+    "script": "think into $answer\n  Write a def for me\n  on \"time\" please\nendthink\ndef use\n  log $answer\nenddef\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 3
+      },
+      {
+        "kind": "function",
+        "name": "use",
+        "line": 5,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "line ends of Windows",
+    "script": "log 1\r\ndef f\r\n  log 2\r\nenddef\r\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 3
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 2,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "module steps",
+    "script": "math.add 1 2 into $sum\nstring.toUpperCase \"a\"\n@acme/tools.run $sum\ndef f\n  time.now into $t\nenddef\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 5
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 4,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "sets and values",
+    "script": "set $a as 1\nvar $b 2\nconst $c = 3\n$d = $(math.add 1 2)\nemit \"done\" $d\nreturn $d\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 6
+      }
+    ]
+  },
+  {
+    "name": "steps the page does not see",
+    "script": "while $a < 3\n  log 1\nendwhile\ndo\n  log 1\ncatch $err\n  log $err\n  log 2\nenddo\narray.each $list with $x\n  log $x\nendwith\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 4
+      }
+    ]
+  },
+  {
+    "name": "parts only at the top level",
+    "script": "if $a\n  on \"x\"\n    log 1\n  endon\nendif\ndo\n  def inner\n  enddef\nenddo\non \"x\"\nendon\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 8
+      },
+      {
+        "kind": "event",
+        "name": "x",
+        "line": 10,
+        "steps": 0
+      }
+    ]
+  },
+  {
+    "name": "asking without a block",
+    "script": "ask \"Go on?\" into $yes\ndef a\n  log 1\nenddef\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 3
+      },
+      {
+        "kind": "function",
+        "name": "a",
+        "line": 2,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "several values on one line",
+    "script": "$a = 1; $b = 2\ndef f\n  set $c 3; set $d 4\nenddef\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 5
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 2,
+        "steps": 2
+      }
+    ]
+  },
+  {
+    "name": "cells and prompts",
+    "script": "---\nTell me about def and on\n---\n---cell code id:one---\n$a = 1\nlog $a\n---end---\n---cell prompt id:two---\nBe short.\n---end---\n--- chunk:three ---\nlog 1\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 7
+      }
+    ]
+  }
+]

@@ -156,6 +156,30 @@ pub fn clean_name(name: &str) -> Result<String, MethodError> {
     Ok(name)
 }
 
+/// `<name> copy`, then `<name> copy 2` and so on when that is taken. A long name is cut to fit.
+pub fn copy_name(name: &str, taken: &[String]) -> String {
+    let with = |ending: &str| {
+        let room = NAME_MAX - ending.chars().count();
+        format!("{}{ending}", name.chars().take(room).collect::<String>().trim_end())
+    };
+    let first = with(" copy");
+    if !taken.contains(&first) {
+        return first;
+    }
+    (2..).map(|n| with(&format!(" copy {n}"))).find(|made| !taken.contains(made)).unwrap_or(first)
+}
+
+pub fn limit_param(map: &Map<String, Value>, default: usize, max: usize) -> Result<usize, MethodError> {
+    match map.get("limit") {
+        None | Some(Value::Null) => Ok(default),
+        Some(value) => value
+            .as_u64()
+            .map(|limit| limit as usize)
+            .filter(|limit| (1..=max).contains(limit))
+            .ok_or_else(|| fail("INVALID_PARAMS", format!("limit must be a whole number from 1 to {max}"))),
+    }
+}
+
 pub fn clean_description(description: &str) -> Result<String, MethodError> {
     let description = description.trim();
     if description.chars().count() > DESCRIPTION_MAX {

@@ -22,8 +22,8 @@
   "icon": "Workflow",
   "color": "#f59e0b",
   "category": "Operations",
-  "description": "Keep RobinPath workflows in a project: create, read, change and delete them.",
-  "agent_instruction": "A Workflow Applet holds workflows. Each workflow is one RobinPath script plus a name, a description and an icon. Use list to see them, get to read one with its script, create and update to write one, delete to remove one. Every call names the Workflow Resource with resourceId. This Applet stores workflows; it does not run them.",
+  "description": "Keep RobinPath workflows in a project: create, read, find, change, copy and delete them.",
+  "agent_instruction": "A Workflow Applet holds workflows. Each workflow is one RobinPath script plus a name, a description and an icon. Use list to see them, search to find one by words in its name, description or script, outline to see its parts, and get to read it with its script. Use create, update and duplicate to write one, and delete to remove one for good. Every call names the Workflow Resource with resourceId. This Applet stores workflows; it does not run them.",
   "maturity": "stable",
   "published": false,
   "resourceTypes": [
@@ -550,6 +550,292 @@
         "kind:action",
         "safety:destructive"
       ]
+    },
+    {
+      "name": "@rightplace/workflow.duplicate",
+      "category": "workflows",
+      "permission": "workflow:write",
+      "defaultEnabled": true,
+      "description": "Copy a workflow, with its script, description and icon, under a new id. The copy is named \"<name> copy\" unless you give a name.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The workflow to copy."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120,
+            "description": "The copy's name."
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "icon": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "color": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 32
+              }
+            },
+            "required": [
+              "name",
+              "color"
+            ],
+            "additionalProperties": false
+          },
+          "createdAt": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "integer"
+          },
+          "script": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "icon",
+          "createdAt",
+          "updatedAt",
+          "script"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.search",
+      "category": "workflows",
+      "permission": "workflow:read",
+      "defaultEnabled": true,
+      "description": "Find workflows by words in their name, description or script. Answers each with the script lines that match.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "description": "Text to find as it stands; letter case does not matter."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20,
+            "description": "The most workflows to answer."
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "workflows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "matchedIn": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "name",
+                      "description",
+                      "script"
+                    ]
+                  }
+                },
+                "lineCount": {
+                  "type": "integer",
+                  "description": "How many script lines match."
+                },
+                "lines": {
+                  "type": "array",
+                  "maxItems": 10,
+                  "description": "The first 10 of them, each cut to 200 characters.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "line": {
+                        "type": "integer"
+                      },
+                      "text": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "line",
+                      "text"
+                    ],
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "matchedIn",
+                "lineCount",
+                "lines"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "total": {
+            "type": "integer",
+            "description": "How many workflows match, also those over the limit."
+          }
+        },
+        "required": [
+          "workflows",
+          "total"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.outline",
+      "category": "workflows",
+      "permission": "workflow:read",
+      "defaultEnabled": true,
+      "description": "See the parts of one workflow without its script: main with its number of steps, then each function and event with its name, first line and steps.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "parts": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "main",
+                    "function",
+                    "event"
+                  ]
+                },
+                "name": {
+                  "type": "string"
+                },
+                "line": {
+                  "type": "integer",
+                  "description": "From 1."
+                },
+                "steps": {
+                  "type": "integer",
+                  "description": "With the steps inside its blocks. For main: of the whole script."
+                }
+              },
+              "required": [
+                "kind",
+                "name",
+                "line",
+                "steps"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "parts"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
     }
   ],
   "tools": [
@@ -558,7 +844,10 @@
     "@rightplace/workflow.get",
     "@rightplace/workflow.create",
     "@rightplace/workflow.update",
-    "@rightplace/workflow.delete"
+    "@rightplace/workflow.delete",
+    "@rightplace/workflow.duplicate",
+    "@rightplace/workflow.search",
+    "@rightplace/workflow.outline"
   ],
   "events": {
     "publishes": [],

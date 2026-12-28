@@ -234,3 +234,103 @@ fn a_taken_id_is_not_reused() {
     at(2, &["same", "fresh"]);
     assert_eq!(create(&ctx, json!({ "name": "B" })).unwrap()["id"], "fresh");
 }
+
+#[test]
+fn an_outline_says_what_the_page_shows() {
+    // Written by the page's own parser: `page/lib/workflow-outline.test.ts`.
+    let fixtures: Vec<Value> = serde_json::from_str(include_str!("outline-fixtures.json")).unwrap();
+    assert!(fixtures.len() > 10);
+    for fixture in fixtures {
+        let parts: Vec<Value> = parts::outline(fixture["script"].as_str().unwrap()).iter().map(parts::Part::to_value).collect();
+        assert_eq!(Value::Array(parts), fixture["parts"], "{}", fixture["name"]);
+    }
+}
+
+#[test]
+fn an_outline_of_a_script_that_is_not_right_still_names_the_parts() {
+    let names = |script: &str| parts::outline(script).into_iter().map(|part| (part.name, part.line, part.steps)).collect::<Vec<_>>();
+    assert_eq!(names("def a\n  log 1\n"), [("main".into(), 1, 2), ("a".into(), 1, 1)]);
+    assert_eq!(names("$x = [1, 2\ndef a\n  log 1\nenddef\nlog 2"), [("main".into(), 1, 4), ("a".into(), 2, 1)]);
+    assert_eq!(names("enddef\nendon\nlog 1")[0], ("main".into(), 1, 3)); // words that close nothing
+}
+
+#[test]
+fn search_reads_names_descriptions_and_scripts() {
+    let (_, touched) = project(DIR);
+    let ctx = ctx();
+    at(1, &["one"]);
+    create(&ctx, json!({ "name": "Invoice reminder", "script": "log 1\n  Mail.send \"INVOICE\"\nlog 2" })).unwrap();
+    at(2, &["two"]);
+    create(&ctx, json!({ "name": "Backup", "description": "Before an invoice run", "script": "log 1" })).unwrap();
+    assert_eq!(
+        search(&ctx, json!({ "query": " invoice " })).unwrap(),
+        json!({ "total": 2, "workflows": [
+            { "id": "two", "name": "Backup", "matchedIn": ["description"], "lineCount": 0, "lines": [] },
+            { "id": "one", "name": "Invoice reminder", "matchedIn": ["name", "script"], "lineCount": 1, "lines": [{ "line": 2, "text": "Mail.send \"INVOICE\"" }] },
+        ] })
+    );
+    let first = search(&ctx, json!({ "query": "log", "limit": 1 })).unwrap();
+    assert_eq!((first["total"].as_u64(), first["workflows"].as_array().unwrap().len()), (Some(2), 1));
+    assert_eq!(search(&ctx, json!({ "query": "nowhere" })).unwrap(), json!({ "workflows": [], "total": 0 }));
+
+    touched.borrow_mut().clear();
+    assert_eq!(code(search(&ctx, json!({ "query": "  " }))), "QUERY_REQUIRED");
+    assert_eq!(code(search(&ctx, json!({ "query": "q".repeat(201) }))), "QUERY_TOO_LONG");
+    for limit in [json!(0), json!(51), json!("5"), json!(1.5)] {
+        assert_eq!(code(search(&ctx, json!({ "query": "a", "limit": limit }))), "INVALID_PARAMS");
+    }
+    assert!(touched.borrow().is_empty());
+}
+
+#[test]
+fn a_search_answer_is_bounded() {
+    let found = find::lines(&"log 1\n".repeat(500), "log");
+    assert_eq!((found.shown.len(), found.count), (find::LINES_MAX, 500));
+    let long = format!("{}Ünïque{}", "é".repeat(5000), "x".repeat(5000));
+    let text = find::lines(&long, "ünïque").shown[0]["text"].as_str().unwrap().to_owned();
+    assert_eq!(text.chars().count(), find::LINE_TEXT_MAX);
+    assert!(text.contains("Ünïque"));
+    let end = format!("{}last", "x".repeat(900));
+    assert!(find::lines(&end, "last").shown[0]["text"].as_str().unwrap().ends_with("last"));
+}
+
+#[test]
+fn duplicate_makes_a_workflow_of_its_own() {
+    let (files, _) = project(DIR);
+    let ctx = ctx();
+    at(1, &["one"]);
+    create(&ctx, json!({ "name": "Flow", "description": "d", "script": "log 1", "icon": { "name": "Zap", "color": "#fff" } })).unwrap();
+    at(5, &["two"]);
+    let copy = duplicate(&ctx, json!({ "id": "one" })).unwrap();
+    assert_eq!(copy, json!({ "id": "two", "name": "Flow copy", "description": "d", "icon": { "name": "Zap", "color": "#fff" }, "createdAt": 5, "updatedAt": 5, "script": "log 1" }));
+    at(6, &["three", "four"]);
+    assert_eq!(duplicate(&ctx, json!({ "id": "one" })).unwrap()["name"], "Flow copy 2");
+    assert_eq!(duplicate(&ctx, json!({ "id": "one", "name": " Mine " })).unwrap()["name"], "Mine");
+    update(&ctx, json!({ "id": "two", "script": "log 2" })).unwrap();
+    assert_eq!(get(&ctx, json!({ "id": "one" })).unwrap()["script"], "log 1");
+
+    let before = files.borrow().len();
+    assert_eq!(code(duplicate(&ctx, json!({ "id": "none" }))), "NOT_FOUND");
+    assert_eq!(code(duplicate(&ctx, json!({ "id": "../one" }))), "INVALID_ID");
+    assert_eq!(code(duplicate(&ctx, json!({ "id": "one", "name": " " }))), "NAME_REQUIRED");
+    assert_eq!(files.borrow().len(), before);
+}
+
+#[test]
+fn the_name_of_a_copy_fits() {
+    assert_eq!(copy_name(&"n".repeat(NAME_MAX), &[]), format!("{} copy", "n".repeat(NAME_MAX - 5)));
+    assert_eq!(copy_name("A", &["A copy".into(), "A copy 2".into()]), "A copy 3");
+}
+
+#[test]
+fn outline_answers_for_one_workflow() {
+    let _ = project(DIR);
+    let ctx = ctx();
+    at(1, &["one"]);
+    create(&ctx, json!({ "name": "Flow", "script": "log 1\ndef a\n  log 2\nenddef" })).unwrap();
+    assert_eq!(
+        outline(&ctx, json!({ "id": "one" })).unwrap(),
+        json!({ "id": "one", "name": "Flow", "parts": [{ "kind": "main", "name": "main", "line": 1, "steps": 3 }, { "kind": "function", "name": "a", "line": 2, "steps": 1 }] })
+    );
+    assert_eq!(code(outline(&ctx, json!({ "id": "x" }))), "NOT_FOUND");
+}

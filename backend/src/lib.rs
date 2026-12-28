@@ -1,19 +1,22 @@
 //! `@rightplace/workflow` methods in Rust (profile `portable-wasm-v1`).
 //!
-//! A workflow is one RobinPath script plus a little metadata. This cut only
-//! keeps them: create, read, update, delete. Nothing here runs a script.
+//! A workflow is one RobinPath script plus a little metadata. These methods keep
+//! them (create, read, update, duplicate, delete) and look into them (search,
+//! outline). Nothing here runs a script.
 //!
 //! Every method but `health` works on one Workflow Resource, named by
 //! `resourceId` in the params or, without it, by the Resource the call is
 //! bound to.
 
+mod find;
 mod model;
+mod parts;
 mod store;
 
 #[cfg(test)]
 mod tests;
 
-use model::{check_script, clean_description, clean_name, fail, icon_param, object, opt_str, req_str, sort_newest_first, Meta};
+use model::{check_script, clean_description, clean_name, copy_name, fail, icon_param, limit_param, object, opt_str, req_str, sort_newest_first, Icon, Meta};
 use rp_applet_guest::{Ctx, MethodError};
 use serde_json::{json, Map, Value};
 use store::Folder;
@@ -25,6 +28,9 @@ rp_applet_guest::methods! {
     create => create,
     update => update,
     delete => delete,
+    duplicate => duplicate,
+    search => search,
+    outline => outline,
 }
 
 type R = Result<Value, MethodError>;
@@ -100,25 +106,28 @@ fn create(ctx: &Ctx, params: Value) -> R {
     let icon = icon_param(&params)?.flatten();
     let script = opt_str(&params, "script")?.unwrap_or_default();
     check_script(&script)?;
-    let folder = folder_of(ctx, &params)?;
+    add(ctx, &folder_of(ctx, &params)?, name, description, icon, &script)
+}
 
+/// A new workflow with an id of its own.
+fn add(ctx: &Ctx, folder: &Folder, name: String, description: String, icon: Option<Icon>, script: &str) -> R {
     // A random id that is already a folder is not reused.
     let mut id = new_id();
     for _ in 0..3 {
-        if !store::has(ctx, &folder, &id)? {
+        if !store::has(ctx, folder, &id)? {
             break;
         }
         id = new_id();
     }
-    if store::has(ctx, &folder, &id)? {
+    if store::has(ctx, folder, &id)? {
         return Err(fail("ID_CONFLICT", "could not make a new id"));
     }
     let now = now();
     let meta = Meta { id: id.clone(), name, description, icon, created_at: now, updated_at: now };
     // The script first: a folder is a workflow only once its record is there.
-    store::write_script(ctx, &folder, &id, &script)?;
-    store::write_meta(ctx, &folder, &meta)?;
-    Ok(full(&meta, &script))
+    store::write_script(ctx, folder, &id, script)?;
+    store::write_meta(ctx, folder, &meta)?;
+    Ok(full(&meta, script))
 }
 
 /// Changes any of `name`, `description`, `icon`, `script` and sets `updatedAt`.
@@ -169,4 +178,61 @@ fn delete(ctx: &Ctx, params: Value) -> R {
     store::read_meta(ctx, &folder, &id)?;
     store::remove(ctx, &folder, &id)?;
     Ok(json!({ "deleted": true, "id": id }))
+}
+
+/// A copy with its own id, named `<name> copy` unless `name` is given.
+fn duplicate(ctx: &Ctx, params: Value) -> R {
+    let params = object(&params)?;
+    let id = req_str(&params, "id")?;
+    model::check_id(&id)?;
+    let name = opt_str(&params, "name")?.map(|name| clean_name(&name)).transpose()?;
+    let folder = folder_of(ctx, &params)?;
+    let from = store::read_meta(ctx, &folder, &id)?;
+    let script = store::read_script(ctx, &folder, &id)?;
+    let name = match name {
+        Some(name) => name,
+        None => copy_name(&from.name, &store::list(ctx, &folder)?.into_iter().map(|row| row.name).collect::<Vec<_>>()),
+    };
+    add(ctx, &folder, name, from.description, from.icon, &script)
+}
+
+/// `{ workflows: [{ id, name, matchedIn, lineCount, lines: [{ line, text }] }], total }`, newest first.
+fn search(ctx: &Ctx, params: Value) -> R {
+    let params = object(&params)?;
+    let query = req_str(&params, "query")?.trim().to_lowercase();
+    if query.is_empty() {
+        return Err(fail("QUERY_REQUIRED", "query must not be empty"));
+    }
+    if query.chars().count() > find::QUERY_MAX {
+        return Err(fail("QUERY_TOO_LONG", format!("query is longer than {} characters", find::QUERY_MAX)));
+    }
+    let limit = limit_param(&params, find::LIMIT_DEFAULT, find::LIMIT_MAX)?;
+    let folder = folder_of(ctx, &params)?;
+    let mut rows = store::list(ctx, &folder)?;
+    sort_newest_first(&mut rows);
+    let (mut found, mut total) = (Vec::new(), 0usize);
+    for row in rows {
+        let lines = find::lines(&store::read_script(ctx, &folder, &row.id)?, &query);
+        let places = [("name", find::holds(&row.name, &query)), ("description", find::holds(&row.description, &query)), ("script", lines.count > 0)];
+        let matched: Vec<&str> = places.iter().filter(|(_, there)| *there).map(|(place, _)| *place).collect();
+        if matched.is_empty() {
+            continue;
+        }
+        total += 1;
+        if found.len() < limit {
+            found.push(json!({ "id": row.id, "name": row.name, "matchedIn": matched, "lineCount": lines.count, "lines": lines.shown }));
+        }
+    }
+    Ok(json!({ "workflows": found, "total": total }))
+}
+
+/// `{ id, name, parts: [{ kind, name, line, steps }] }`: main, then each function and event in order.
+fn outline(ctx: &Ctx, params: Value) -> R {
+    let params = object(&params)?;
+    let id = req_str(&params, "id")?;
+    model::check_id(&id)?;
+    let folder = folder_of(ctx, &params)?;
+    let meta = store::read_meta(ctx, &folder, &id)?;
+    let found = parts::outline(&store::read_script(ctx, &folder, &id)?);
+    Ok(json!({ "id": id, "name": meta.name, "parts": found.iter().map(parts::Part::to_value).collect::<Vec<_>>() }))
 }
