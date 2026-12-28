@@ -12,9 +12,12 @@ export interface EditorView {
   settings?: Partial<EditorSettings>;
 }
 
-/** `undefined` until the kept view is read. A change does not render: the editor holds its own view once it is shown. */
+/**
+ * `undefined` until the kept view is read. A change does not render: the editor
+ * holds its own view once it is shown, and the next one begins with the last.
+ */
 export function useEditorView(ctx: AppletCtx): [EditorView | undefined, (change: EditorView) => void] {
-  const [first, setFirst] = useState<EditorView | undefined>(undefined);
+  const [read, setRead] = useState(false);
   const now = useRef<EditorView>({});
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -23,7 +26,7 @@ export function useEditorView(ctx: AppletCtx): [EditorView | undefined, (change:
     const found = (kept: EditorView) => {
       if (!live) return;
       now.current = kept;
-      setFirst(kept);
+      setRead(true);
     };
     getAppletUiState<EditorView>(ctx, KEY, {}).then((kept) => found(kept ?? {}), () => found({}));
     return () => {
@@ -40,5 +43,5 @@ export function useEditorView(ctx: AppletCtx): [EditorView | undefined, (change:
     }, SAVE_AFTER_MS);
   }, [ctx]);
 
-  return [first, keep];
+  return [read ? now.current : undefined, keep];
 }
