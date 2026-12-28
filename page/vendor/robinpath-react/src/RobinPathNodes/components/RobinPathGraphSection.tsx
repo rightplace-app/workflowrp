@@ -55,6 +55,8 @@ import {
   extractedFunctionsAtom,
   eventASTAtom,
   astErrorAtom,
+  treeAtom,
+  nodesLockedAtom,
   tabsAtom,
   activeTabAtom,
   expandedNodesAtom,
@@ -65,8 +67,6 @@ import {
   settingsAtom,
   onSettingChangeAtom,
   hoveredConnectionAtom,
-  isUpdatingFromNodeEditorAtom,
-  lastScriptFromNodeEditorAtom,
   internalSelectedNodeAtom,
   selectedNodeKeyAtom,
   astForConnectionsAtom,
@@ -101,8 +101,13 @@ import type { RecentNodeItem } from "./NodeContextMenu";
 
 interface RobinPathGraphSectionProps {
   script: string;
-  onChange?: (script: string, ast: ASTNode[]) => void;
+  /** `false`: refused, nothing was changed. */
+  onChange?: (script: string, ast: ASTNode[]) => boolean | void;
   onScriptChange?: (script: string) => void;
+  /** Puts an earlier script back (undo, redo): it does not depend on the nodes. */
+  onRestoreScript?: (script: string) => void;
+  /** Shows the code, from the notice that the script cannot be read. */
+  onFixInCode?: () => void;
   /** Forwarded to the side-panel's Form tab. See RobinPathNodesProps for shape. */
   formManifest?: import("@robinpath/core").ScriptManifest | null;
   formValues?: Record<string, unknown>;
@@ -197,6 +202,8 @@ export function RobinPathGraphSection({
   script,
   onChange,
   onScriptChange,
+  onRestoreScript,
+  onFixInCode,
   selectedNode,
   onNodeSelect,
   currentZoomPan = { scale: 1, positionX: 0, positionY: 0 },
@@ -237,6 +244,9 @@ export function RobinPathGraphSection({
   const [extractedFunctions] = useAtom(extractedFunctionsAtom);
   const [eventAST] = useAtom(eventASTAtom);
   const [error] = useAtom(astErrorAtom);
+  const setTree = useSetAtom(treeAtom);
+  /** The nodes are of an older script; they are shown, and nothing can be done with them. */
+  const locked = useAtomValue(nodesLockedAtom);
 
   const [tabs, setTabs] = useAtom(tabsAtom);
   const [activeTab, setActiveTab] = useAtom(activeTabAtom);
@@ -293,10 +303,6 @@ export function RobinPathGraphSection({
     [ast, setAst, rpOps, script, onScriptChange]
   );
 
-  const setIsUpdatingFromNodeEditor = useSetAtom(isUpdatingFromNodeEditorAtom);
-  const setLastScriptFromNodeEditor = useSetAtom(lastScriptFromNodeEditorAtom);
-  // Day-4: editorAstAtom collapsed into astAtom. Same atom; legacy name kept.
-  const setEditorAst = useSetAtom(astAtom);
 
   const [internalSelectedNode, setInternalSelectedNode] = useAtom(internalSelectedNodeAtom);
   const [selectedNodeKey, setSelectedNodeKey] = useAtom(selectedNodeKeyAtom);
@@ -1001,21 +1007,21 @@ export function RobinPathGraphSection({
   // shortcut layer and the context menus. Keep the logic in one place
   // so Ctrl+Z and right-click → Undo always agree.
   const doUndo = useCallback(() => {
-    if (undoStackRef.current.length === 0 || !onScriptChange) return;
+    if (undoStackRef.current.length === 0 || !onRestoreScript) return;
     isUndoRedoRef.current = true;
     const prev = undoStackRef.current.pop()!;
     redoStackRef.current.push(script);
-    onScriptChange(prev);
+    onRestoreScript(prev);
     setUndoVersion((v) => v + 1);
-  }, [script, onScriptChange]);
+  }, [script, onRestoreScript]);
   const doRedo = useCallback(() => {
-    if (redoStackRef.current.length === 0 || !onScriptChange) return;
+    if (redoStackRef.current.length === 0 || !onRestoreScript) return;
     isUndoRedoRef.current = true;
     const next = redoStackRef.current.pop()!;
     undoStackRef.current.push(script);
-    onScriptChange(next);
+    onRestoreScript(next);
     setUndoVersion((v) => v + 1);
-  }, [script, onScriptChange]);
+  }, [script, onRestoreScript]);
   const canUndo = undoStackRef.current.length > 0;
   const canRedo = redoStackRef.current.length > 0;
   const [graphAreaHeight, setGraphAreaHeight] = useState(0);
@@ -2380,21 +2386,8 @@ export function RobinPathGraphSection({
     onScriptChange: onScriptChange,
     onNodeSelect: handleNodeEditorSelect,
     onChange: (newScript: string, newAst: ASTNode[]) => {
-      setIsUpdatingFromNodeEditor(true);
-      setLastScriptFromNodeEditor(newScript);
-
-      setEditorAst(newAst);
-      setAst(newAst);
-
-      onChange?.(newScript, newAst);
-
-      if (onScriptChange && newScript !== script) {
-        onScriptChange(newScript);
-      }
-
-      setTimeout(() => {
-        setIsUpdatingFromNodeEditor(false);
-      }, 500);
+      if (onChange?.(newScript, newAst) === false) return;
+      setTree(newScript, newAst);
     },
     onClose: () => {
       // Don't close the panel, just deselect node and cancel add mode
@@ -2432,7 +2425,7 @@ export function RobinPathGraphSection({
   // `editMode === "result"` removed post-drawer migration. The
   // floating node-editor popup is allowed only when the canvas is
   // the active view (i.e. not code-mode).
-  const popupAllowed = editMode === "node";
+  const popupAllowed = editMode === "node" && !locked;
   const hasEditableContent =
     popupAllowed && !!(internalSelectedNode || selectedNode || addContext);
   const isNodeEditorMountedHere =
@@ -2614,8 +2607,12 @@ export function RobinPathGraphSection({
                   mouseIsOverRef.current = true;
                 }}
               >
-                {error && (
-                  <div className="comp-rp-ast-incomplete-message">{error}</div>
+                {error && (ast.length > 0 || canvasReplacement) && (
+                  <div className="comp-rp-ast-incomplete-message" role="alert">
+                    <span>{error}</span>
+                    {locked && ast.length > 0 && !canvasReplacement && <span>The nodes show the script as it was before, and cannot be changed until this is fixed.</span>}
+                    {!canvasReplacement && editMode === "node" && onFixInCode && <button type="button" onClick={onFixInCode}>Fix in Code</button>}
+                  </div>
                 )}
                 <Breadcrumb />
 
@@ -2625,6 +2622,7 @@ export function RobinPathGraphSection({
                 {/* React Flow Canvas — always mounted; renders its own
                     empty-state with dot bg + Add overlay when AST is empty */}
                 {canvasReplacement ?? (
+                  <div className="comp-rp-ast-canvas-lock" inert={!!locked}>
                   <ReactFlowCanvas
                     key={activeTab}
                     ast={activeTab === 'main' ? ast : tabBodyAst}
@@ -2685,8 +2683,9 @@ export function RobinPathGraphSection({
                     onPaneContextMenu={(_e, position) => {
                       setPaneContextMenu({ position });
                     }}
-                    onShowCodeEditor={onSwitchToCodeMode}
+                    onShowCodeEditor={editMode === "node" ? onFixInCode : undefined}
                   />
+                  </div>
                 )}
 
               </div>

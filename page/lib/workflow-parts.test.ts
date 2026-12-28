@@ -22,7 +22,7 @@ test("functions and events are parts of their own, by their place in the script"
   const tree = await parse(SCRIPT);
   const parts = partsOf(tree);
   assert.deepEqual(parts[0], MAIN);
-  assert.deepEqual(parts.slice(1).map(({ kind, label, line }) => [kind, label, line]), [["function", "greet", 3], ["event", "on order.created", 6]]);
+  assert.deepEqual(parts.slice(1).map(({ kind, label, line, steps }) => [kind, label, line, steps]), [["function", "greet", 3, 1], ["event", "on order.created", 6, 3]]);
   for (const part of parts.slice(1)) assert.match((tree[Number(part.id.slice(5))] as { type: string }).type, /^(define|onBlock)$/);
 });
 

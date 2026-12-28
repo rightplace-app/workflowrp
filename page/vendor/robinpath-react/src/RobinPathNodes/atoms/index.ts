@@ -9,6 +9,9 @@ export {
   extractedFunctionsAtom,
   eventASTAtom,
   astErrorAtom,
+  astScriptAtom,
+  treeAtom,
+  nodesLockedAtom,
   astLoadingAtom,
   appErrorsAtom,
 } from "./ast";

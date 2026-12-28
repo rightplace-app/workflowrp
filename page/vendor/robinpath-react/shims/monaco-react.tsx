@@ -93,7 +93,13 @@ export default function Editor({ language = "plaintext", theme, value, defaultVa
   }, [value]);
 
   if (error) return <p role="alert">The code editor could not be loaded.</p>;
-  if (!loaded) return <div className="comp-workflow-code-loading" role="status" aria-label="Loading" style={{ height }} />;
+  if (!loaded) {
+    return (
+      <div className="comp-workflow-skeleton" role="status" aria-label="Loading" style={{ height }}>
+        {["30%", "55%", "45%"].map((width) => <span key={width} className="comp-workflow-skeleton__bar" style={{ width }} />)}
+      </div>
+    );
+  }
   const { CodeEditor, monaco } = loaded;
   // CodeEditor sets these itself after each change; the text size is RightPlace's.
   const { readOnly, lineNumbers, wordWrap, tabSize, minimap: _minimap, fontSize: _fontSize, lineHeight: _lineHeight, automaticLayout: _layout, ...rest } = options;

@@ -4,6 +4,8 @@
 
 import { atom } from "jotai";
 import type { ASTNode } from "../types";
+import { extractEventAST, extractFunctionsFromAST } from "../utils/astParts";
+import { scriptAtom } from "./script";
 
 // AST atoms
 export const astAtom = atom([] as ASTNode[]);
@@ -11,6 +13,20 @@ export const extractedFunctionsAtom = atom([] as ASTNode[]);
 export const eventASTAtom = atom([] as ASTNode[]);
 export const astErrorAtom = atom(null as string | null);
 export const astLoadingAtom = atom(false);
+
+/** The script `astAtom` was read from; null before the first read. Steps are
+ *  found in the script by line, so a tree may only change this very script. */
+export const astScriptAtom = atom(null as string | null);
+/** The one way to put a new tree in place: with the script it was read from. */
+export const treeAtom = atom(null, (_get, set, script: string, ast: ASTNode[]) => {
+  set(astAtom, ast);
+  set(astScriptAtom, script);
+  set(extractedFunctionsAtom, extractFunctionsFromAST(ast));
+  set(eventASTAtom, extractEventAST(ast));
+  set(astErrorAtom, null);
+});
+/** Why the nodes show an older script than there is now: it cannot be read. "" when they do not. */
+export const nodesLockedAtom = atom((get) => (get(astScriptAtom) === get(scriptAtom) ? "" : (get(astErrorAtom) ?? "")));
 
 // Editor AST atom — REMOVED in Day 4. Was previously a separate writable
 // atom holding the same content as `astAtom`, written at a slightly

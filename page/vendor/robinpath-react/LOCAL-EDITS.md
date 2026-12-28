@@ -41,6 +41,20 @@ workflow can run.
 
 `page/workflow.css` hides the breadcrumb row: the header names the open part.
 
+## The nodes change only the script they were read from
+
+A step is found in the script by its line. While the script could not be read,
+or had just been changed elsewhere, the nodes on screen were of an older text,
+and a change of them took lines out of the new one.
+
+| File | Edit |
+|---|---|
+| `atoms/ast.ts`, `atoms/index.ts` | `astScriptAtom`: the script the tree was read from. `treeAtom` sets both together, with the functions and events. `nodesLockedAtom`: why the nodes are of an older script |
+| `RobinPathNodes.tsx` | Everything the nodes write goes through `nodesMayWrite`; what does not fit is refused with a message. Undo, redo and Format do not depend on the nodes and still work |
+| `components/RobinPathGraphSection.tsx` | While locked: the canvas is `inert`, no form is open, and the notice says why, with "Fix in Code". Props `onRestoreScript` and `onFixInCode` are new |
+| `hooks/useASTGeneration.ts`, `utils/astParts.ts` | One reader instead of two; it leaves a tree alone that is of this script already; an error stays until the script can be read. The flags `isUpdatingFromNodeEditorAtom` and `lastScriptFromNodeEditorAtom` have no use left |
+| `components/NodeEditor/NodeEditor.tsx`, `components/NodeEditor/hooks/useNodeEditorActions.ts` | A change after which the script could not be read is shown as an error and not written |
+
 ## Other
 
 | File | Edit | Why |

@@ -22,4 +22,8 @@ Board thread "RobinPath를 연구 하거나 개발했던 세션이 있었던 걸
 | A number typed in Add Node was written as text; Add Node right after typing wrote `null` | done (`LOCAL-EDITS.md`) |
 | The Parameters field of a function was empty, and changes on the header card of a function's or event's own view were lost | done (`LOCAL-EDITS.md`) |
 | `list` failed 13 times with `METHOD_PERMISSION_DENIED` | not a fault of the page: calls with no or a wrong Resource id. None since |
+| With a syntax error in the script, the nodes stayed editable on the old text: deleting a node took another line out of the script | done (`LOCAL-EDITS.md`): the nodes are faded and cannot be used, a notice names the error and opens Code. `shots/7-script-cannot-be-read.png` |
+| The footer counted all steps while a function was open, and old steps while the script could not be read | done: the steps of the open function or event; none while there is a problem |
+| The sidebar keeps the last known parts while the script cannot be read | left: they would come and go with every keystroke in Code |
+| The code editor's first opening was a blank area | done: a loading skeleton |
 | Add Node offers the 12 modules of the language, not `log`, `set`, `if`, `for` | open: the source package has no description of them |

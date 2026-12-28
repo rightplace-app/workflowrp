@@ -24,9 +24,15 @@
 .comp-workflow-editor .comp-rp-graph-tab-bar { padding: 0 8px; }
 .comp-workflow-editor .comp-rp-graph-tab-bar > .comp-rp-graph-tab-bar__nav-toggle { order: -1; }
 .comp-workflow-editor .comp-rp-breadcrumb { display: none; }
-.comp-workflow-code-loading { background: var(--muted); opacity: 0.7; }
 /* Hover and state changes are instant in RightPlace; the copied stylesheets animate them. */
 .comp-workflow-editor :is(button, input, textarea, [class*="comp-rp-"], [class*="panel-rp-"], [class*="pane-rp-"]) { transition: none !important; }
+/* The script cannot be read: the nodes of the last one that could are shown, faded, and cannot be used. */
+.comp-workflow-editor .comp-rp-ast-canvas-lock { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.comp-workflow-editor .comp-rp-ast-canvas-lock[inert] { opacity: 0.7; }
+.comp-workflow-editor .comp-rp-ast-incomplete-message { top: 12px; bottom: auto; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(560px, 100% - 24px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; padding: 6px 12px; border-color: var(--border); border-radius: 6px; background: var(--popover, var(--background)); color: var(--foreground); font-size: inherit; font-weight: normal; pointer-events: auto; }
+.comp-workflow-editor .comp-rp-ast-incomplete-message button { padding: 2px 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: inherit; }
+.comp-workflow-editor .comp-rp-ast-incomplete-message button:hover { background: var(--accent); color: var(--accent-foreground); }
+.comp-workflow-editor .comp-rp-ast-transform-container__inner--code-mode .comp-rp-ast-incomplete-message { top: auto; bottom: 12px; }
 /* The canvas dots sit behind the nodes: keep them faint, in dark and in light (owner, 2026-12-28). */
 .comp-workflow-editor .react-flow { --xy-background-pattern-color: color-mix(in srgb, var(--foreground) 10%, transparent); }
 

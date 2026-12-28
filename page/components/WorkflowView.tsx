@@ -67,7 +67,9 @@ export function WorkflowView({ ctx, methods, id, view, onViewChange, part, block
   const problem = facts?.problem ?? "";
   const items: FooterItem[] = [];
   if (problem) items.push({ id: PROBLEM, text: "1 problem", title: `${problem}. The nodes show the script as it was before.`.slice(0, 200), tone: "attention" });
-  if (facts) items.push({ text: facts.steps === 1 ? "1 step" : `${facts.steps} steps`, tone: "muted" });
+  // The steps of what is shown; none is told while the script cannot be read, or for a block.
+  const steps = open.kind === "main" ? facts?.steps : open.steps;
+  if (!problem && steps !== undefined) items.push({ text: steps === 1 ? "1 step" : `${steps} steps`, tone: "muted" });
   if (code.cursor) items.push({ text: code.cursor, tone: "muted" });
   useFooter(ctx, [shown?.name.trim(), ...(open.kind === "main" ? [] : [open.label])].filter(Boolean).join(" › "), items, (item) => {
     if (item !== PROBLEM) return;

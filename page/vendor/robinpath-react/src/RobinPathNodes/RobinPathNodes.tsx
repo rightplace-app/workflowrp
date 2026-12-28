@@ -40,6 +40,8 @@ import {
   dropTargetAtom,
   appErrorsAtom,
   astAtom,
+  astScriptAtom,
+  nodesLockedAtom,
   isNodeEditorMountedAtom,
   parserAtom,
   printerAtom,
@@ -280,8 +282,32 @@ function RobinPathNodesInner({
     onScriptChange?.(newScript);
   }, [setScript, onScriptChange]);
 
+  // What the nodes write goes through here. They find a step in the script by
+  // line, so their tree must be of the script as it is now, and so must the
+  // text they changed (`script`, which the callers have from this same render).
+  const nodesStore = useStore();
+  const toastRef = React.useRef(toast);
+  toastRef.current = toast;
+  const nodesMayWrite = React.useCallback((newScript: string): boolean => {
+    const now = nodesStore.get(scriptAtom);
+    if (newScript === now || (script === now && nodesStore.get(astScriptAtom) === now)) return true;
+    toastRef.current.warning("Nothing was changed", {
+      id: "nodes-may-not-write",
+      detail: nodesStore.get(nodesLockedAtom) ? "Fix the script in Code first." : "The script had just changed. Try again.",
+    });
+    return false;
+  }, [nodesStore, script]);
+  const handleNodesChange = React.useCallback((newScript: string, newAst: import('./types').ASTNode[]): boolean => {
+    if (!nodesMayWrite(newScript)) return false;
+    handleChange(newScript, newAst);
+    return true;
+  }, [nodesMayWrite, handleChange]);
+  const handleNodesScriptChange = React.useCallback((newScript: string) => {
+    if (nodesMayWrite(newScript)) handleScriptChange(newScript);
+  }, [nodesMayWrite, handleScriptChange]);
+
   // Drag-to-reorder hook
-  const { dragState: _dragState, dropTarget: _dropTarget, onDragStart: handleDragStart, onDragOver: handleDragOver, onDrop: handleDrop, onDragEnd: handleDragEnd } = useNodeDrag({ script, onScriptChange: handleScriptChange });
+  const { dragState: _dragState, dropTarget: _dropTarget, onDragStart: handleDragStart, onDragOver: handleDragOver, onDrop: handleDrop, onDragEnd: handleDragEnd } = useNodeDrag({ script, onScriptChange: handleNodesScriptChange });
   const setDragStartAtom = useSetAtom(onNodeDragStartAtom);
   const setDragOverAtom = useSetAtom(onNodeDragOverAtom);
   const setDropAtom = useSetAtom(onNodeDropAtom);
@@ -435,7 +461,7 @@ function RobinPathNodesInner({
 
   // The host shows the tabs and says which one is open (`activeTab`).
   const tabAst = useAtomValue(astAtom);
-  const store = useStore();
+  const store = nodesStore;
   React.useEffect(() => {
     const open = store.get(activeTabAtom);
     if (activeTabProp === undefined || activeTabProp === open) return;
@@ -450,10 +476,10 @@ function RobinPathNodesInner({
     store.set(selectedNodeKeyAtom, null);
     store.set(internalSelectedNodeAtom, null);
   }, [activeTabProp, tabAst, store, setActiveTab]);
-  React.useImperativeHandle(controls, () => ({
-    closeTab: (id: string) => closeTab(id, id),
-    showCode: () => { if (store.get(editModeAtom) === "node") store.set(editModeAtom, store.get(codeLayoutPreferenceAtom)); },
-  }), [closeTab, store]);
+  const showCode = React.useCallback(() => {
+    if (store.get(editModeAtom) === "node") store.set(editModeAtom, store.get(codeLayoutPreferenceAtom));
+  }, [store]);
+  React.useImperativeHandle(controls, () => ({ closeTab: (id: string) => closeTab(id, id), showCode }), [closeTab, showCode]);
   
   const {
     effectiveSelectedNode,
@@ -842,8 +868,10 @@ function RobinPathNodesInner({
           >
             <RobinPathGraphSection
               script={script}
-              onChange={handleChange}
-              onScriptChange={handleScriptChange}
+              onChange={handleNodesChange}
+              onScriptChange={handleNodesScriptChange}
+              onRestoreScript={handleScriptChange}
+              onFixInCode={showCode}
               selectedNode={effectiveSelectedNode}
               onNodeSelect={(node) => {
                 if (externalSelectedNode === undefined) {

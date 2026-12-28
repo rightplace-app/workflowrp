@@ -49,15 +49,8 @@ export function useNodeEditorActions(
         }
 
         // Re-parse to get fresh AST with correct positions
-        let finalAST = finalUpdatedAST;
-        try {
-          const regeneratedAST = await onParseAST(updatedScript);
-          if (regeneratedAST && regeneratedAST.length > 0) {
-            finalAST = regeneratedAST;
-          }
-        } catch (err) {
-          console.error("[NodeEditor] Error regenerating AST:", err);
-        }
+        // (a change that cannot be read again is not written: see catch)
+        const finalAST = await onParseAST(updatedScript);
 
         onChange(updatedScript, finalAST);
         setEditorError(null);

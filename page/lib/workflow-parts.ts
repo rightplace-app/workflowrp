@@ -9,6 +9,8 @@ export interface Part {
   type?: string;
   /** The first line in the script, from 1. */
   line?: number;
+  /** How many steps are in it, for a function or an event. */
+  steps?: number;
 }
 
 export const MAIN: Part = { id: "main", kind: "main", label: "main", line: 1 };
@@ -27,7 +29,7 @@ interface Step {
 
 export function partsOf(tree: unknown[]): Part[] {
   const own = (tree as Step[]).flatMap((step, index): Part[] => {
-    const at = { id: `root-${index}`, line: (step.codePos?.startRow ?? 0) + 1 };
+    const at = { id: `root-${index}`, line: (step.codePos?.startRow ?? 0) + 1, steps: countSteps(step.body ?? []) };
     if (step.type === "define") return [{ ...at, kind: "function", label: step.name || "function" }];
     if (step.type === "onBlock") return [{ ...at, kind: "event", label: `on ${step.eventName || "event"}` }];
     return [];

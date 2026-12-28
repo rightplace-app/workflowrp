@@ -879,11 +879,10 @@ export function NodeEditor({
       let finalAST: ASTNode[] = finalUpdatedAST;
       try {
         const parsed = await onParseAST(newScript);
-        if (parsed && Array.isArray(parsed) && parsed.length > 0) {
-          finalAST = parsed as ASTNode[];
-        }
+        if (Array.isArray(parsed)) finalAST = parsed as ASTNode[];
       } catch (err) {
-        console.error('[handleAddNode] Parse error after code insertion:', err);
+        // Written, it would make the whole script unreadable.
+        throw new Error(`This step cannot be added: ${err instanceof Error ? err.message : String(err)}`);
       }
 
       console.log('[handleAddNode] Calling onChange with new script length:', newScript.length, 'AST length:', finalAST.length);
