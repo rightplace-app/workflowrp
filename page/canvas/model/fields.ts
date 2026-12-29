@@ -46,7 +46,7 @@ export interface Field {
   written?: true;
   /** A name that a way of the block gets: `setWayName` changes it. Without `index` it is the name of what the way gives back, for `setResult`. */
   way?: { way: number; index?: number };
-  /** Hardly anybody needs it. While it is empty it is not shown; the menu of the step has a way to add it. */
+  /** Hardly anybody needs it. While it is empty the form shows only a button to add it. */
   rare?: true;
 }
 

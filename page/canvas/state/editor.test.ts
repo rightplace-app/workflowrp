@@ -824,6 +824,6 @@ test("a name that was refused does not come back when the others get the new one
   editor.type("sum");
   editor.take(1);
   assert.equal(editor.renameLeft(), true);
-  assert.equal(text(), lines("set $sum as 1", "set $count as 2", "math.add $sum 1 into $sum", "log $sum"));
+  assert.equal(text(), lines("set $total as 1", "set $count as 2", "math.add $total 1 into $sum", "log $sum"), "what the first step made keeps its name");
   assert.deepEqual(editor.get().unsaved, []);
 });

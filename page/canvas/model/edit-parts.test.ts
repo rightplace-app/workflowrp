@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { renameName, uses } from "./edit-names.ts";
-import { addPart, addSection, removePart, removeSection, renamePart, setParams, setSection, usesOfPart } from "./edit-parts.ts";
+import { renameName, renameReads, uses } from "./edit-names.ts";
+import { addPart, addSection, purposeOf, removePart, removePurpose, removeSection, renamePart, setParams, setSection, usesOfPart } from "./edit-parts.ts";
 import { idOf, lines, listOf, read, SAMPLE, take, undone, whyOf } from "./edit-testing.ts";
 import { readScript } from "./read.ts";
 
@@ -189,4 +189,33 @@ test("two names never become one", () => {
   whyOf(renameName(script, "main", "$nothing", "$y"));
   whyOf(renameName(script, "main", "$a", "1 2"));
   whyOf(renameName(script, "nobody", "$a", "$y"));
+});
+
+/* ----------------------------------------------------- the first words of a script */
+
+test("the first words say what the workflow is for, and what comes in their place is named", () => {
+  const script = read("# Purpose", "", "# Section one", "", "set $a as 1");
+  assert.equal(purposeOf(script)?.text, "Purpose");
+  const edit = removePurpose(script);
+  assert.equal(take(script, edit).text, lines("# Section one", "", "set $a as 1"));
+  assert.match((edit.ok && edit.hint) || "", /“Section one” comes first/);
+  const alone = read("# Purpose", "", "set $a as 1");
+  const last = removePurpose(alone);
+  assert.equal(last.ok && last.hint, undefined);
+  assert.equal(purposeOf(take(alone, last)), null);
+  const added = addSection(read("log 1"), main(0), "First");
+  assert.match((added.ok && added.hint) || "", /no heading/);
+  const later = addSection(read("log 1"), main(1), "Second");
+  assert.equal(later.ok && later.hint, undefined);
+});
+
+test("a word of the language is refused as a name for what it is", () => {
+  const script = read("def make", "  log 1", "enddef");
+  assert.match(whyOf(renamePart(script, idOf(script, "def"), "if")), /^"if" is a word of the language/);
+});
+
+test("another name only in the steps that are told", () => {
+  const script = read("set $total as 1", "math.add $total 1 into $sum", "log $total", "log $total.a `$total`");
+  const after = take(script, renameReads(script, [idOf(script, "log $total"), idOf(script, "log $total.a")], "$total", "$sum"));
+  assert.equal(after.text, lines("set $total as 1", "math.add $total 1 into $sum", "log $sum", "log $sum.a `$sum`"));
 });

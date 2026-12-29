@@ -15,7 +15,7 @@
  */
 import type { Catalog } from "../model/catalog.ts";
 import {
-  addPart, addSection, addValue, addWay, mendRepeat, missingEnd, moveValue, moveWay, removeWay, renameName, renamePart, setMark, setParams, setSection, unwrap,
+  addPart, addSection, addValue, addWay, mendStep, missingEnd, moveValue, moveWay, purposeOf, removeWay, renameName, renamePart, renameReads, setMark, setParams, setSection, unwrap,
 } from "../model/edit.ts";
 import type { NewWay, WrapKind } from "../model/edit.ts";
 import type { Ctx } from "../model/sentence.ts";
@@ -37,7 +37,7 @@ import { GONE, movedTo, nameOf, NOT_YET, putBefore, takenOut } from "./waiting.t
 import type { Moves } from "./waiting.ts";
 
 export type { Clipboard, How } from "./steps.ts";
-export type { Then } from "./typing.ts";
+export type { Preview, Then } from "./typing.ts";
 export type { AddRow, ValueRow } from "./rows.ts";
 export type { Kept } from "./kept.ts";
 export type { From } from "./core.ts";
@@ -49,7 +49,7 @@ export interface EditorOptions extends CoreOptions {
 }
 
 export interface CanvasEditor extends
-  Pick<TypingActions, "startTyping" | "type" | "moveRow" | "openName" | "leave" | "keepTyped" | "useNew" | "rows" | "addRows">,
+  Pick<TypingActions, "startTyping" | "type" | "moveRow" | "openName" | "leave" | "keepTyped" | "useNew" | "rows" | "addRows" | "preview">,
   Pick<AddingActions, "openAdd" | "typeAdd" | "pick">,
   StepActions {
   /** Stays the same object while nothing changed. */
@@ -94,7 +94,8 @@ export interface CanvasEditor extends
   addWay(id: string, kind: NewWay, text?: string): boolean;
   removeWay(id: string, way: number): boolean;
   moveWay(id: string, from: number, to: number): boolean;
-  mendRepeat(id: string): boolean;
+  /** Writes a step the way the language wants it, where `canMend` says that this can be done. */
+  mendStep(id: string): boolean;
 
   /** Another name for a value in all steps of the part that is shown. */
   rename(from: string, to: string): boolean;
@@ -203,6 +204,7 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     },
     rows: typing.rows,
     addRows: typing.addRows,
+    preview: typing.preview,
 
     openAdd: one(adding.openAdd),
     typeAdd: one(adding.typeAdd),
@@ -236,7 +238,7 @@ export function createEditor(options: EditorOptions): CanvasEditor {
       return core.write((script) => removeWay(script, step, way), { drops: true, moves: takenOut(step, "way", way) });
     }),
     moveWay: editStep(moveWay, (id, from, to) => movedTo(id, "way", from, to)),
-    mendRepeat: editStep(mendRepeat),
+    mendStep: editStep(mendStep),
 
     rename: one((from: string, to: string) => {
       typing.depart();
@@ -247,17 +249,9 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     renameLeft: one(() => {
       const left = state().notice?.left;
       if (!left?.to) return false;
-      // The new name is there already, in one step, and two values must never become one. So that change is
-      // taken back first, and the two of them are one thing done.
+      // Only these steps: what other steps made under the old name is another value, and keeps it.
       const { name, to, steps: ids } = left;
-      const { unsaved } = state();
-      if (!core.undo()) return false;
-      // What was refused before that change was put right by it. It is not to come back.
-      core.set({ unsaved });
-      const done = core.write((script) => renameName(script, partOf(script, [], ids[0]) ?? state().part, name, to), { moves: "none" });
-      const { notice } = state();
-      if (!done && core.redo()) core.set({ notice });
-      return done;
+      return core.write((script) => renameReads(script, ids, name, to), { moves: "none", joined: true });
     }),
 
     addPart: one((kind: "def" | "on", name: string, params: readonly string[] = []) => {
@@ -284,7 +278,7 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     setParams: editStep(setParams),
     addSection: one((place: Place, text: string) => {
       const at = adding.departTo(place);
-      return core.write((script) => addSection(script, at, text), { also: (_, made) => ({ chosen: made.slice(0, 1) }) });
+      return core.write((script) => addSection(script, at, text), { also: (after, made) => ({ chosen: made[0] !== undefined && purposeOf(after)?.id === made[0] ? [after.parts[0].id] : made.slice(0, 1) }) });
     }),
     setSection: editStep(setSection),
 

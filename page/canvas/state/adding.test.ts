@@ -58,3 +58,34 @@ test("the last value of a step while the script can not be read: nothing is prom
   assert.equal(page.editor.take(), true);
   assert.equal(page.text(), lines("log 1", "math.add 7 5", "log 2"));
 });
+
+test("a value that can not be written waits at its own field, and the step goes on without it", () => {
+  const page = open(["log 1"]);
+  page.editor.openAdd(PLACE);
+  page.editor.pick("http.post");
+  const { id } = page.editor.get().unfinished[0];
+  const fill = (key: string, text: string) => {
+    page.editor.startTyping({ step: id, key }, "panel");
+    page.editor.type(text);
+    page.editor.leave();
+  };
+  fill("arg:2", "{a: 1}");
+  assert.equal(page.text(), lines("log 1"));
+  fill("arg:0", "https://x.y");
+  assert.equal(page.text(), lines("log 1", 'http.post "https://x.y"'));
+  const { unsaved, unfinished } = page.editor.get();
+  assert.deepEqual([unfinished.length, unsaved.map((one) => [one.at.key, one.text])], [0, [["arg:2", "{a: 1}"]]]);
+  assert.match(unsaved[0].why, /still empty/);
+  assert.equal(unsaved[0].at.step, page.id("http.post"));
+});
+
+test("a heading before the first step is what the workflow is for, and the first card is chosen", () => {
+  const page = open(["log 1"]);
+  page.editor.openAdd({ list: "main", at: 0 });
+  page.editor.pick("heading");
+  page.editor.type("My heading");
+  page.editor.take();
+  assert.equal(page.text(), lines("# My heading", "", "log 1"));
+  assert.deepEqual(page.editor.get().chosen, [page.editor.get().script.parts[0].id]);
+  assert.match(page.editor.get().notice!.text, /no heading/);
+});

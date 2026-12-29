@@ -21,7 +21,8 @@ export const isSameItem = <P extends object>(before: P, after: P): boolean => is
 export const itemId = (id: string): string => `wf-item-${id}`;
 
 /** How a step is known to screen readers and to the rest of RightPlace. */
-export const itemOf = (id: string, { chosen, label, aloud, depth }: { chosen: boolean; label: string; aloud: string; depth: number }) => ({
+export const itemOf = (id: string, { chosen, label, aloud, depth, marked }: { chosen: boolean; label: string; aloud: string; depth: number; marked?: Marked }) => ({
+  ...(marked?.tip !== undefined && marked.at === undefined ? { title: marked.tip } : {}),
   id: itemId(id), role: "treeitem", "aria-label": aloud, "aria-selected": chosen, "aria-level": depth + 1,
   "data-step": id, "data-rp-id": id, "data-rp-type": "workflow.step", "data-rp-label": label,
 });

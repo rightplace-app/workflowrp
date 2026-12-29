@@ -5,14 +5,18 @@ import { draftFields } from "../../model/fields.ts";
 import type { Ctx } from "../../model/sentence.ts";
 import type { CanvasEditor } from "../../state/editor.ts";
 import type { Unfinished } from "../../state/types.ts";
+import { useEditor } from "../../state/use-editor.ts";
 import { DraftFields } from "../values/DraftField.tsx";
 import { Message } from "../values/Message.tsx";
-import { WordsField } from "../values/WordsField.tsx";
+import { RareFields, WordsField } from "../values/WordsField.tsx";
 import { Section } from "./Section.tsx";
 import { neededWords, nSteps } from "./shown.ts";
 
 export function DraftForm({ editor, ctx, draft, entry }: { editor: CanvasEditor; ctx: Ctx; draft: Unfinished; entry: CatalogStep }) {
-  const fields = useMemo(() => draftFields(entry, draft.values).filter((field) => !field.rare || field.text !== ""), [entry, draft.values]);
+  const { typing, unsaved } = useEditor(editor);
+  const all = useMemo(() => draftFields(entry, draft.values), [entry, draft.values]);
+  const isAsked = (key: string) => [typing, ...unsaved].some((one) => one?.at.step === draft.id && one.at.key === key);
+  const fields = all.filter((field) => !field.rare || field.text !== "" || isAsked(field.key));
   const count = draft.around.length;
   return (
     <Section>
@@ -21,6 +25,7 @@ export function DraftForm({ editor, ctx, draft, entry }: { editor: CanvasEditor;
         <Message kind="warn">Not in the workflow yet. {neededWords(entry, draft.values)}{count > 0 && ` Then it goes around ${nSteps(count)}.`}</Message>
       </div>
       <DraftFields editor={editor} ctx={ctx} unfinished={draft} fields={fields} />
+      <RareFields editor={editor} step={draft.id} fields={all.filter((field) => !fields.includes(field))} />
       {entry.gives && count === 0 && <WordsField editor={editor} ctx={ctx} at={{ step: draft.id, key: "result" }} label="Save the result as" empty={`Type a name, for example ${entry.result ?? "result"}`} />}
     </Section>
   );

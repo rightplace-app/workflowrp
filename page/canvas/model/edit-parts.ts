@@ -6,7 +6,7 @@ import { insert, putIn, withInside, without } from "./edit-lines.ts";
 import { callsOf, counted, NO_PART, touchedBy } from "./edit-names.ts";
 import type { Spot, Use } from "./edit-names.ts";
 import { commentLines } from "./edit-notes.ts";
-import { asName, asText, BAD_NAME, isPlainName } from "./edit-text.ts";
+import { asName, asText, BAD_NAME, isPlainName, whyNoPlainName } from "./edit-text.ts";
 import { follow, itemOf, thingsOf } from "./identity.ts";
 import { textOf } from "./read.ts";
 import type { Edit, Item, Part, Place, Script, Section, Span } from "./types.ts";
@@ -16,6 +16,22 @@ import type { Edit, Item, Part, Place, Script, Section, Span } from "./types.ts"
 const NO_SECTION = "This heading is not in the script any more. Nothing was changed.";
 const NO_TEXT = "Write what the heading says first.";
 
+/** What the workflow is for, in the first words of its script; `null` when it begins with something else. No heading can stand there. */
+export function purposeOf(script: Script): Section | null {
+  const [first] = script.parts[0].list.items;
+  return first?.type === "section" ? first : null;
+}
+
+/** Takes these first words away. */
+export function removePurpose(script: Script): Edit {
+  const purpose = purposeOf(script);
+  if (!purpose) return refuse(NO_SECTION);
+  const edit = removeSection(script, purpose.id);
+  if (!edit.ok) return edit;
+  const next = purposeOf(read(edit.text));
+  return { ...edit, label: "Purpose of the workflow removed", ...(next ? { hint: `The heading “${next.text.split("\n")[0]}” comes first in the script now, so it says what the workflow is for` } : {}) };
+}
+
 /** A heading at a place, with the empty line that makes it one. */
 export function addSection(script: Script, place: Place, text: string): Edit {
   const lines = commentLines(text);
@@ -24,7 +40,9 @@ export function addSection(script: Script, place: Place, text: string): Edit {
   if (!edit.ok) return edit;
   const known = new Set(thingsOf(script).map((thing) => thing.id));
   const after = follow(script, read(edit.text), edit);
-  return { ...edit, made: thingsOf(after).filter((thing) => !known.has(thing.id)).map((thing) => thing.lines.from) };
+  const purpose = purposeOf(after);
+  const isFirst = purpose !== null && !known.has(purpose.id);
+  return { ...edit, made: thingsOf(after).filter((thing) => !known.has(thing.id)).map((thing) => thing.lines.from), ...(isFirst ? { label: "Purpose of the workflow added", hint: "The first words of a script are no heading: they say on the first card what the workflow is for" } : {}) };
 }
 
 function sectionOf(script: Script, id: string): Section | null {
@@ -69,7 +87,7 @@ const partOf = (script: Script, id: string): (Part & { kind: "def" | "on"; nameS
 function whyNoName(script: Script, kind: "def" | "on", name: string): string | null {
   if (name === "") return "A name is missing here.";
   if (kind === "on") return null;
-  if (!isPlainName(name)) return BAD_NAME;
+  if (!isPlainName(name)) return whyNoPlainName(name);
   if (TAKEN.has(name.toLowerCase())) return `"${name}" is a step already.`;
   return script.parts.some((part) => part.kind === "def" && part.name === name) ? `There is a function "${name}" already.` : null;
 }

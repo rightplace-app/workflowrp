@@ -219,6 +219,8 @@ export type Edit =
        * Not there when nobody does. `renameName` gives the new name to them, too.
        */
       left?: { name: string; steps: string[] };
+      /** One more sentence for the footer, when something else came of it than one may think. */
+      hint?: string;
     }
   /** Nothing is written, and the person reads why. */
   | { ok: false; why: string };

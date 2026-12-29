@@ -77,9 +77,10 @@ export function fieldIn(box: Box, at: ValueAt, text: string, measure: Measure): 
       return inLines(box.lines, at, text, measure, (line) => box.w - 2 - (line.y === 7 ? FOLD + (box.sign ? SIGN : 0) + (box.count ? measure(box.count, false) + 8 : 0) : 10), box.w - ARROW);
     case "folded":
       return inLines(box.lines, at, text, measure, (line) => box.w - 2 - (line.y === 7 ? FOLD - 8 + (box.sign ? SIGN : 0) : 10), box.w - ARROW);
-    // A label is only as wide as its words. The field may go on to the edge of the way below it.
+    // A label is only as wide as its words. The field may go on to the edge of the way below it, and a little
+    // into the room beside it: the last value of a label that fills its way would else lie over the word before it.
     case "way":
-      return inLines(box.lines, at, text, measure, () => Math.max(box.w - 28, (box.w + box.room) / 2 - 8), Math.max(box.w, (box.w + box.room) / 2) + 12);
+      return inLines(box.lines, at, text, measure, () => Math.max(box.w - 28, (box.w + box.room) / 2 - 8), Math.max(box.w, (box.w + box.room) / 2) + 24);
     default:
       return null;
   }

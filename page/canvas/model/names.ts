@@ -168,6 +168,11 @@ export function numbersOf(script: Script): Map<string, number> {
   return numbers;
 }
 
+/** "Deleted step 12", "Moved 3 steps": what was done to steps, for the footer and for undo. The number is the one the step had before, for that one was seen. */
+export function doneTo(script: Script, steps: readonly Step[], done: string): string {
+  return `${done} ${steps.length === 1 ? `step ${numbersOf(script).get(steps[0].id)}` : `${steps.length} steps`}`;
+}
+
 /**
  * The steps that call a function or send an event, each once, in the order of the script. A step that
  * can never reach this part is not among them, though it says its name; `problemsOf` tells it there.

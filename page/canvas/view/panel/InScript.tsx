@@ -8,7 +8,7 @@ import { useEditor } from "../../state/use-editor.ts";
 import { isMac } from "../canvas/keys.ts";
 import { WordsField } from "../values/WordsField.tsx";
 import { typingAt, unsavedAt } from "../values/spots.ts";
-import { around, groups, ownLines, paint, spanOf } from "./paint.ts";
+import { around, groups, markFrom, ownLines, paint, spanOf } from "./paint.ts";
 import type { Mark } from "./paint.ts";
 import { Section } from "./Section.tsx";
 
@@ -19,13 +19,15 @@ export const HOW_TO_SAVE = `${isMac ? "⌘ Enter" : "Ctrl + Enter"} saves it, Es
 const MOST = 14;
 const AROUND = 2;
 
-/** The value with the cursor, and what Enter would write there now. */
+/** The value with the cursor, and what will stand there when one leaves the field now. */
 function markOf(editor: CanvasEditor, { typing }: EditorState, step: Step): Mark | null {
   if (typing?.at.step !== step.id || typing.outside) return null;
+  const preview = editor.preview();
   const span = spanOf(step, typing.at.key, typing.at.path);
-  if (!span) return null;
-  const text = typing.fresh ? undefined : editor.rows()[typing.row]?.text;
-  return { span, text: text ?? editor.get().script.text.slice(span.from, span.to) };
+  // The lines for a model are typed without the blanks they have in the script.
+  const isLines = step.end !== null && typing.at.key === "text";
+  if (span && !isLines) return { span, text: preview ? preview.text : editor.get().script.text.slice(span.from, span.to) };
+  return (preview && markFrom(editor.get().script, ownLines(step), preview.splices)) ?? (span && { span, text: editor.get().script.text.slice(span.from, span.to) });
 }
 
 export function InScript({ editor, ctx, step, onOpenCode }: { editor: CanvasEditor; ctx: Ctx; step: Step; onOpenCode?(): void }) {

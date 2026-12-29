@@ -6,7 +6,7 @@
  * the steps stay in the script as they were until the condition around them is there.
  */
 import type { CatalogStep } from "../model/catalog.ts";
-import { insert } from "../model/edit.ts";
+import { insert, purposeOf } from "../model/edit.ts";
 import type { WrapKind } from "../model/edit.ts";
 import { rootsOf } from "../model/edit-lines.ts";
 import { placeAfter, placeBefore } from "../model/identity.ts";
@@ -16,11 +16,11 @@ import type { Core } from "./core.ts";
 import { nextGap } from "./fields.ts";
 import { hold } from "./places.ts";
 import type { AddRow } from "./rows.ts";
-import { canWrap, finishEdit, itemNameFor, missingIn } from "./statement.ts";
-import type { EditorState, Unfinished } from "./types.ts";
+import { canWrap, finishEdit, itemNameFor, missingIn, refusedIn, whyRefused } from "./statement.ts";
+import type { EditorState, Unfinished, Unsaved } from "./types.ts";
 import type { Drafts, TypingActions } from "./typing.ts";
-import { freeName, statementOf } from "./values.ts";
-import { stoodOf } from "./waiting.ts";
+import { freeName, heldAt, isSame, shown, statementOf } from "./values.ts";
+import { stoodOf, waitingId } from "./waiting.ts";
 
 let last = 0;
 /** Never the id of a step: those begin with "s" and "n". */
@@ -59,6 +59,8 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
     const rest = unfinished.filter((one) => one.id !== draft.id);
     if (id === undefined) return { unfinished: rest };
     if (index >= 0) core.turn(draft.id, id);
+    // The first words of a script are on the first card, so that is what one sees chosen.
+    if (purposeOf(after)?.id === id) return { unfinished: rest, chosen: [after.parts[0].id] };
     const [before, behind] = [placeBefore(after, id)!, placeAfter(after, id)!];
     const isBehind = (one: Unfinished) => index >= 0 && unfinished.indexOf(one) > index && one.around.length === 0 && one.place.list === before.list && one.place.at === before.at;
     const isPart = after.parts.some((one) => one.id === id);
@@ -96,6 +98,9 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
     if (key === "result") result = text;
     else if (text === null) delete values[key];
     else values[key] = text;
+    // What can never stand there is said at once, and at its own field.
+    const why = whyRefused(entry, values, key);
+    if (why !== null) return why;
     if (draft.entry === "for" && key === "list" && text !== null && !values.name) values.name = freeName(core.ctx().script, itemNameFor(text));
     const next: Unfinished = { ...draft, values, result };
     if (missingIn(entry, values).length > 0) {
@@ -105,7 +110,29 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
       return null;
     }
     if (core.isLocked()) return "The script can not be read right now. When it is repaired, press Enter here again.";
-    return finish(next, key);
+    const { ready, aside } = withoutRefused(entry, next, key);
+    const { unsaved } = core.state();
+    if (aside.length > 0) core.set({ unsaved: [...unsaved.filter((one) => !aside.some((other) => isSame(one.at, other.at))), ...aside] });
+    const refused = finish(ready, key);
+    if (refused !== null) core.set({ unsaved });
+    return refused;
+  };
+
+  /** Another value can not be written as things are now. It waits at its own field with the reason, and the step goes on without it. */
+  const withoutRefused = (entry: CatalogStep, draft: Unfinished, own: string): { ready: Unfinished; aside: Unsaved[] } => {
+    let ready = draft;
+    const aside: Unsaved[] = [];
+    for (;;) {
+      const refused = refusedIn(entry, ready);
+      if (!refused || refused.key === own) return { ready, aside };
+      const { [refused.key]: _gone, ...values } = ready.values;
+      const next = refused.key === "result" ? { ...ready, result: null } : { ...ready, values };
+      const at = { step: draft.id, key: refused.key };
+      const held = heldAt({ ctx: core.ctx(), unfinished: [ready] }, at);
+      if (!held || held.text === "" || missingIn(entry, next.values).length > 0) return { ready, aside };
+      ready = next;
+      aside.push({ at, text: shown(held), why: refused.why, was: "", statement: "", id: waitingId() });
+    }
   };
 
   /** A step from the catalog, at a place. */
@@ -126,7 +153,7 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
         core.say(why);
         return false;
       }
-    } else core.note(`${entry.name} added`, { unfinished: [...core.state().unfinished, draft], chosen: [draft.id] });
+    } else core.note(`Added “${entry.name}”`, { unfinished: [...core.state().unfinished, draft], chosen: [draft.id] });
     const [id] = core.state().chosen;
     if (then === "more") {
       // The next line stands behind an unfinished step at the same place, for that one takes no room in the script.

@@ -6,6 +6,7 @@
 import { entryOf, find } from "../model/catalog.ts";
 import type { CatalogStep } from "../model/catalog.ts";
 import { asText, uses } from "../model/edit.ts";
+import { endsInDot } from "../model/edit-text.ts";
 import type { ValueKind } from "../model/edit.ts";
 import { namesAt } from "../model/names.ts";
 import type { Named } from "../model/names.ts";
@@ -14,7 +15,7 @@ import { stopsOf } from "../model/runner.ts";
 import type { Ctx } from "../model/sentence.ts";
 import type { Slot } from "../model/types.ts";
 import type { Adding, Typing } from "./types.ts";
-import { heldAt, isNamePlace, isNothing, nameFrom, readings } from "./values.ts";
+import { canBeEmpty, emptied, heldAt, isNamePlace, isNothing, nameFrom, readings } from "./values.ts";
 import type { Desk, Held } from "./values.ts";
 
 export interface ValueRow {
@@ -69,6 +70,7 @@ function typedRows({ text: typed, fresh }: Typing, held: Held): ValueRow[] {
   const rows: ValueRow[] = [];
   const add = (kind: ValueKind, label: string, text: string) => void (rows.some((row) => row.text === text) || rows.push({ kind, label, text, group: "" }));
   if (!fresh && onlyName(typed)) return rows;
+  if (!fresh && typed === "" && canBeEmpty(held)) add("text", "Empty text", '""');
   for (const [label, text] of offered(held, fresh ? "" : typed.trim().toLowerCase())) add(held.type === "flag" ? "flag" : held.type === "number" ? "number" : "text", label, text);
   if (!isNothing(typed, held) && !onlyName(typed)) {
     // Where only a few words can stand, another text is no choice.
@@ -105,7 +107,7 @@ function namedRows(typing: Typing, held: Held, names: readonly Named[], hasOther
     rows = [...rowsOf("Lists", lists), ...rowsOf(lists.length > 0 ? "Other names" : "Names", names.filter((one) => one.kind !== "list"))];
   } else rows = rowsOf(!hasOthers ? "" : typing.fresh ? "Or a name" : "Names", names);
   // A name that no step makes can still be meant: it may come from outside.
-  if (only && readValue(typed)?.type === "name" && !rows.some((row) => row.text === typed)) rows.push({ kind: "name", label: typed, text: typed, group: rows.length > 0 ? "As it is typed" : "", about: typed === "$" ? "the last value" : "no step makes it" });
+  if (only && readValue(typed)?.type === "name" && !endsInDot(typed) && !rows.some((row) => row.text === typed)) rows.push({ kind: "name", label: typed, text: typed, group: rows.length > 0 ? "As it is typed" : "", about: typed === "$" ? "the last value" : "no step makes it" });
   return rows;
 }
 
@@ -136,7 +138,11 @@ export function firstRow(desk: Desk, typing: Typing, rows: readonly ValueRow[]):
   const held = heldAt(desk, typing.at);
   if (!held || rows.length === 0) return -1;
   if (typing.fresh) return held.text === "" ? -1 : rows.findIndex((row) => row.text === held.text);
-  if (isNothing(typing.text, held)) return -1;
+  if (isNothing(typing.text, held)) {
+    // Enter takes what leaving the field would write, too.
+    const what = emptied(held);
+    return held.text === "" || typeof what === "string" || !what.text ? -1 : rows.findIndex((row) => row.kind === "text");
+  }
   if (isNamePlace(held)) return nameFrom(typing.text, typing.at.key) === null ? -1 : 0;
   if (onlyName(typing.text)) return nearest(typing.text.trim().toLowerCase(), rows);
   if (offered(held, typing.text.trim().toLowerCase()).length > 0) return 0;
@@ -148,7 +154,7 @@ function nearest(typed: string, rows: readonly ValueRow[]): number {
   const same = rows.findIndex((row) => row.by !== undefined && row.text.toLowerCase() === typed);
   if (same >= 0 || !typed.includes(".")) return Math.max(same, 0);
   const part = rows.findIndex((row) => row.part !== undefined);
-  return part >= 0 ? part : rows.length - 1;
+  return part >= 0 ? part : typed.endsWith(".") ? -1 : rows.length - 1;
 }
 
 /* -------------------------------------------------------------- a new step */

@@ -48,11 +48,14 @@ test("in the head of a block it rather lies over the number of steps than over t
 });
 
 test("on the label of a way it goes on below the arrow and beyond the label", () => {
-  const way = boxWith("if $a > 1\n  log 1\nelseif $count == 0\n  log 2\nelse\n  log 3\nendif", "way", 1);
-  assert.ok(way.kind === "way");
-  const last = way.lines.at(-1)!.words.at(-1)!;
-  const { shift } = spot(way, last.key!, "0", last.path);
-  assert.ok(shift > -6, `it covers ${-shift} of the words before it`);
+  // The second one fills its way, so there is only the room between two ways.
+  for (const test of ["$count == 0", '$order.customer.address.city == "y"']) {
+    const way = boxWith(`if $a > 1\n  log 1\nelseif ${test}\n  log 2\nelse\n  log 3\nendif`, "way", 1);
+    assert.ok(way.kind === "way");
+    const last = way.lines.at(-1)!.words.at(-1)!;
+    const { shift } = spot(way, last.key!, "0", last.path);
+    assert.ok(shift > -6, `${test}: it covers ${-shift} of the words before it`);
+  }
 });
 
 test("rows and results have a field as wide as their row", () => {

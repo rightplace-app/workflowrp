@@ -55,6 +55,8 @@ export interface Writing {
   label?: string;
   /** The value that is written. What waited there to be saved is settled with it. */
   at?: ValueAt;
+  /** It belongs to what was done just before: one "Undo" takes back both. */
+  joined?: boolean;
   /** Which values get another place. Left out, it is told by what stands beside them. */
   moves?: Moves;
 }
@@ -93,6 +95,10 @@ export interface Core {
   lastGood(): string | null;
   undo(): boolean;
   redo(): boolean;
+  /** The last thing that was done. */
+  lastDone(): Entry | null;
+  /** As if this had never been done, nor what was only typed since. False when something else was done after it. */
+  takeBack(done: Entry): boolean;
   /** The id a step has now: one that was unfinished got another one when it came into the script. */
   idNow(id: string): string;
   turn(from: string, to: string): void;
@@ -307,7 +313,7 @@ export function createCore(options: CoreOptions): Core {
     return lock !== null;
   };
 
-  const write: Core["write"] = (what, { also, drops, label, at, moves } = {}) => {
+  const write: Core["write"] = (what, { also, drops, label, at, moves, joined } = {}) => {
     if (isLocked()) return false;
     const edit = typeof what === "function" ? what(state.script) : what;
     if (!edit.ok) {
@@ -327,10 +333,12 @@ export function createCore(options: CoreOptions): Core {
     dropWithDrafts(before);
     if (state.script === old && state.unfinished === before.unfinished && isEqual(state.unsaved, before.unsaved)) return true;
     const said = label ?? edit.label;
-    record(said, "canvas", before);
+    const last = joined ? history.past.at(-1) : undefined;
+    if (last) history = { past: history.past.slice(0, -1), future: [] };
+    record(said, "canvas", last?.before ?? before);
     const lost = lostSince(before, at);
-    const { left } = edit;
-    if (!left) say(`${said}${lost}`, { undo: true });
+    const { left, hint } = edit;
+    if (!left) say(`${said}${hint ? `. ${hint}` : ""}${lost}`, { undo: true });
     else say(`${said}. ${left.steps.length === 1 ? "One step still reads" : `${left.steps.length} steps still read`} ${left.name}${lost}`, { undo: true, left: { ...left, to: null } });
     return true;
   };
@@ -432,13 +440,23 @@ export function createCore(options: CoreOptions): Core {
     return true;
   };
 
+  const takeBack = (done: Entry): boolean => {
+    const at = history.past.indexOf(done);
+    if (at < 0 || history.past.slice(at + 1).some((entry) => entry.by !== "canvas" || entry.before.memo.text !== entry.after.memo.text)) return false;
+    const { after } = history.past.at(-1)!;
+    history = { past: history.past.slice(0, at), future: [] };
+    goTo(after, done.before);
+    set({ ...labels(), notice: null });
+    return true;
+  };
+
   return {
     state: () => state,
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    act, set, ctx: ctxNow, desk, say, isLocked, lastGood: () => good?.script.text ?? null, readable: () => good?.script ?? (lockOf(state.script) === null ? state.script : null), write, note, forget, receive, undo, redo,
+    act, set, ctx: ctxNow, desk, say, isLocked, lastGood: () => good?.script.text ?? null, readable: () => good?.script ?? (lockOf(state.script) === null ? state.script : null), write, note, forget, receive, undo, redo, takeBack, lastDone: () => history.past.at(-1) ?? null,
     pin(place) {
       const pin = { place };
       pins.add(pin);

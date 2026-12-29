@@ -21,10 +21,10 @@ import { Condition } from "./Condition.tsx";
 import { Grip } from "./Grip.tsx";
 import { KIND_ICONS } from "./icons.ts";
 import { KindButton } from "./KindButton.tsx";
-import { kindOf, shownText } from "./kinds.ts";
+import { KIND_NAMES, kindOf, kindOfTyped, shownText } from "./kinds.ts";
 import { MadeName } from "./MadeName.tsx";
 import { Message } from "./Message.tsx";
-import { OneValue } from "./OneValue.tsx";
+import { kindAt, OneValue } from "./OneValue.tsx";
 import { partAt } from "./pieces.ts";
 import { countOf, Rows } from "./Rows.tsx";
 import { focusRows, typingAt, unsavedAt } from "./spots.ts";
@@ -93,7 +93,18 @@ function Single({ editor, ctx, step, field }: ValueFieldProps) {
       </div>
     );
   }
-  return <div className="wf-value-field">{label}<OneValue editor={editor} ctx={ctx} at={at} label={field.label} empty={emptyWords(field)} placeholder={field.type === "condition" ? undefined : field.label} />{warnings}</div>;
+  // The letters of a formula need the whole field. It stays so while one types, whatever that becomes: they would jump to the side.
+  const unsaved = unsavedAt(editor.get(), at);
+  const held = heldAt({ ctx, unfinished: editor.get().unfinished }, at);
+  const isFormula = held !== null && !field.written && (kindOf(field.text) === "formula" || (unsaved !== null && kindOfTyped(unsaved.text, unsaved.why) === "formula"));
+  const kind = isFormula ? kindAt(editor, at, held) : null;
+  return (
+    <div className="wf-value-field">
+      {isFormula ? <Label text={field.label} help={field.help} aside={<KindButton editor={editor} ctx={ctx} at={at} kind={kind}><Icon name={kind === null ? "Pencil" : KIND_ICONS[kind]} size={14} />{kind === null ? "Empty" : KIND_NAMES[kind]}</KindButton>} /> : label}
+      <OneValue editor={editor} ctx={ctx} at={at} label={field.label} empty={emptyWords(field)} placeholder={field.type === "condition" ? undefined : field.label} kindAbove={isFormula} />
+      {warnings}
+    </div>
+  );
 }
 
 /** Any number of values under one heading. They can be moved when their order counts, and go down to the smallest number. */
@@ -103,6 +114,8 @@ function Many({ editor, ctx, step, fields }: { editor: CanvasEditor; ctx: Ctx; s
   const isMovable = fields.some((field) => field.movable);
   const last: ValueAt = { step: step.id, key: `arg:${fields.length}` };
   const isMore = typingAt(state, last) !== null || unsavedAt(state, last) !== null;
+  // One of them is still empty: that is the one to fill in, there is no place behind it yet.
+  const empty = fields.find((field) => field.text.trim() === "");
   // What could not be saved belongs to its place. It must not stand at another value because that one moved.
   const stuck = state.unsaved.filter((one) => one.at.step === step.id && one.at.key.startsWith("arg:")).map((one) => one.at.key);
   const canGo = (key: string) => stuck.every((one) => one === key);
@@ -133,7 +146,7 @@ function Many({ editor, ctx, step, fields }: { editor: CanvasEditor; ctx: Ctx; s
         ))}
         {isMore && <div className={isMovable ? "wf-value-many__row is-movable" : "wf-value-many__row"}>{isMovable && <span className="wf-value-grip" />}<div className="wf-value-many__value"><OneValue editor={editor} ctx={ctx} at={last} label={`${fields[0].label} ${fields.length + 1}`} /></div></div>}
       </div>
-      {!isMore && <button type="button" className="wf-value-add wf-value-many__add" onClick={() => editor.startTyping(last, "panel")}><Icon name="Plus" size={15} />Add a value</button>}
+      {!isMore && <button type="button" className="wf-value-add wf-value-many__add" onClick={() => editor.startTyping(empty ? { step: step.id, key: empty.key } : last, "panel")}><Icon name="Plus" size={15} />Add a value</button>}
       {!state.typing && problems.map(({ key, text }) => <Message key={key + text} kind="warn">{withEnd(text)}</Message>)}
     </div>
   );
@@ -157,8 +170,11 @@ function Part({ editor, ctx, step, field, label }: ValueFieldProps & { label: st
   );
 }
 
+/** A label of so many letters may be cut. */
+const LONG_LABEL = 24;
+
 export function Label({ text, help, aside }: { text: string; help?: string; aside?: ReactNode }) {
-  return <div className="wf-value-field__label"><span className="wf-value-cut" title={help || undefined}>{text}</span><span className="wf-value-space" />{aside ? <span className="wf-value-field__aside">{aside}</span> : null}</div>;
+  return <div className="wf-value-field__label"><span className="wf-value-cut" title={[text.length > LONG_LABEL ? text : "", help].filter(Boolean).join("\n") || undefined}>{text}</span><span className="wf-value-space" />{aside ? <span className="wf-value-field__aside">{aside}</span> : null}</div>;
 }
 
 /** "Needs a list" stands alone here, so it gets its end. */

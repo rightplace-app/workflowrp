@@ -3,7 +3,7 @@ import { test } from "node:test";
 import type { Atom } from "../model/sentence.ts";
 import { plainMeasure } from "./measure.ts";
 import type { Measure, Word } from "./types.ts";
-import { arrange, cutText, cutTo, labelLines, roomFor, testsOf, widthOf, wrapText, wrapWords, wordsOf } from "./wrap.ts";
+import { arrange, cutText, cutTo, labelShape, roomFor, testsOf, widthOf, wrapText, wrapWords, wordsOf } from "./wrap.ts";
 
 /** Ten pixels for every letter: a line of 100 has ten of them. */
 const ten: Measure = (text) => text.length * 10;
@@ -87,6 +87,17 @@ test("the room a head asks for is enough", () => {
 
 test("the label of a way has a line for every test", () => {
   const atoms = [w("If"), n("$a"), w("and"), n("$b")];
-  assert.deepEqual(labelLines(atoms, 400, ten).map(text), ["If $a and $b"]);
-  assert.deepEqual(labelLines(atoms, 100, ten).map(text), ["If $a", "and $b"]);
+  const label = (all: readonly Atom[], width: number, most: number) => {
+    const { lines, full, w, rails, h } = labelShape(all, width, most, 10, 1, ten);
+    return { lines: lines.map((line) => `${line.x},${line.y} ${text(line.words)}`), full, w, rails: rails.length, h };
+  };
+  assert.deepEqual(label(atoms, 400, 400), { lines: ["10,1 If $a and $b"], full: undefined, w: 126, rails: 0, h: 22 });
+  assert.deepEqual(label(atoms, 60, 100).lines, ["10,1 If $a", "10,23 and $b"]);
+  // It grows as far as it may before it breaks a test.
+  const long = [w("If"), n("$first"), w("is"), n("1"), w("or"), n("$b")];
+  assert.deepEqual(label(long, 60, 400).lines, ["10,1 If $first is 1", "10,23 or $b"]);
+  assert.deepEqual(label(long, 60, 120).lines, ["10,1 If $first is", "24,23 1", "10,45 or $b"]);
+  // What stands in brackets is set in, and after three tests it says how many more there are. All of it is kept.
+  const many = label([w("If"), w("("), n("$a"), w("and"), n("$b"), w(")"), w("or"), n("$c"), w("or"), n("$d")], 60, 400);
+  assert.deepEqual([many.lines, many.rails, many.full], [["10,1 If", "44,1 $a", "44,23 and $b", "10,45 or $c", "10,67 +1 more test"], 1, "If ($a and $b) or $c or $d"]);
 });

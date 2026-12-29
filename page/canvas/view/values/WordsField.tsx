@@ -2,11 +2,13 @@
  * Fields the model has no `Field` for: the note, the title and the description of a step, the words of a
  * heading, the name of a part and what it gets, and the condition of a way that is not there yet.
  */
+import type { Field } from "../../model/fields.ts";
 import type { Ctx } from "../../model/sentence.ts";
 import type { CanvasEditor } from "../../state/editor.ts";
 import type { ValueAt } from "../../state/types.ts";
 import { useEditor } from "../../state/use-editor.ts";
 import { heldAt, isNamePlace } from "../../state/values.ts";
+import { Icon } from "../Icon.tsx";
 import { MadeName } from "./MadeName.tsx";
 import { OneValue } from "./OneValue.tsx";
 import { typingAt, unsavedAt } from "./spots.ts";
@@ -38,4 +40,14 @@ export function NewWayField({ editor, ctx, step }: { editor: CanvasEditor; ctx: 
   const at: ValueAt = { step, key: "elseif" };
   if (!typingAt(state, at) && !unsavedAt(state, at)) return null;
   return <WordsField editor={editor} ctx={ctx} at={at} label="Or this way when" />;
+}
+
+/** Values that hardly any step needs. Each has a button until somebody wants it, and a field from then on. */
+export function RareFields({ editor, step, fields }: { editor: CanvasEditor; step: string; fields: readonly Field[] }) {
+  if (fields.length === 0) return null;
+  return (
+    <div className="wf-value-rare">
+      {fields.map(({ key, label, help }) => <button key={key} type="button" className="wf-value-add" title={help || undefined} onClick={() => editor.startTyping({ step, key }, "panel")}><Icon name="Plus" size={15} />{label}</button>)}
+    </div>
+  );
 }

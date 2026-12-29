@@ -158,7 +158,7 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
       const next = nextTo(script, steps);
       return core.write((now) => remove(now, steps), {
         drops: true, also: () => ({ ...without(), chosen: [next] }),
-        ...(drafts.length > 0 ? { label: `${counted(steps.length + drafts.length)} deleted` } : {}),
+        ...(drafts.length > 0 ? { label: `Deleted ${counted(steps.length + drafts.length)}` } : {}),
       });
     }
     const all = order();
@@ -166,7 +166,7 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
     const left = (id: string) => !ids.includes(id);
     const next = all.slice(at + 1).find(left) ?? all.slice(0, at).findLast(left) ?? core.state().part;
     const name = core.ctx().catalog.byId.get(drafts[0].entry)?.name ?? "Step";
-    core.note(drafts.length === 1 ? `${name} deleted` : `${counted(drafts.length)} deleted`, { ...without(), chosen: [next] });
+    core.note(`Deleted ${drafts.length === 1 ? `“${name}”` : counted(drafts.length)}`, { ...without(), chosen: [next] });
     return true;
   };
 
@@ -281,7 +281,7 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
         return false;
       }
       const again = drafts.map((one) => ({ ...one, id: newId(), around: [] }));
-      core.note(`${counted(again.length)} duplicated`, { unfinished: [...core.state().unfinished, ...again], chosen: again.map((one) => one.id) });
+      core.note(`Duplicated ${counted(again.length)}`, { unfinished: [...core.state().unfinished, ...again], chosen: again.map((one) => one.id) });
       return true;
     },
 
@@ -305,7 +305,7 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
       const moved = (placeOf: (draft: Unfinished) => Place) => core.state().unfinished.filter((one) => !drafts.some((draft) => draft.id === one.id)).concat(drafts.map((one) => ({ ...one, place: placeOf(one) })));
       if (steps.length === 0) {
         if (drafts.length === 0) return false;
-        core.note(`${counted(drafts.length)} moved`, { unfinished: moved(() => place), chosen: now });
+        core.note(`Moved ${counted(drafts.length)}`, { unfinished: moved(() => place), chosen: now });
         return true;
       }
       // An unfinished step stays behind the step it stood behind, among those that are moved.
@@ -325,7 +325,7 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
       const [draft, more] = draftsIn(chosen);
       if (draft && steps.length === 0 && !more && draft.around.length === 0) {
         const next = beyond(script, draft.place, by, folds);
-        if (next) core.note("1 step moved", { unfinished: unfinished.map((one) => (one === draft ? { ...one, place: next } : one)) });
+        if (next) core.note("Moved 1 step", { unfinished: unfinished.map((one) => (one === draft ? { ...one, place: next } : one)) });
         return next !== null;
       }
       if (core.isLocked()) return false;

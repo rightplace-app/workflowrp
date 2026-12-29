@@ -2,10 +2,10 @@
  * The kind of a value: what it is now, and the same value as another kind. A kind changes only when a
  * person asks for it, never while one types.
  */
-import { asText } from "../../model/edit.ts";
+import { asText, guess, mistakeIn, whyNot } from "../../model/edit.ts";
 import type { ValueKind } from "../../model/edit.ts";
 import { readValue } from "../../model/read.ts";
-import type { Expr } from "../../model/types.ts";
+import type { Expr, Span } from "../../model/types.ts";
 import { shown } from "../../state/values.ts";
 
 export const KIND_NAMES: Record<ValueKind, string> = { text: "Text", number: "Number", flag: "Yes or no", name: "Name", list: "List", object: "Object", formula: "Formula", empty: "Nothing" };
@@ -22,6 +22,25 @@ export function kindOf(text: string): ValueKind | null {
   if (!expr) return "formula";
   if (isNumber(expr)) return "number";
   return expr.type === "text" || expr.type === "flag" || expr.type === "name" || expr.type === "list" || expr.type === "object" || expr.type === "empty" ? expr.type : "formula";
+}
+
+/**
+ * What was meant with something that could not be saved, for the sign beside it: the old value has another
+ * kind, perhaps. `why`: what one was told about it.
+ */
+export function kindOfTyped(typed: string, why: string): ValueKind | null {
+  const raw = typed.trim();
+  if (raw === "") return null;
+  if (/^-?[\d.,\s]*$/.test(raw)) return "number";
+  if (/^\$\S*$/.test(raw) && !/[()+*/<>=!%&|-]/.test(raw)) return "name";
+  if (mistakeIn(raw)?.why !== why) return guess(raw)[0].kind;
+  return raw[0] === "[" ? "list" : raw[0] === "{" ? "object" : /["'`]/.test(raw[0]) ? "text" : "formula";
+}
+
+/** The letters of it that one is told about: the bracket that is not closed. `null` when it is about all of it. */
+export function markIn(typed: string, why: string): Span | null {
+  const mistake = mistakeIn(typed);
+  return mistake?.why === why ? mistake.at : null;
 }
 
 /** What a kind begins with when the value there can not become one. */
@@ -42,6 +61,12 @@ export function turned(text: string, typed: string, kind: ValueKind): Turned {
   const now = text.trim();
   const expr = now === "" ? null : readValue(now);
   const raw = typed.trim();
+  if (kind === kindOf(now)) {
+    // The kind it has already: nothing is changed but what was typed.
+    if (expr?.type === "text") return { text: asText(typed, expr.quote), type: null };
+    const isFlag = kind === "flag" && /^(?:yes|no)$/i.test(raw);
+    return { text: isFlag ? String(/^yes$/i.test(raw)) : kindOf(raw) === kind && whyNot(raw) === null ? raw : now, type: null };
+  }
   switch (kind) {
     case "text": return { text: now === "" && raw === "" ? START.text! : asText(typed), type: null };
     case "number": return { text: /^-?\d+(?:\.\d+)?$/.test(raw) ? raw : START.number!, type: null };

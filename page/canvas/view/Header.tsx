@@ -34,7 +34,7 @@ export function Header({ name, onName, part, saving, mode, onMode, list, onList,
   return (
     <header className="wf-head">
       <HeadButton label="Step list" isOn={list} onPress={onList}><Icon name="ListTree" /></HeadButton>
-      <HeaderTooltip label="Name and description" className="wf-head__name-box">
+      <HeaderTooltip label={name || "Name and description"} description={name ? "Change name and description" : undefined} className="wf-head__name-box">
         <button type="button" className="wf-head__name" onClick={onName} aria-label={`${name || "Without a name"}. Change name and description`}>{name || "Without a name"}</button>
       </HeaderTooltip>
       <span className="wf-head__path"><Icon name="ChevronRight" size={13} /></span>

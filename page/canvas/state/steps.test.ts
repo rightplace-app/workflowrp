@@ -172,3 +172,28 @@ test("only steps of the part that is shown are chosen together", () => {
   assert.deepEqual(page.chosen(), ['log "b"']);
   assert.equal(page.editor.get().part, page.id("def f"));
 });
+
+/* ----------------------------------------------- what the footer says then */
+
+test("what was done to a step is told with its number, for a step called \"Read the file\" can not be \"Read the file deleted\"", () => {
+  const page = open(['file.read "a" into $a', "log 1", "log 2", "def f", "  log 3", "  log 4", "enddef"]);
+  const said = () => page.editor.get().notice!.text;
+  const told = (does: () => unknown): string => {
+    does();
+    const text = said();
+    assert.equal(page.editor.get().undo, text);
+    page.editor.undo();
+    assert.equal(said(), `Undone: ${text}`);
+    return text;
+  };
+  assert.equal(told(() => page.editor.remove([page.id("file.read")])), "Deleted step 1");
+  assert.equal(told(() => page.editor.remove([page.id("log 1"), page.id("log 2")])), "Deleted 2 steps");
+  assert.equal(told(() => page.editor.remove([page.id("log 4")])), "Deleted step 2", "as the number is counted in its function");
+  assert.equal(told(() => page.editor.duplicate([page.id("log 2")])), "Duplicated step 3");
+  assert.equal(told(() => page.editor.move([page.id("log 2")], { list: "main", at: 0 })), "Moved step 3", "the number it had, for that one was seen");
+
+  const draft = draftAt(page, 1);
+  assert.equal(said(), "Added “Add numbers”");
+  page.editor.remove([draft]);
+  assert.equal(said(), "Deleted “Add numbers”");
+});

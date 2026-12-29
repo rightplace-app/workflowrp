@@ -9,12 +9,13 @@ import { NONE } from "./marks.ts";
 import type { Marked } from "./marks.ts";
 import { addWayTo } from "./menu.ts";
 import { valueAt } from "./press.ts";
-import { Lines, useSpot } from "./Words.tsx";
+import { Sign } from "./Frame.tsx";
+import { Lines, Rails, useSpot } from "./Words.tsx";
 
 /** The press was in a field on the label. */
 const isOwnIn = ({ target }: MouseEvent): boolean => target instanceof Element && target.closest("[data-own]") !== null;
 
-const PLAIN = { open: false, marked: NONE, typing: null, spot: null };
+const PLAIN = { open: false, marked: NONE, typing: null, spot: null, typed: new Map() };
 
 /**
  * "Then", "If $a is 1". A press folds the way. Its values belong to the block: when that is chosen, a
@@ -23,7 +24,7 @@ const PLAIN = { open: false, marked: NONE, typing: null, spot: null };
 export const Way = memo(function Way({ box, alone, marked }: { box: WayBox; alone: boolean; marked: Marked }) {
   const { editor, hold } = useDesk();
   const typing = useTyping(box.step?.id ?? "");
-  const spot = useSpot(box, typing);
+  const { body: _, ...typed } = useSpot(box, typing);
   const press = (event: MouseEvent) => {
     if (isOwnIn(event)) return;
     const value = alone && box.step ? valueAt(event.target, box.step.id) : null;
@@ -33,13 +34,15 @@ export const Way = memo(function Way({ box, alone, marked }: { box: WayBox; alon
     else editor.fold(box.id);
   };
   const title = `${box.folded ? "Open" : "Fold"} this way`;
+  const all = box.full ?? box.lines.flatMap((line) => line.words).map((word) => word.s).join(" ");
   return (
     <div
-      className="wf-way" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} title={box.note ? `${box.note}\n${title}` : title}
-      role="button" aria-expanded={!box.folded} aria-label={`${title}: ${box.lines.flatMap((line) => line.words).map((word) => word.full ?? word.s).join(" ")}`}
+      className="wf-way" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} title={[box.full, box.note, title].filter(Boolean).join("\n")}
+      role="button" aria-expanded={!box.folded} aria-label={`${title}: ${all}`}
       data-way={box.id} onClick={press}
     >
-      <Lines lines={box.lines} of={{ open: alone, marked, typing, spot }} />
+      <Lines lines={box.lines} of={{ open: alone, marked, ...typed }} />
+      <Rails rails={box.rails} />
       <span className="wf-way__arrow" style={{ top: box.h / 2 - 8 }}><Icon name={box.folded ? "ChevronRight" : "ChevronDown"} size={14} /></span>
     </div>
   );
@@ -55,8 +58,9 @@ export const FoldedWay = memo(function FoldedWay({ box }: { box: FoldedBox }) {
   return (
     <>
       <div className="wf-edge" style={{ left: box.x + 6, top: box.y + box.h, width: box.w - 12 }} aria-hidden="true" />
-      <button type="button" className="wf-card wf-card--way" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} tabIndex={-1} data-own data-way={box.id} title={`${box.words.full}\nOpen this way`} aria-label={`Open this way: ${box.words.full}`} onClick={open}>
+      <button type="button" className="wf-card wf-card--way" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} tabIndex={-1} data-own data-way={box.id} title={`${box.words.full}\nOpen this way`} aria-label={`Open this way: ${box.words.full}${box.sign ? ", something inside needs to be fixed" : ""}`} onClick={open}>
         <span className="wf-card__text" style={{ left: box.words.x, top: box.words.y }}>{box.words.lines.join("\n")}</span>
+        {box.sign && <span className="wf-card__sign"><Sign /></span>}
       </button>
     </>
   );

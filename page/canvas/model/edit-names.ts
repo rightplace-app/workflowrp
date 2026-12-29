@@ -197,8 +197,7 @@ export function readersOf(script: Script, source: Source, name: string): string[
   const home = placeOfStep(script, source.step.id)?.part;
   if (!home) return [];
   const scope = scopeOf(script, home, name);
-  const made = new Set<number>();
-  for (const part of script.parts) walk(part, (step) => void targetsOf(step).forEach((ref) => ref.path === "" && made.add(ref.span.from)));
+  const made = madeAt(script);
   const ids = new Set<string>();
   for (const { name: other, span, thing } of namesOf(script)) {
     if (other === name && thing.type === "step" && !made.has(span.from) && !ids.has(thing.id) && scope.has(partIdOf(thing)) && isFrom(script, source, home, thing.id, name)) ids.add(thing.id);
@@ -207,6 +206,14 @@ export function readersOf(script: Script, source: Source, name: string): string[
 }
 
 const targetsOf = (step: Step): NameRef[] => [step.result, ...step.makes, ...step.ways.flatMap((way) => [way.result, ...way.makes])].filter((ref) => ref !== null);
+
+/** Where steps make a name, and do not read it. `$order.total = 5` reads its `$order`. */
+function madeAt(script: Script): Set<number> {
+  const made = new Set<number>();
+  for (const part of script.parts) walk(part, (step) => void targetsOf(step).forEach((ref) => ref.path === "" && made.add(ref.span.from)));
+  return made;
+}
+
 const LOOPS = new Set(["for", "count", "while", "repeat", "call"]);
 
 /** Whether what this step reads can come from there: goes back through the steps that ran before it. */
@@ -272,16 +279,38 @@ export function renameName(script: Script, partId: string, from: string, to: str
   return finish(script, { label, splices, changed: touchedBy(script, splices), proof });
 }
 
+/**
+ * Gives a name another one only where these steps read it. It is for the steps behind one that gives its
+ * result another name now: what other steps made under the old name keeps it.
+ */
+export function renameReads(script: Script, ids: readonly string[], from: string, to: string): Edit {
+  const [old, next] = [asName(from), asName(to)];
+  if (!old || !next) return refuse(BAD_NAME);
+  const label = `${old} renamed to ${next} in ${ids.length === 1 ? "1 step" : `${ids.length} steps`}`;
+  const made = madeAt(script);
+  const found = namesOf(script).filter((spot) => spot.name === old && ids.includes(spot.thing.id) && !made.has(spot.span.from));
+  if (found.length === 0) return refuse(`${old} is not used there any more.`);
+  const splices = found.map(({ span }) => ({ span, text: next }));
+  const count = (now: Script, name: string) => namesOf(now).filter((spot) => spot.name === name).length;
+  const proof = (after: Script) => count(after, next) === count(script, next) + found.length && count(after, old) === count(script, old) - found.length;
+  return finish(script, { label, splices, changed: touchedBy(script, splices), proof });
+}
+
 /* ------------------------------------------------------------------- calls */
 
-/** Where functions are called and where events are sent. */
-export function callsOf(script: Script): { calls: Spot[]; events: Spot[] } {
+/** Where functions are called and where events are sent. `modules`: the `g` of every call such as `g.run`. */
+export function callsOf(script: Script): { calls: Spot[]; events: Spot[]; modules: Spot[] } {
   const calls: Spot[] = [];
   const events: Spot[] = [];
+  const modules: Spot[] = [];
   for (const thing of thingsOf(script)) {
     const step = stepOf(thing);
     if (!step) continue;
-    const call = (name: string, from: number) => calls.push({ name, span: { from, to: from + name.length }, thing });
+    const ofModule = (name: string, from: number) => modules.push({ name, span: { from, to: from + name.length }, thing });
+    const call = (name: string, from: number) => {
+      calls.push({ name, span: { from, to: from + name.length }, thing });
+      if (name.includes(".")) ofModule(name.slice(0, name.indexOf(".")), from);
+    };
     const code = (span: Span) => {
       const text = textOf(script, span);
       const tokens = tokensOf(text);
@@ -295,6 +324,7 @@ export function callsOf(script: Script): { calls: Spot[]; events: Spot[] } {
           else if (text[token.from] === "`") template({ from, to: span.from + token.to });
         }
         if (token.kind !== "word" || KEYWORDS.has(token.word) || sends || ["on", "def", "define", "as"].includes(before?.word ?? "")) return;
+        if (after?.word === "." && after.from === token.to && !(before?.to === token.from && (before.word === "." || before.kind === "name"))) ofModule(text.slice(token.from, token.to), from);
         if ((before?.word === "." && before.to === token.from) || (after?.word === "." && after.from === token.to) || after?.word === "=" || after?.word === ":") return;
         call(text.slice(token.from, token.to), from);
       });
@@ -313,7 +343,7 @@ export function callsOf(script: Script): { calls: Spot[]; events: Spot[] } {
       else if (key !== "alias" && step.kind !== "think") look(expr);
     }
   }
-  return { calls, events };
+  return { calls, events, modules };
 }
 
 /** The small scripts `$( … )` in a text between backticks. */

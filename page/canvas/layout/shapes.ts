@@ -12,7 +12,7 @@ import type { Test } from "./wrap.ts";
 /** Where the text begins: behind the icon. */
 export const TEXT = 40;
 /** Kept free at the right: 12 beside every text, 28 beside the first line, where the menu of the step is. */
-const RIGHT = 12;
+export const RIGHT = 12;
 const MENU = 28;
 /** One line of quiet text. */
 const SMALL = 18;
@@ -43,7 +43,11 @@ const quietOf = (atoms: readonly Atom[]): Atom[] => atoms.map((atom) => (atom.t 
 
 /** A title the person gave: it leads, and the sentence of the step stands quietly below it. */
 function titleLines(title: string, width: number, y: number, measure: Measure): TextLine[] {
-  return wrapText(title, width, 3, measure, true).map((s, index) => ({ x: TEXT, y: y + index * 20, words: [{ t: "b", s, key: "title", w: measure(s, true) }] }));
+  const texts = wrapText(title, width, 3, measure, true);
+  // A word that is longer than a line is broken without a blank, so only the letters tell whether all of it is there.
+  const letters = (text: string) => text.replace(/\s+/g, "");
+  const isCut = letters(texts.join("")) !== letters(title);
+  return texts.map((s, index) => ({ x: TEXT, y: y + index * 20, words: [{ t: "b", s, key: "title", w: measure(s, true), ...(isCut ? { full: title } : {}) }] }));
 }
 
 /** At most three lines of what the person wrote about it. */
@@ -95,9 +99,10 @@ export function cardShape(said: Said, W: number, state: CardBox["state"], fix: s
     const labelW = Math.min(96, Math.ceil(Math.max(...all.map((row) => measure(row.label, false)))) + 12);
     y -= 3;
     for (const { label, atom, to, step, icon } of shown) {
-      const text = measure(label, false) > labelW - 6 ? cutText(label, labelW - 6, false, measure) : label;
+      const isCut = measure(label, false) > labelW - 6;
+      const text = isCut ? cutText(label, labelW - 6, false, measure) : label;
       const word = whole(atom, width - labelW - (icon ? 20 : 0), measure);
-      rows.push({ y, label: text, labelW, word, ...(to === undefined ? {} : { to }), ...(step === undefined ? {} : { step }), ...(icon === undefined ? {} : { icon }) });
+      rows.push({ y, label: text, ...(isCut ? { full: label } : {}), labelW, word, ...(to === undefined ? {} : { to }), ...(step === undefined ? {} : { step }), ...(icon === undefined ? {} : { icon }) });
       y += ROW;
     }
     const text = shown.length < all.length ? `+${all.length - shown.length} more` : said.more;

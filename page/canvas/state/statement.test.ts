@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { catalog } from "../layout/layout-testing.ts";
 import { readScript, stepsOf } from "../model/read.ts";
 import { stopsOf } from "../model/runner.ts";
-import { itemNameFor, missingIn, statementFor } from "./statement.ts";
+import { itemNameFor, missingIn, refusedIn, statementFor, whyRefused } from "./statement.ts";
 
 const written = (id: string, values: Record<string, string> = {}, result: string | null = null): string => {
   const statement = statementFor(catalog.byId.get(id)!, values, result);
@@ -41,4 +41,14 @@ test("every step of the list can be written with a value in all it needs, and be
 
 test("the item of a loop is named after its list", () => {
   assert.deepEqual(["$orders", "$order.lines", "$entries", "$boxes", "$news.data", "$status", "[1, 2]", "$s"].map(itemNameFor), ["order", "line", "entry", "box", "item", "item", "item", "item"]);
+});
+
+test("a refusal says which value it is about, and does not blame one for what another still lacks", () => {
+  const post = catalog.byId.get("http.post")!;
+  assert.equal(whyRefused(post, { "arg:0": '"https://x.y"' }, "arg:0"), null);
+  assert.equal(whyRefused(post, { "arg:2": "{a: 1}" }, "arg:2"), null, "that the address is empty is no fault of the headers");
+  const file = catalog.byId.get("import")!;
+  assert.match(whyRefused(file, { alias: "a b" }, "alias") ?? "", /^A name begins with a letter/);
+  assert.equal(refusedIn(file, { values: { alias: "a b", path: '"prices"' }, result: null })?.key, "alias");
+  assert.equal(refusedIn(file, { values: { alias: "p", path: '"prices"' }, result: null }), null);
 });

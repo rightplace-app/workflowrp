@@ -36,14 +36,11 @@ export const unchanged = (script: Script, label: string): Done => ({ ok: true, t
 
 let core: Catalog | null = null;
 
-/** What a step is called in "Log deleted" and "Value of Log changed". */
+/** What a step is called in "Value of Log changed". */
 export function called(step: Step): string {
   core ??= makeCatalog({});
   return entryOf(core, step)?.verb || STEP_WORDS[step.name]?.name || (step.kind === "code" ? "Step" : step.name || "Value");
 }
-
-/** `Log deleted` for one step, `3 steps deleted` for several. */
-export const calledAll = (steps: readonly Step[], done: string): string => (steps.length === 1 ? `${called(steps[0])} ${done}` : `${steps.length} steps ${done}`);
 
 /* ------------------------------------------------------------------- lines */
 

@@ -14,7 +14,7 @@ export interface ValueAt {
    *
    * | Of | Keys |
    * |---|---|
-   * | a step | `title`, `note`, `desc`; `code` its whole statement; `elseif` the condition of a way that is not there yet; `arg:<count>` one more value |
+   * | a step | `title`, `note`, `desc`; `tail` the comment at the end of its line; `code` its whole statement; `elseif` the condition of a way that is not there yet; `arg:<count>` one more value |
    * | a heading | `text` |
    * | a part | `name`, `note`, `param:<index>`, behind the last one a new one |
    */

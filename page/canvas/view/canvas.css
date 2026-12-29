@@ -30,6 +30,8 @@
 .wf-canvas__dots { position: absolute; inset: -40px; pointer-events: none; background-image: radial-gradient(circle, color-mix(in oklab, var(--foreground) 10%, transparent) 1px, transparent 1px); }
 .wf-canvas__view { position: absolute; inset: 0; overflow: clip; outline: 0; touch-action: none; }
 .wf-canvas:not([data-pointed]) .wf-canvas__view:focus-visible:not([aria-activedescendant]) { box-shadow: inset 0 0 0 2px var(--ring); }
+/* With the keys on the canvas the chosen step has a second line around it. */
+.wf-canvas:not([data-pointed]) .wf-canvas__view:focus-visible :is(.wf-card--chosen, .wf-frame--chosen, .wf-set__row--chosen, .wf-section--chosen) { box-shadow: 0 0 0 3px var(--background), 0 0 0 5px var(--ring); }
 .wf-canvas__pan { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
 .wf-canvas__over { position: absolute; inset: 0; pointer-events: none; z-index: 7; }
 .wf-canvas__over > * { pointer-events: auto; }
@@ -70,6 +72,7 @@
 .wf-card__slot { position: absolute; right: 9px; top: 10px; width: 16px; height: 16px; display: grid; place-items: center; }
 .wf-card__off { position: absolute; right: 11px; top: 9px; color: var(--muted-foreground); }
 .wf-card__body { position: absolute; left: 40px; right: 12px; border: 1px solid var(--border); border-radius: 5px; padding: 2px 7px; white-space: pre; overflow: hidden; }
+.wf-card__body--typed { border-color: var(--ring); box-shadow: 0 0 0 1px var(--ring); }
 .wf-card__text { position: absolute; color: var(--muted-foreground); white-space: pre; }
 .wf-card__row { position: absolute; left: 0; right: 0; height: 26px; }
 .wf-card__label { position: absolute; left: 40px; top: 4px; white-space: nowrap; color: var(--muted-foreground); }
@@ -80,7 +83,9 @@
 .wf-card__link:hover span { text-decoration-color: currentColor; }
 .wf-card__result { position: absolute; left: 0; right: 0; height: 30px; border-top: 1px solid var(--border); display: flex; align-items: center; padding: 0 12px 0 11px; gap: 8px; }
 .wf-card__result > .wf-icon { color: var(--muted-foreground); }
-.wf-card__used { margin-left: auto; color: var(--muted-foreground); white-space: nowrap; }
+/* A long name makes room for who uses it. */
+.wf-card__result > .wf-pill { display: block; flex: 0 1 auto; min-width: 0; line-height: 18px; overflow: hidden; text-overflow: ellipsis; }
+.wf-card__used { flex: none; margin-left: auto; color: var(--muted-foreground); white-space: nowrap; }
 .wf-card__fix { position: absolute; left: 0; right: 0; height: 30px; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; padding: 0 10px 0 11px; }
 .wf-fix { position: absolute; display: flex; align-items: center; gap: 6px; height: 22px; }
 .wf-fix__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -142,6 +147,7 @@
 .wf-edge { position: absolute; border: 1px solid var(--border); border-top: 0; border-radius: 0 0 8px 8px; height: 5px; }
 .wf-edge--low { height: 4px; }
 .wf-card--way { padding: 0; color: var(--muted-foreground); }
+.wf-card__sign { position: absolute; right: 9px; top: 8px; }
 
 /* The label on the line of a way, and "Next $order" at the end of a loop. */
 .wf-way { position: absolute; padding: 0; border-radius: 13px; background: var(--background); border: 1px solid var(--border); }

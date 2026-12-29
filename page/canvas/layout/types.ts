@@ -64,12 +64,13 @@ export interface CardBox extends Common {
   note: QuietText | null;
   /**
    * Values that do not suit a sentence, one row each, 26 high. The value begins at 40 + `labelW`, 2 below `y`.
-   * `to` makes the row a link to another part, `step` to the step in it. A link can have an `icon` before its text.
+   * `full` when the label had to be cut. `to` makes the row a link to another part, `step` to the step in it.
+   * A link can have an `icon` before its text.
    */
-  rows: { y: number; label: string; labelW: number; word: Word; to?: string; step?: string; icon?: string }[];
+  rows: { y: number; label: string; full?: string; labelW: number; word: Word; to?: string; step?: string; icon?: string }[];
   /** "+4 lines", "+2 more": one line, 18 high. */
   more: { y: number; text: string } | null;
-  /** The last line, 30 high. `used` only when the step is chosen: "used by 2 steps". */
+  /** The last line, 30 high. `used` only when the step is chosen: "used by 2 steps". A long name gives way to it. */
   result: { y: number; word: Word; used: string } | null;
   /** The amber line, 30 high: something is left to do. */
   fix: Fix | null;
@@ -124,6 +125,10 @@ export interface WayBox extends Common {
   step: Step | null;
   way: Way | null;
   lines: TextLine[];
+  /** The rails beside tests in brackets. */
+  rails: { x: number; y: number; h: number }[];
+  /** All of its text, when it could not all be shown. */
+  full?: string;
   folded: boolean;
   /** How wide the way below it is. */
   room: number;

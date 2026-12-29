@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addEntry, addItem, freeKey, keyAt, moveRow, partAt, removeRow, renameKey } from "./pieces.ts";
+import { addEntry, addItem, freeKey, keyAt, moveRow, partAt, removeRow, renameKey, withBlanks } from "./pieces.ts";
 import { whyNot } from "../../model/edit.ts";
 
 test("a row is added like those before it", () => {
@@ -62,4 +62,11 @@ test("whatever an entry is called is read again as it was typed", () => {
 test("a new entry gets a name that is free", () => {
   assert.equal(freeKey(partAt("{}", [])!), "name");
   assert.equal(freeKey(partAt("{name: 1, name2: 2}", [])!), "name3");
+});
+
+test("blanks around the name of an entry are only in the field", () => {
+  assert.equal(withBlanks("status2", "status2 "), "status2 ");
+  assert.equal(withBlanks("status2", ""), "status2");
+  assert.equal(withBlanks("other", "status2 "), "other", "another name stands there now");
+  assert.equal(withBlanks("", " "), " ");
 });

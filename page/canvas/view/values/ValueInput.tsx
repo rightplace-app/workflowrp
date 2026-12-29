@@ -4,7 +4,7 @@
  *
  * On a card it draws its own frame; in the panel the box around it does (`OneValue`).
  */
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { ChangeEvent, CSSProperties, FocusEvent, KeyboardEvent } from "react";
 import { findStep } from "../../model/read.ts";
 import type { Ctx } from "../../model/sentence.ts";
@@ -13,9 +13,12 @@ import type { EditorState, ValueAt } from "../../state/types.ts";
 import { useEditor } from "../../state/use-editor.ts";
 import { heldAt, isNamePlace, shown } from "../../state/values.ts";
 import type { Held } from "../../state/values.ts";
-import { keyAt, renameKey } from "./pieces.ts";
+import { keyAt, renameKey, withBlanks } from "./pieces.ts";
+import { markIn } from "./kinds.ts";
 import { isRefused } from "./RenamePlaces.tsx";
 import { besideIn, entryOfSpot, focusAfter, focusedIn, isKept, isSpot, spotName, typingAt } from "./spots.ts";
+import { whyNow } from "./ValueList.tsx";
+import { Mistake } from "./ValueText.tsx";
 
 export interface ValueInputProps {
   editor: CanvasEditor;
@@ -30,7 +33,7 @@ export interface ValueInputProps {
 }
 
 /** Whether Enter makes a new line here: what a model is told, a note, a whole piece of script. */
-function hasLines(ctx: Ctx, { unfinished }: EditorState, { step: id, key }: ValueAt): boolean {
+export function hasLines(ctx: Ctx, { unfinished }: Pick<EditorState, "unfinished">, { step: id, key }: ValueAt): boolean {
   if (key === "note" || key === "desc" || key === "code") return true;
   if (key !== "text") return false;
   const draft = unfinished.find((one) => one.id === id);
@@ -49,7 +52,9 @@ export function ValueInput({ editor, ctx, at, where, className, style, placehold
   const name = spotName(at);
   const entry = entryOfSpot(at);
   const held = typing && heldAt({ ctx, unfinished: state.unfinished }, at);
-  const text = !typing ? "" : entry === undefined ? typing.text : keyAt(typing.text, entry);
+  // A blank at an end of the name of an entry is a slip, and never gets into the draft. Only the field keeps it: it may still become "first name".
+  const [raw, setRaw] = useState({ of: "", text: "" });
+  const text = !typing ? "" : entry === undefined ? typing.text : withBlanks(keyAt(typing.text, entry), raw.of === name ? raw.text : "");
 
   // The cursor comes here when the field opens, and when it opens again with what now stands there.
   useLayoutEffect(() => {
@@ -60,13 +65,26 @@ export function ValueInput({ editor, ctx, at, where, className, style, placehold
     else input.setSelectionRange(input.value.length, input.value.length);
   }, [isOwn, isFresh, name, where]);
 
-  // As high as what is in it.
+  // On a card it is as high as what is in it. In the panel the letters below it do that: measured here it would be
+  // one line high for a moment, and a panel that is scrolled to its end would jump with every letter.
   useLayoutEffect(() => {
     const input = field.current;
-    if (!input) return;
+    if (!input || where === "panel") return;
     input.style.height = "auto";
     input.style.height = `${input.scrollHeight}px`;
-  }, [text, typing !== null]);
+  }, [text, typing !== null, where]);
+
+  /** Set by a letter that was typed, for the one time the field is drawn with it. */
+  const isTyped = useRef(false);
+  // Whoever writes at the end of a long text sees the end of the field. The browser shows the line with the cursor, and cuts what is below it.
+  useLayoutEffect(() => {
+    const input = field.current;
+    const panel = isTyped.current && input?.closest(".wf-panel__body");
+    isTyped.current = false;
+    if (!input || !panel || input.selectionEnd < input.value.length) return;
+    const over = input.getBoundingClientRect().bottom + 8 - panel.getBoundingClientRect().bottom;
+    if (over > 0) panel.scrollTop += over;
+  }, [text]);
 
   const lines = typing !== null && hasLines(ctx, state, at);
   /** Set by the key that asks for a new line, for the one line that comes from it. */
@@ -87,12 +105,16 @@ export function ValueInput({ editor, ctx, at, where, className, style, placehold
   if (!typing) return null;
   const takesNames = held !== null && !held.plain && !held.written && !isNamePlace(held) && entry === undefined;
 
-  const type = (typed: string) => editor.type(entry === undefined ? typed : renameKey(typing.was, entry, typed));
+  const type = (typed: string) => {
+    if (entry === undefined) return editor.type(typed);
+    setRaw({ of: name, text: typed });
+    return editor.type(renameKey(typing.was, entry, typed.trim()));
+  };
 
   const goOn = (input: HTMLTextAreaElement, by: 1 | -1) => {
     const isDraft = state.unfinished.some((one) => one.id === at.step);
     // In the panel the next value is the next one that one sees, also inside of a list or a condition.
-    editor.take(undefined, by === -1 ? "stay" : "next", where === "panel" && !isDraft ? besideIn(input, by) : undefined);
+    editor.take(undefined, by === -1 ? "back" : "next", where === "panel" && !isDraft ? besideIn(input, by) : undefined);
   };
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -151,6 +173,8 @@ export function ValueInput({ editor, ctx, at, where, className, style, placehold
     else editor.leave();
   };
 
+  // The list below says what is wrong; this shows where. On a card the letters can move sideways in the field, so there it is only said.
+  const mark = where === "panel" && held !== null && entry === undefined ? markIn(text, whyNow(typing, held)) : null;
   const onlyNames = !isFresh && /^\$[\w.]*$/.test(text.trim());
   return (
     <span className={["wf-value-input", `wf-value-input--${where}`, className].filter(Boolean).join(" ")} style={style}>
@@ -160,8 +184,12 @@ export function ValueInput({ editor, ctx, at, where, className, style, placehold
         aria-activedescendant={typing.row >= 0 && entry === undefined ? `wf-value-row-${typing.row}` : undefined}
         data-wf-spot={name} data-wf-in={where} data-wf-typing={isOwn ? "" : undefined}
         autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
-        onChange={(event: ChangeEvent<HTMLTextAreaElement>) => type(event.target.value)} onKeyDown={onKeyDown} onFocus={onFocus} onBlur={onBlur}
+        onChange={(event: ChangeEvent<HTMLTextAreaElement>) => { isTyped.current = true; type(event.target.value); }} onKeyDown={onKeyDown} onFocus={onFocus} onBlur={onBlur}
       />
+      {where === "panel" && (
+        // The blank at the end: without it a last line with nothing in it would have no height.
+        <span className="wf-value-input__below" aria-hidden="true">{mark ? <>{text.slice(0, mark.from)}<Mistake text={text.slice(mark.from, mark.to)} />{text.slice(mark.to)}</> : text}{" "}</span>
+      )}
       {takesNames && (
         <button
           type="button" className="wf-value-dollar" title="Only names" aria-label="Only names" aria-pressed={onlyNames} tabIndex={-1} {...KEEP_FOCUS}

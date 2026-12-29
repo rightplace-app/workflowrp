@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { replaceStep, setDescription, setMark, setNote, setTitle, statementText } from "./edit-notes.ts";
+import { replaceStep, setDescription, setMark, setNote, setTail, setTitle, statementText, tailText } from "./edit-notes.ts";
 import { idOf, lines, read, take, undone, whyOf } from "./edit-testing.ts";
 import { findStep, readScript } from "./read.ts";
 
@@ -125,4 +125,21 @@ test("an @ line takes only what the language can read there", () => {
   for (const args of ['"T"', "3", "true", "$x", "fast", '"a" "b"']) take(script, setMark(script, id, "tags", args));
   for (const args of ['["a", "b"]', "key", "f(1)", '"a', "# c"]) whyOf(setMark(script, id, "tags", args));
   assert.match(whyOf(setMark(script, id, "tags", '["a"]')), /Behind an "@"/);
+});
+
+test("the comment behind a step can be written anew and taken away", () => {
+  const script = read('log "x" # why so', "log 2");
+  const id = idOf(script, "log");
+  assert.equal(tailText(script, findStep(script, id)!), "why so");
+  const changed = take(script, setTail(script, id, "because"));
+  assert.equal(changed.text, lines('log "x" # because', "log 2"));
+  assert.equal(take(changed, setTail(changed, id, null)).text, lines('log "x"', "log 2"));
+  assert.equal(take(changed, setTail(changed, id, " ")).text, lines('log "x"', "log 2"));
+});
+
+test("a line that is typed with another comment behind it takes the place of the old one", () => {
+  const script = read('log "x" # why so', "log 2");
+  const id = idOf(script, "log");
+  assert.equal(take(script, replaceStep(script, id, 'log "y" # another')).text, lines('log "y" # another', "log 2"));
+  assert.equal(take(script, replaceStep(script, id, 'log "y"')).text, lines('log "y" # why so', "log 2"), "a comment that was not typed stays");
 });

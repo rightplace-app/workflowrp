@@ -70,7 +70,7 @@ export function Rows({ editor, ctx, step, field, whole, path, label, written }: 
     if (next === null) return;
     setShown((now) => Math.max(now, count + 1));
     const spot: Spot = isList ? { step, key: field, path: at([count]) } : { step, key: field, ...(path.length > 0 ? { path: [...path] } : {}), entry: count };
-    editor.startTyping(spot, "panel");
+    editor.startTyping(spot, "panel", true);
   };
 
   return (

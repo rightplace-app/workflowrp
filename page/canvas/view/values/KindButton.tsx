@@ -60,7 +60,7 @@ function Kinds({ editor, ctx, at, onRows }: Pick<KindButtonProps, "editor" | "ct
     if (text !== null && !editor.setValue(at.step, at.key, text, at.path)) return;
     // Rows for a list and an object, a field for all others.
     if (kind === "list" || kind === "object") return onRows();
-    if (!editor.startTyping(at, "panel")) return;
+    if (!editor.startTyping(at, "panel", text !== null && text !== held.text)) return;
     if (type !== null && type !== shown(held)) editor.type(type);
   };
 

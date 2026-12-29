@@ -18,18 +18,19 @@ export interface Test {
   /** The place of the test, and the same with the brackets that stand around it alone. */
   path: Path;
   outer: Path;
-  /** `null`: the form has no words for it, so it is one field with its text. */
-  op: Op | null;
+  op: Op;
   left: Side;
   right: Side | null;
 }
 
 export interface Group {
   kind: "group";
-  /** The place of what is joined, inside of the brackets, and the same with the brackets. */
+  /** The place of what is joined, inside of the brackets, and the same with the brackets, and with the "not" before them. */
   path: Path;
   outer: Path;
   join: Join;
+  /** `not ( … )`: it is turned round. Only then a group can have a single member. */
+  not: boolean;
   members: (Test | Group)[];
 }
 
@@ -69,6 +70,7 @@ const CHECKS: Record<string, [yes: Op, no: Op | null]> = { "string.contains": ["
 
 type Joined = Extract<Expr, { type: "binary" }> & { op: Join };
 const isJoined = (expr: Expr): expr is Joined => expr.type === "binary" && (expr.op === "and" || expr.op === "or");
+const isCheck = (expr: Expr): expr is Extract<Expr, { type: "call" }> => expr.type === "call" && expr.args.length === 2 && CHECKS[expr.name] !== undefined;
 const isTest = (expr: Expr): boolean => expr.type === "not" || (expr.type === "binary" && (isJoined(expr) || SIGNS[expr.op] !== undefined));
 
 /** What stands in the brackets, however many there are. */
@@ -85,7 +87,17 @@ export function treeOf(condition: string): Test | Group | null {
 
 function nodeOf(whole: Expr, outer: Path): Test | Group {
   const [expr, path] = bare(whole, outer);
-  if (!isJoined(expr)) return testOf(expr, path, outer);
+  if (isJoined(expr)) return groupOf(expr, path, outer, false);
+  if (expr.type === "not") {
+    const [inner, within] = bare(expr.value, [...path, 0]);
+    if (isJoined(inner)) return groupOf(inner, within, outer, true);
+    // `not ($a > 1)` is not the same as `$a <= 1`: nothing is neither. So the test stays as it is written, and the "not" stands before it.
+    if (isTest(inner) || (isCheck(inner) && CHECKS[inner.name][1] === null)) return { kind: "group", path: within, outer, join: "and", not: true, members: [nodeOf(inner, within)] };
+  }
+  return testOf(expr, path, outer);
+}
+
+function groupOf(expr: Joined, path: Path, outer: Path, not: boolean): Group {
   const members: (Test | Group)[] = [];
   // `a and b and c` is one group of three. With brackets of its own a part of it stays a group.
   const collect = (one: Expr, at: Path) => {
@@ -95,7 +107,7 @@ function nodeOf(whole: Expr, outer: Path): Test | Group {
     } else members.push(nodeOf(one, at));
   };
   collect(expr, path);
-  return { kind: "group", path, outer, join: expr.op, members };
+  return { kind: "group", path, outer, join: expr.op, not, members };
 }
 
 function testOf(expr: Expr, path: Path, outer: Path): Test {
@@ -107,12 +119,11 @@ function testOf(expr: Expr, path: Path, outer: Path): Test {
     return of(SIGNS[expr.op]!, left, { path: at(1), expr: expr.right });
   }
   const [inner, within] = expr.type === "not" ? bare(expr.value, at(0)) : [expr, path];
-  if (inner.type === "call" && inner.args.length === 2 && CHECKS[inner.name]) {
+  if (isCheck(inner)) {
     const op = CHECKS[inner.name][expr.type === "not" ? 1 : 0];
     if (op) return of(op, { path: [...within, 0], expr: inner.args[0] }, { path: [...within, 1], expr: inner.args[1] });
   }
-  if (expr.type === "not") return isTest(inner) || inner.type === "call" ? { ...of("no", { path, expr }), op: null } : of("no", { path: within, expr: inner });
-  return of("yes", { path, expr });
+  return expr.type === "not" ? of("no", { path: within, expr: inner }) : of("yes", { path, expr });
 }
 
 /** All tests, in the order in which they are read. */
@@ -170,9 +181,55 @@ export function moreGroup(condition: string, group: Group | null): Added | null 
 export const without = (condition: string, one: Test | Group): string | null => removeTest(condition, one.outer);
 export const joinAs = (condition: string, group: Group, join: Join): string | null => setJoin(condition, group.path, join);
 
-/** Puts the test with this number where another one is, also into its group. */
+/** The groups around a test, the one around everything first. */
+const around = (node: Test | Group, test: Test): Group[] => (node.kind === "test" ? [] : testsOf(node).includes(test) ? [node, ...node.members.flatMap((one) => around(one, test))] : []);
+
+/** What moves when a test is moved: with the only test of `not ( … )` its "not" goes along, or it would say the opposite. */
+function unitOf(tree: Test | Group, test: Test): { one: Test | Group; own: Group | undefined } {
+  const groups = around(tree, test);
+  let one: Test | Group = test;
+  while (groups.length > 0 && groups[groups.length - 1].members.length === 1) one = groups.pop()!;
+  return { one, own: groups.at(-1) };
+}
+
+/** Beside a member of a group, and so into that group. A group that is a member is passed as a whole. */
+const beside = (condition: string, one: Test | Group, member: Test | Group, side: "before" | "after"): string | null => moveTest(condition, one.outer, member.outer, side);
+
+export interface Moved { text: string; /** The number the test has now. */ index: number }
+
+/**
+ * One press of an arrow key: past the next thing in its own group, a test or a whole group. At the edge of
+ * its group a test stops. In another one "and" would become "or", and nobody asked for that; so what one key did the other takes back.
+ */
+export function stepTo(condition: string, from: number, by: 1 | -1): Moved | null {
+  const tree = treeOf(condition);
+  const test = tree && testsOf(tree)[from];
+  const { one, own } = test ? unitOf(tree, test) : {};
+  if (!one || !own) return null;
+  const next = own.members[own.members.indexOf(one) + by];
+  const text = next ? beside(condition, one, next, by < 0 ? "before" : "after") : null;
+  return text === null ? null : { text, index: from + by * testsOf(next).length };
+}
+
+/**
+ * Puts the test with this number where another one is. Into another group it only goes between two of its
+ * tests. At the edge of one it stays beside it, or in the group it is in already.
+ */
 export function moveTo(condition: string, from: number, to: number): string | null {
   const tree = treeOf(condition);
   const tests = tree ? testsOf(tree) : [];
-  return tests[from] && tests[to] && from !== to ? moveTest(condition, tests[from].outer, tests[to].outer, from < to ? "after" : "before") : null;
+  const test = tests[from];
+  if (!tree || !test || !tests[to] || from === to) return null;
+  const others = tests.filter((one) => one !== test);
+  const [above, below] = [others[to - 1] as Test | undefined, others[to] as Test | undefined];
+  const [over, under] = [above, below].map((one) => (one ? around(tree, one) : null));
+  const { one: moved, own } = unitOf(tree, test);
+  if (!own) return null;
+  const inBoth = over && under ? over.filter((one) => under.includes(one)).at(-1)! : (tree as Group);
+  const isAtOwn = over?.includes(own) || under?.includes(own);
+  const group = isAtOwn && testsOf(inBoth).length > testsOf(own).length ? own : inBoth;
+  const memberOf = (one: Test | undefined) => (one ? group.members.find((member) => member !== moved && testsOf(member).includes(one)) : undefined);
+  const [first, second] = [memberOf(above), memberOf(below)];
+  if (first) return beside(condition, moved, first, "after");
+  return second ? beside(condition, moved, second, "before") : null;
 }

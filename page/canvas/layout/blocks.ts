@@ -17,7 +17,7 @@ import type { Column, Paper, Sized } from "./paper.ts";
 import { cardShape, headRoom, headSaid, headShape } from "./shapes.ts";
 import type { HeadSaid } from "./shapes.ts";
 import type { FootBox, FrameBox, Measure, Word } from "./types.ts";
-import { cutText, cutTo, labelLines, LINE, widthOf, wordsOf, wrapText } from "./wrap.ts";
+import { cutText, cutTo, labelShape, LINE, widthOf, wordsOf, wrapText } from "./wrap.ts";
 
 const firstId = (piece: Piece): string | null =>
   piece.kind === "step" ? piece.step.id : piece.kind === "set" ? piece.steps[0].id : piece.kind === "section" ? piece.section.id : piece.kind === "draft" ? piece.draft.id : null;
@@ -215,13 +215,14 @@ function foldedBlock(paper: Paper, step: Step, W: number, depth: number, never: 
 function foldedWay(paper: Paper, block: Block, way: Way, ended: boolean, W: number, depth: number): Column {
   const { ctx, measure, signs } = paper;
   const full = blockWords(way, ctx);
-  const lines = wrapText(full, W - 34, 2, measure);
+  const sign = signs.has(way.list.id);
+  const lines = wrapText(full, W - 34 - (sign ? SIGN : 0), 2, measure);
   const h = lines.length * 18 + 16;
   return {
     w: W, h: h + 5, list: way.list.id, empty: false, ended, top: { id: null, at: null }, bottom: { id: null, at: null }, topIsWord: false, bottomIsWord: false,
     draw: (middle, y) => void paper.boxes.push({
       kind: "folded", id: way.id, step: block.step, way, icon: "", state: block.state === "unfinished" ? "" : block.state, x: middle - W / 2, y, w: W, h, depth,
-      lines: [], rails: [], words: { x: 12, y: 7, lines, full }, fix: null, sign: signs.has(way.list.id),
+      lines: [], rails: [], words: { x: 12, y: 7, lines, full }, fix: null, sign,
     }),
   };
 }
@@ -233,13 +234,12 @@ function frame(paper: Paper, block: Block, W: number, depth: number): Sized {
   const slim = Math.min(cards, SLIM);
   const ways = lanes.map((lane) => {
     const column = lane.folded && lane.way ? foldedWay(paper, block, lane.way, isEnded(lane.run), slim, depth + 1) : columnOf(paper, lane.run, cards, depth + 1);
-    const label = lane.label.length > 0 ? labelLines(lane.label, (lane.folded ? slim : cards) - 40, measure) : [];
-    return {
-      lane, column, label, w: lane.folded ? slim : column.w, h: column.empty ? ADD : column.h,
-      labelW: label.length > 0 ? even(Math.max(...label.map(widthOf)) + 38) : 0, labelH: label.length > 0 ? Math.max(LABEL, label.length * LINE + 4) : 0,
-    };
+    // A way makes room for the tests on its label. Folded it says the same, in the same lines.
+    const label = lane.label.length > 0 ? labelShape(lane.label, cards - 40, WIDEST - 40, 10, 1, measure) : null;
+    const labelW = label ? even(label.w + 38) : 0;
+    return { lane, column, label, w: Math.max(column.w, labelW), h: column.empty ? ADD : column.h, labelW, labelH: label ? label.h + 4 : 0 };
   });
-  const split = lanes.length > 1 || ways.some((way) => way.label.length > 0);
+  const split = lanes.length > 1 || ways.some((way) => way.label !== null);
   const count = nSteps(block.count);
   const right = (count ? measure(count, false) + 8 : 0) + FOLD + DOTS + (block.sign ? SIGN : 0);
   const inner = ways.reduce((sum, way) => sum + way.w, BETWEEN * (ways.length - 1));
@@ -296,10 +296,10 @@ function frame(paper: Paper, block: Block, W: number, depth: number): Sized {
       const look = lane.dash ? "dash" : "line";
       const labelY = y0 + labelTop;
       path(paper, straight ? `M${x} ${forkY}V${labelY}` : `M${middle} ${forkY}H${x - side * round}Q${x} ${forkY} ${x} ${forkY + round}V${labelY}`, look, forkY, labelY);
-      if (label.length > 0) {
+      if (label) {
         boxes.push({
           kind: "way", id: lane.id, step, way: lane.way, x: x - labelW / 2, y: labelY, w: labelW, h: labelH, depth: depth + 1, folded: lane.folded, room: way.w, note: lane.way?.note?.text ?? "",
-          lines: label.map((words, row) => ({ x: 10, y: (labelH - 2 - label.length * LINE) / 2 + row * LINE, words })),
+          lines: label.lines, rails: label.rails, ...(label.full === undefined ? {} : { full: label.full }),
         });
       }
       const stepsY = y0 + top;

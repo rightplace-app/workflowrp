@@ -6,7 +6,7 @@ import { childrenOf } from "../../model/edit.ts";
 import { lineAt } from "../../model/read.ts";
 import { KEYWORDS, tokensOf } from "../../model/tokens.ts";
 import type { Token } from "../../model/tokens.ts";
-import type { Script, Span, Step } from "../../model/types.ts";
+import type { Script, Span, Splice, Step } from "../../model/types.ts";
 
 /** `word`: one of the language. `value`: a text or a number. `quiet`: a comment. */
 export interface Piece { text: string; kind: "" | "word" | "name" | "value" | "quiet"; marked: boolean }
@@ -25,6 +25,19 @@ export function groups(pieces: readonly Piece[]): Piece[][] {
 
 /** A place in the script, and what will stand there when it is taken now. */
 export interface Mark { span: Span; text: string }
+
+/** From the first to the last letter that an edit changes in this range: for a value that has no place of its own yet. */
+export function markFrom({ text }: Pick<Script, "text">, { from, to }: Span, splices: readonly Splice[]): Mark | null {
+  const own = splices.filter(({ span }) => span.from >= from && span.to <= to).sort((a, b) => a.span.from - b.span.from);
+  if (own.length === 0) return null;
+  let at = own[0].span.from;
+  let put = "";
+  for (const { span, text: next } of own) {
+    put += text.slice(at, span.from) + next;
+    at = span.to;
+  }
+  return { span: { from: own[0].span.from, to: at }, text: put };
+}
 
 function kindOf(tokens: readonly Token[], index: number): Piece["kind"] {
   const { kind, word } = tokens[index];

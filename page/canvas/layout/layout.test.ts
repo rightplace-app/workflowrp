@@ -214,6 +214,35 @@ test("the chosen block offers one more way, and a card says who uses its result"
   assert.deepEqual([used([sum]), used([])], ["used by 2 steps", ""]);
 });
 
+test("a long name of a result gives way to \"used by 1 step\", and is kept for the tooltip", () => {
+  const name = "$aNameOfAResultThatIsLong";
+  const ctx = ctxOf(`math.add 1 2 into ${name}\nlog ${name}\n`);
+  const [sum] = ids(ctx.script.parts[0].list.items);
+  const card = (chosen: string[]) => draw("", { ctx, chosen }).boxOf(sum) as Of<"card">;
+  const [open, shut] = [card([sum]), card([])];
+  assert.equal(shut.result!.word.s, name);
+  assert.deepEqual([open.result!.word.full, open.result!.used, open.h], [name, "used by 1 step", shut.h]);
+  assert.ok(40 + open.result!.word.w + 8 + plainMeasure(open.result!.used, false) + 12 <= open.w, "both have room beside each other");
+});
+
+test("what a card has no room for is kept whole", () => {
+  const title = "A title that is so long that three lines of a card are not enough for all of it, and so it ends in the middle of what somebody wanted to say about it here";
+  const card = one(draw(`@title "${title}"\nmyOwnFunction a_label_that_is_much_too_long=1 b=2\n@title "Short"\nlog 1\n`), "card A title") as Of<"card">;
+  assert.ok(card.lines.filter((line) => line.words[0].key === "title").every((line) => line.words[0].full === title));
+  const [long, short] = card.rows;
+  assert.deepEqual([long.full, short.full], ["a_label_that_is_much_too_long", undefined]);
+  assert.equal((one(draw('@title "Short"\nlog 1\n'), "card Short") as Of<"card">).lines[0].words[0].full, undefined);
+});
+
+test("a folded way in which something is left to do has the sign, and room for it", () => {
+  const ctx = ctxOf("if $a == 1\n  log 1\nelse\n  math.add 1 $gone into $b\n  log $b $b $b\nendif\n");
+  const [block] = ctx.script.parts[0].list.items;
+  assert.ok(block.type === "step");
+  const [first, second] = block.ways.map((way) => all(draw("", { ctx, folds: new Set([way.id]) }), "folded")[0]);
+  assert.deepEqual([first.sign, second.sign], [false, true]);
+  assert.ok(second.words.lines.every((line) => second.words.x + plainMeasure(line, false) <= second.w - 2 - 24), second.words.lines.join(" / "));
+});
+
 test("a condition with brackets is set in, with a rail for every bracket", () => {
   const layout = draw("if ($count > 100 && $rate > 0.25) || $orders[0].total > 5000\n  log 1\nendif\n", { fixes: new Map() });
   const [frame] = all(layout, "frame");

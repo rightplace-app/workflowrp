@@ -75,14 +75,14 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   const lock = lockOf(script);
   const isCanvas = mode !== "code";
   const missing = useMemo(() => (lock ? missingEnd(script) : null), [lock, script]);
-  // A typed text whose step was deleted elsewhere can be read and copied only in the panel.
-  const isGone = useEditorValue(editor, (state) => state.typing?.outside === "gone");
+  // The step was changed or deleted elsewhere while somebody typed. Only the panel can ask what counts, so it comes by itself.
+  const isAsking = useEditorValue(editor, (state) => (state.typing?.outside ?? null) !== null);
   // The problem whose panel was closed.
   const [aside, setAside] = useState<string | null>(null);
   // The panel is about what is chosen: with nothing chosen there is none. What is wrong with the script shows
   // itself; beside the code only in the place of a panel, for there it comes and goes with every half of a block.
   const isPanel = isPanelOn && chosen.length > 0;
-  const wantsPanel = lock ? isCanvas && lock.text !== aside && (mode === "edit" || isPanel) : isPanel || isGone;
+  const wantsPanel = lock ? isCanvas && lock.text !== aside && (mode === "edit" || isPanel) : isPanel || isAsking;
   const root = useRef<HTMLElement>(null);
   const room = useRoom(root);
   const fit = fits(room, { list: isListOn, panel: wantsPanel, both: mode === "both" });

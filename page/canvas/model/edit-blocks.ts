@@ -10,6 +10,7 @@ import { isLoose, remove, rootsOf, withInside, without } from "./edit-lines.ts";
 import { around, expand, insideOf, isBare, openings, ownLine } from "./edit-open.ts";
 import { asName, asWritten, BAD_NAME, whyNot } from "./edit-text.ts";
 import { both } from "./edit-write.ts";
+import { doneTo } from "./names.ts";
 import { findStep, listsOf, placeOfStep, textOf } from "./read.ts";
 import { stopsOf } from "./runner.ts";
 import { tokensOf } from "./tokens.ts";
@@ -96,7 +97,7 @@ export function wrap(script: Script, stepIds: readonly string[], { kind, values 
   const holder = HOLDERS[kind];
   const held = holder ? heldInside(roots, holder, NAMES[kind], placeOfStep(script, roots[0].id)!.part) : null;
   if (held) return refuse(held);
-  const label = `${roots.length === 1 ? called(roots[0]) : `${roots.length} steps`} put into ${NAMES[kind]}`;
+  const label = `${doneTo(script, roots, "Put")} into ${NAMES[kind]}`;
   const turn = (now: Script): Edit => {
     const steps = rootsOf(now, stepIds);
     const places = steps.map((step) => placeOfStep(now, step.id)!);
@@ -354,5 +355,5 @@ export function mendRepeat(script: Script, stepId: string): Edit {
     const now = findStep(after, stepId);
     return now?.kind === step.kind && now.form !== "endrepeat" && now.end !== null && textOf(after, now.end) === "endwith";
   };
-  return finish(script, { label: `${called(step)} repaired`, splices, changed: [stepId], proof });
+  return finish(script, { label: doneTo(script, [step], "Repaired"), splices, changed: [stepId], proof });
 }

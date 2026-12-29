@@ -30,13 +30,16 @@ export const missingIn = (entry: CatalogStep, values: Readonly<Record<string, st
 
 type Turn = (script: Script, id: string) => Edit;
 
-/** One edit after the other on a script of one step. */
-function through(start: string, turns: readonly Turn[]): { text: string } | { why: string } {
+/** Why a value can not be written, and which one, by the key of the catalog; "" when that is not known. */
+export interface Refused { why: string; key: string }
+
+/** One edit after the other on a script of one step. Each has the key of the value it writes. */
+function through(start: string, turns: readonly (readonly [key: string, turn: Turn])[]): { text: string } | Refused {
   let script = readScript(start);
   const { id } = stepsOf(script.parts[0].list)[0];
-  for (const turn of turns) {
+  for (const [key, turn] of turns) {
     const edit = turn(script, id);
-    if (!edit.ok) return { why: edit.why };
+    if (!edit.ok) return { why: edit.why, key };
     script = follow(script, readScript(edit.text), edit);
   }
   return { text: script.text };
@@ -49,22 +52,22 @@ function byCatalog(entry: CatalogStep, values: Readonly<Record<string, string>>)
 }
 
 /** The statement, or why it can not be written. */
-export function statementFor(entry: CatalogStep, values: Readonly<Record<string, string>>, result: string | null): { text: string } | { why: string } {
+export function statementFor(entry: CatalogStep, values: Readonly<Record<string, string>>, result: string | null): { text: string } | Refused {
   const given = byCatalog(entry, values);
-  const ending: Turn[] = result ? [(script, id) => setResult(script, id, result)] : [];
+  const ending: [string, Turn][] = result ? [["result", (script, id) => setResult(script, id, result)]] : [];
   if (isWrap(entry.id)) {
     const kind = entry.id;
     // A block is put around a step, and the step is taken out again: an empty block has to look in a way the language can read.
-    const built = through("log 0\n", [(script, id) => wrap(script, [id], { kind, values: given }), (script, id) => remove(script, [id])]);
+    const built = through("log 0\n", [["", (script, id) => wrap(script, [id], { kind, values: given })], ["", (script, id) => remove(script, [id])]]);
     return "why" in built || ending.length === 0 ? built : through(built.text, ending);
   }
   const start = START[entry.id];
   const keys = [...entry.values.map((one) => one.key), ...Object.keys(given)].filter((key, index, all) => given[key] !== undefined && all.indexOf(key) === index);
   const args = keys.filter((key) => key.startsWith("arg:")).sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)));
-  const turns = [...keys.filter((key) => !key.startsWith("arg:")), ...args].map((key): Turn => (script, id) => {
+  const turns = [...keys.filter((key) => !key.startsWith("arg:")), ...args].map((key): [string, Turn] => [key, (script, id) => {
     if (key === "name") return setResult(script, id, given[key]);
     return key.startsWith("named:") ? setNamed(script, id, key.slice(6), given[key]) : setValue(script, id, key, given[key]);
-  });
+  }]);
   return through(`${start ?? entry.id.replace(/^own:/, "")}\n`, [...turns, ...ending]);
 }
 
@@ -85,6 +88,25 @@ export function finishEdit(ctx: Ctx, draft: Unfinished): Edit {
   if (around.length > 0 && isWrap(entry.id)) return wrap(script, around, { kind: entry.id, values: byCatalog(entry, values) });
   const statement = statementFor(entry, values, result);
   return "why" in statement ? refuse(statement.why) : insert(script, place, statement.text);
+}
+
+/** The first value of an unfinished step that can not be written; `null` when all of them can. */
+export function refusedIn(entry: CatalogStep, { values, result }: Pick<Unfinished, "values" | "result">): Refused | null {
+  if (entry.adds) return null;
+  const statement = statementFor(entry, values, result);
+  return "why" in statement ? statement : null;
+}
+
+/**
+ * Why this one value can not be written, whatever else will be filled in. The step may still need others,
+ * and they are taken as given here.
+ */
+export function whyRefused(entry: CatalogStep, values: Readonly<Record<string, string>>, key: string): string | null {
+  if (entry.adds || isWrap(entry.id) || values[key] === undefined) return null;
+  const place = key.startsWith("arg:") ? Number(key.slice(4)) : 0;
+  const before = Object.fromEntries(Array.from({ length: place }, (_, index) => [`arg:${index}`, values[`arg:${index}`] || "0"]));
+  const refused = refusedIn(entry, { values: { ...before, [key]: values[key] }, result: null });
+  return refused?.key === key ? refused.why : null;
 }
 
 /** Whether steps can be put into a block of this kind at all. Its condition is asked for only when they can. */

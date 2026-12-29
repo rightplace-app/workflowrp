@@ -24,15 +24,15 @@ export const Frame = memo(function Frame({ box, chosen }: { box: FrameBox; chose
 
 export const FrameHead = memo(function FrameHead({ box, chosen, alone, marked, label, aloud }: ItemProps<FrameBox>) {
   const typing = useTyping(box.id);
-  const spot = useSpot(box, typing);
+  const { body: _, ...typed } = useSpot(box, typing);
   return (
     <div
       className={classes("wf-frame__head", box.state && `wf-frame__head--${box.state}`, chosen && "wf-frame__head--chosen")}
       style={{ left: box.x + 1, top: box.y + 1, width: box.w - 2, height: box.head - 1 }}
-      {...itemOf(box.id, { chosen, label, aloud, depth: box.depth })} aria-expanded="true"
+      {...itemOf(box.id, { chosen, label, aloud, depth: box.depth, marked })} aria-expanded="true"
     >
       <div className="wf-card__icon"><Icon name={box.icon} size={14} /></div>
-      <Lines lines={box.lines} of={{ open: alone, marked, typing, spot }} />
+      <Lines lines={box.lines} of={{ open: alone, marked, ...typed }} />
       <Rails rails={box.rails} />
       {box.note && <div className="wf-card__text" style={{ left: 40, top: box.note.y }} title={box.note.full}>{box.note.lines.join("\n")}</div>}
       <FixLine fix={box.fix} />
@@ -50,17 +50,17 @@ export const FrameHead = memo(function FrameHead({ box, chosen, alone, marked, l
 /** Folded: a card that says in words what is in it. */
 export const Folded = memo(function Folded({ box, chosen, alone, marked, label, aloud }: ItemProps<FoldedBox>) {
   const typing = useTyping(box.id);
-  const spot = useSpot(box, typing);
+  const { body: _, ...typed } = useSpot(box, typing);
   return (
     <>
       <div className="wf-edge" style={{ left: box.x + 6, top: box.y + box.h, width: box.w - 12 }} aria-hidden="true" />
       <div className="wf-edge wf-edge--low" style={{ left: box.x + 12, top: box.y + box.h + 4, width: box.w - 24 }} aria-hidden="true" />
       <div
         className={classes("wf-card wf-card--folded", box.state && `wf-card--${box.state}`, chosen && "wf-card--chosen")}
-        style={{ left: box.x, top: box.y, width: box.w, height: box.h }} {...itemOf(box.id, { chosen, label, aloud, depth: box.depth })} aria-expanded="false"
+        style={{ left: box.x, top: box.y, width: box.w, height: box.h }} {...itemOf(box.id, { chosen, label, aloud, depth: box.depth, marked })} aria-expanded="false"
       >
         <div className="wf-card__icon"><Icon name={box.icon} size={14} /></div>
-        <Lines lines={box.lines} of={{ open: alone, marked, typing, spot }} />
+        <Lines lines={box.lines} of={{ open: alone, marked, ...typed }} />
         <Rails rails={box.rails} />
         <div className="wf-card__text" style={{ left: box.words.x, top: box.words.y }} title={box.words.full}>{box.words.lines.join("\n")}</div>
         <FixLine fix={box.fix} />
@@ -75,7 +75,7 @@ export const Folded = memo(function Folded({ box, chosen, alone, marked, label, 
   );
 }, isSameItem);
 
-const Sign = () => <span className="wf-warn" title="Something inside needs to be fixed"><Icon name="TriangleAlert" size={15} /></span>;
+export const Sign = () => <span className="wf-warn" title="Something inside needs to be fixed"><Icon name="TriangleAlert" size={15} /></span>;
 
 function FixLine({ fix }: { fix: { y: number; text: string } | null }) {
   if (!fix) return null;

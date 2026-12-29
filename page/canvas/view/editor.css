@@ -23,7 +23,8 @@
 .wf-head__button:hover { background: var(--wf-hover); }
 .wf-head__button--on, .wf-head__button--on:hover, .wf-head__button[data-state="open"] { background: var(--secondary); }
 /* The space at the sides of the name is only seen under the pointer: the name stands where the picture has it. */
-.wf-head__name-box { min-width: 48px; flex: 0 1 auto; margin: 0 -6px; }
+/* A long name gives way before the name of the part does: its tooltip has all of it. */
+.wf-head__name-box { min-width: 48px; flex: 0 1000 auto; margin: 0 -6px; }
 .wf-editor .wf-head__name { max-width: 100%; height: 24px; padding: 0 6px; border-radius: 5px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
 .wf-head__name:hover { background: var(--wf-hover); }
 .wf-head__path { flex: none; color: var(--muted-foreground); }
@@ -73,7 +74,7 @@
 .wf-swatch--read { box-shadow: inset 0 0 0 1.5px var(--ring); }
 .wf-swatch--both { background: var(--ring); box-shadow: inset 0 0 0 1.5px var(--ring), inset 0 0 0 3px var(--background); }
 .wf-list__rows { flex: 1; min-height: 0; position: relative; overflow: hidden auto; scrollbar-width: none; outline: 0; }
-.wf-list__rows:focus-visible:not([aria-activedescendant]) { box-shadow: inset 0 0 0 2px var(--ring); }
+.wf-list__rows:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
 .wf-list__all { position: relative; }
 .wf-list__sight { position: absolute; z-index: 1; left: 0; width: 3px; border-radius: 0 2px 2px 0; background: var(--wf-line); pointer-events: none; }
 .wf-list__none { margin: 0; padding: 12px; color: var(--muted-foreground); }
@@ -107,9 +108,9 @@
 
 /* ------------------------------------------------- it cannot be read */
 
-.wf-note { position: absolute; z-index: 8; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 24px); height: 40px; padding: 0 14px 0 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--popover); color: var(--popover-foreground); white-space: nowrap; box-shadow: 0 6px 20px rgb(0 0 0 / 24%); }
+.wf-note { position: absolute; z-index: 8; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 24px); min-height: 40px; padding: 8px 14px 8px 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--popover); color: var(--popover-foreground); box-shadow: 0 6px 20px rgb(0 0 0 / 24%); }
 .wf-note__icon { flex: none; color: var(--destructive); }
-.wf-note__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wf-note__text { min-width: 0; }
 .wf-note b { font-weight: 600; }
 
 .wf-problem { flex: none; width: 360px; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--header-border); background: var(--background); }

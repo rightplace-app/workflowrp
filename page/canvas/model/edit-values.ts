@@ -9,14 +9,16 @@
  */
 import { argsFrom, argsOf, argsTo, bracketsOf, isArg, takesArgs } from "./edit-args.ts";
 import type { Arg } from "./edit-args.ts";
-import { called, finish, indentAt, NO_STEP, refuse, unchanged } from "./edit-base.ts";
+import { called, finish, indentAt, inTurn, NO_STEP, refuse, unchanged } from "./edit-base.ts";
 import type { Trial } from "./edit-base.ts";
-import { asName, asWritten, BAD_NAME, isPlainName, whyNot } from "./edit-text.ts";
+import { isOpen, mendStep } from "./edit-mend.ts";
+import { callsOf, touchedBy } from "./edit-names.ts";
+import { asName, asWritten, BAD_NAME, isPlainName, whyNoPlainName, whyNot } from "./edit-text.ts";
 import { at, bare, both, CANNOT, fill, labelOf, nameOf, write } from "./edit-write.ts";
 import type { Said } from "./edit-write.ts";
 import { readValue } from "./expr.ts";
 import { findStep, textOf } from "./read.ts";
-import type { Edit, Script, Span, Splice, Step } from "./types.ts";
+import type { Edit, Script, Slot, Span, Splice, Step } from "./types.ts";
 
 export { setName, setResult, setWayName } from "./edit-results.ts";
 export type { NamePlace } from "./edit-results.ts";
@@ -154,7 +156,7 @@ const SETTINGS: Record<string, { fits: (text: string, type: string | undefined) 
 /** What this place can hold beyond "one value"; the reason when the text is not that. */
 function whyNotHere(step: Step, key: string, text: string): string | null {
   if (text === "") return "A value is missing here.";
-  if (key === "alias") return isPlainName(text) ? null : BAD_NAME;
+  if (key === "alias") return isPlainName(text) ? null : whyNoPlainName(text);
   if (key === "stream") return text === "stream" ? null : NO_VALUE;
   const type = readValue(text)?.type;
   const setting = step.kind === "think" ? SETTINGS[key] : undefined;
@@ -183,12 +185,14 @@ export function setValue(script: Script, stepId: string, key: string, typed: str
   if (way) return setCondition(script, stepId, Number(way[1]), typed);
   if (key === "cond" && step.kind === "if") return setCondition(script, stepId, 0, typed);
   if (key === "text" && hasLines(step)) return setLines(script, step, typed);
-  const text = asWritten(typed);
-  const label = `Value of ${called(step)} changed`;
   const slot = step.slots.find((one) => one.key === key);
+  const text = slot && isArg(key) ? withoutDouble(script, slot, asWritten(typed)) : asWritten(typed);
+  const label = `Value of ${called(step)} changed`;
   if (slot && slot.span.from < slot.span.to && textOf(script, slot.span) === text) return unchanged(script, label);
   const why = whyNotHere(step, key, text);
   if (why) return refuse(why);
+  if (key === "text" && isOpen(step)) return intoLines(script, step, label, text);
+  if (key === "alias" && slot) return renameAlias(script, step, slot, text);
   if (!slot) return newValue(script, step, key, text);
   const ways = (key === "event" || key === "alias" ? [text] : both(text)).map((value) => [fill(script, slot.span, value)]);
   // `set $x [1, 2]`: behind a name a "[" says which place in it is meant. With "as" between them it is a list.
@@ -203,6 +207,31 @@ export function setValue(script: Script, stepId: string, key: string, typed: str
   return write(script, step, label, ways, (saying) => {
     saying.values = saying.values.map(([name, old]): Said => (name === key ? [name, text] : [name, old]));
   }, accept);
+}
+
+/** `log (math.add 1 2)`: the brackets stand around the value already. Who types them, too, does not mean two pairs. */
+function withoutDouble(script: Script, { span }: Slot, text: string): string {
+  const expr = readValue(text);
+  const isInside = script.text[span.from - 1] === "(" && script.text[span.to] === ")";
+  return isInside && expr?.type === "group" && textOf(script, span)[0] !== "(" ? text.slice(expr.inner.span.from, expr.inner.span.to) : text;
+}
+
+/** What is said to a model or remembered stands on lines of its own. Written behind the first word it is moved there. */
+function intoLines(script: Script, step: Step, label: string, text: string): Edit {
+  const expr = readValue(text);
+  return inTurn(script, label, [(now) => mendStep(now, step.id), (now) => setLines(now, findStep(now, step.id)!, expr?.type === "text" ? expr.value : text)]);
+}
+
+/** Another name for a file, with every call of its functions: `g.run` becomes `p.run`. */
+function renameAlias(script: Script, step: Step, slot: Slot, text: string): Edit {
+  const old = textOf(script, slot.span);
+  const others = script.parts.flatMap((part) => part.list.items).flatMap((item) => (item.type === "step" && item.kind === "import" && item.id !== step.id ? item.slots.filter((one) => one.key === "alias").map((one) => textOf(script, one.span)) : []));
+  if (others.includes(text)) return refuse(`Another file is called "${text}" here already. Nothing was changed.`);
+  // With two files of one name nobody can say whose functions are called.
+  const calls = others.includes(old) ? [] : callsOf(script).modules.filter((spot) => spot.name === old);
+  const splices = [slot.span, ...calls.map((spot) => spot.span)].map((span) => ({ span, text }));
+  const proof = (after: Script) => textOf(after, findStep(after, step.id)!.slots.find((one) => one.key === "alias")!.span) === text && callsOf(after).modules.filter((spot) => spot.name === text).length >= calls.length;
+  return finish(script, { label: calls.length === 0 ? `Value of ${called(step)} changed` : `"${old}" renamed to "${text}" in all steps`, splices, changed: touchedBy(script, splices), proof });
 }
 
 /** Behind the value with one of these keys, the first that is there. */

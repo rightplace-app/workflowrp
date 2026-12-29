@@ -7,14 +7,20 @@ import { findStep } from "../../model/read.ts";
 import type { Script } from "../../model/types.ts";
 
 /** The names to mark on one step, each with a blank before and behind it; "" for none. A plain text, so that it is quickly compared. */
-export interface Marked { made: string; read: string }
+export interface Marked {
+  made: string;
+  read: string;
+  /** What the pointer shows here: for the word at this place, or without one for the whole step. */
+  tip?: string;
+  at?: string;
+}
 
 export const NONE: Marked = { made: "", read: "" };
 
 /** Gives for a step, or for the card a function begins with, what is marked on it. */
 export type Marks = (id: string) => Marked;
 
-const joined = (names: Iterable<string> | undefined): string => {
+export const joined = (names: Iterable<string> | undefined): string => {
   const all = [...new Set(names)];
   return all.length > 0 ? ` ${all.join(" ")} ` : "";
 };
@@ -42,6 +48,8 @@ export function marksOf(script: Script, chosen: readonly string[], finding: stri
 
 /** The places where a step gives a name to something. Everywhere else a name is read. */
 const MAKES = /^(name|key|error|result|\d+:name:\d+|\d+:result)$/;
+
+export const isMadeAt = (key: string): boolean => MAKES.test(key);
 
 /** Whether this value is marked, and as what. `inputs`: it stands on the first card of a function, where all names are what it gets. */
 export function markOf(word: { t: string; s: string; full?: string; code?: string; key?: string }, { made, read }: Marked, inputs = false): "" | "made" | "read" {

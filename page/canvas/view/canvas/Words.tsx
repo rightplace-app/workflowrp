@@ -2,12 +2,15 @@
 import { memo } from "react";
 import type { Box, TextLine, Word } from "../../layout/types.ts";
 import type { Typing } from "../../state/types.ts";
+import { heldAt } from "../../state/values.ts";
 import { ValueInput } from "../values/ValueInput.tsx";
 import { useDesk } from "./context.ts";
 import { fieldIn } from "./field-spot.ts";
 import type { FieldSpot } from "./field-spot.ts";
 import { markOf } from "./marks.ts";
 import type { Marked } from "./marks.ts";
+import { placeOf } from "./pointed.ts";
+import { typedBody, typedIn } from "./typed.ts";
 
 const PILL = { n: "wf-pill--name", v: "wf-pill--value", g: "wf-pill--gap" };
 
@@ -20,29 +23,56 @@ export interface WordsOf {
   inputs?: boolean;
   typing: Typing | null;
   spot: FieldSpot | null;
+  /** What is typed in the panel, where the card says something else; `null` for a word that gives its place to it. */
+  typed: ReadonlyMap<Word, { text: string; spot: FieldSpot } | null>;
 }
 
-/** Where the field stands in this box, when one types on the card. When one types in the panel, the card says there what is typed. */
-export function useSpot(box: Box, typing: Typing | null): FieldSpot | null {
-  const { measure } = useDesk();
-  return typing ? fieldIn(box, typing.at, typing.text, measure) : null;
+const NOTHING_TYPED: WordsOf["typed"] = new Map();
+
+const wordsIn = (box: Box, step: string): Word[] => [
+  ...("lines" in box ? box.lines.flatMap((line) => line.words) : []),
+  ...(box.kind === "card" ? box.rows.filter((row) => row.to === undefined).map((row) => row.word) : []),
+  ...(box.kind === "set" ? box.rows.filter((row) => row.id === step).flatMap((row) => [row.name, row.value]) : []),
+  ...(box.kind === "card" && box.result ? [box.result.word] : []),
+];
+
+/**
+ * Where the field stands in this box, when one types on the card. When one types in the panel, the card
+ * says what will stand there once one leaves the field: `typed` for its words, `body` for its long text.
+ */
+export function useSpot(box: Box, typing: Typing | null): Pick<WordsOf, "typing" | "spot" | "typed"> & { body: string | null } {
+  const { editor, measure } = useDesk();
+  if (!typing) return { typing, spot: null, typed: NOTHING_TYPED, body: null };
+  if (typing.where === "card") return { typing, spot: fieldIn(box, typing.at, typing.text, measure), typed: NOTHING_TYPED, body: null };
+  const { step, key } = typing.at;
+  const preview = editor.preview();
+  const was = preview && heldAt({ ctx: editor.ctx(), unfinished: editor.get().unfinished }, { step, key });
+  if (!preview || !was) return { typing, spot: null, typed: NOTHING_TYPED, body: null };
+  const typed = new Map<Word, { text: string; spot: FieldSpot } | null>();
+  for (const [word, now] of typedIn(wordsIn(box, step), typing.at, preview, was.text)) {
+    const text = now?.replace(/\s+/g, " ") ?? "";
+    const spot = text === "" ? null : fieldIn(box, { step, key, ...(word.path ? { path: word.path } : {}) }, text, measure);
+    // "" takes the value away.
+    if (spot || text === "") typed.set(word, spot && { text, spot: { ...spot, word } });
+  }
+  return { typing, spot: null, typed, body: box.kind === "card" && box.body ? typedBody(box.body.full, typing.at, preview, was.text) : null };
 }
 
-function titleOf(word: Word, mark: "" | "made" | "read"): string | undefined {
+function titleOf(word: Word, mark: "" | "made" | "read", { at, tip }: Marked): string | undefined {
+  if (at !== undefined && word.key !== undefined && at === placeOf(word)) return [word.full ?? "", tip].filter(Boolean).join("\n");
   const why = mark === "made" ? "Made here, for the chosen step" : mark === "read" ? "Comes from the chosen step" : "";
   return [word.full ?? "", why].filter(Boolean).join("\n") || undefined;
 }
 
 export function WordView({ word, of }: { word: Word; of: WordsOf }) {
-  const { typing, spot, open, marked, inputs } = of;
-  if (typing && spot?.word === word) {
-    if (typing.where === "card") return <FieldInPlace typing={typing} spot={spot} />;
-    // What was changed elsewhere meanwhile is what the script says now. The panel asks which of the two counts.
-    if (!typing.fresh && !typing.outside && typing.text.trim() !== "" && word.key) return <TypedInPlace typing={typing} spot={spot} />;
-  }
+  const { typing, spot, typed, open, marked, inputs } = of;
+  if (typing && spot?.word === word) return <FieldInPlace typing={typing} spot={spot} />;
   const tight = word.tight ? " wf-word--tight" : "";
-  if (word.t === "b") return <span className={`wf-word wf-word--bold${tight}`}>{word.s}</span>;
-  if (word.t === "w" && !word.key) return <span className={`wf-word${tight}`}>{word.s}</span>;
+  const now = typed.get(word);
+  if (now === null) return <span className={`wf-word wf-word--gone${tight}`} style={{ width: word.w }} />;
+  if (now) return <TypedInPlace {...now} />;
+  if (word.t === "b") return <span className={`wf-word wf-word--bold${tight}`} title={word.full}>{word.s}</span>;
+  if (word.t === "w" && !word.key) return <span className={`wf-word${tight}`} title={word.full}>{word.s}</span>;
   const mark = markOf(word, marked, inputs);
   // The panel has the cursor: the card shows which value it is.
   const isTyped = typing?.where === "panel" && typing.at.key === word.key && (typing.at.path ?? []).join() === (word.path ?? []).join();
@@ -50,7 +80,7 @@ export function WordView({ word, of }: { word: Word; of: WordsOf }) {
   return (
     <span
       className={(word.t === "w" ? "wf-word" : `wf-pill ${PILL[word.t]}`) + tight + (mark ? ` wf-pill--${mark}` : "") + (isTyped ? " wf-pill--typed" : "")}
-      data-key={word.key} data-path={word.path?.join()} title={titleOf(word, mark)} {...press}
+      data-key={word.key} data-path={word.path?.join()} title={titleOf(word, mark, marked)} {...press}
     >
       {word.s}
     </span>
@@ -68,9 +98,8 @@ function FieldInPlace({ typing, spot }: { typing: Typing; spot: FieldSpot }) {
 }
 
 /** One text, shown in two places: the words beside it stay where they are, so a longer one lies over them. */
-function TypedInPlace({ typing, spot: { word, w, shift } }: { typing: Typing; spot: FieldSpot }) {
-  const { editor, measure } = useDesk();
-  const text = editor.rows()[typing.row]?.text ?? typing.text;
+function TypedInPlace({ text, spot: { word, w, shift } }: { text: string; spot: FieldSpot }) {
+  const { measure } = useDesk();
   const isLonger = measure(text, false) + 12 > word.w;
   return (
     <span className="wf-spot" style={{ width: word.w }}>

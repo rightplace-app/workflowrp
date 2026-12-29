@@ -114,3 +114,6 @@ export function keyAt(object: string, index: number): string {
 
 /** `{[$name]: 1}`: this name is worked out when the workflow runs. */
 export const isWorkedOut = (whole: string, entry: { keySpan: { from: number } }): boolean => whole[entry.keySpan.from] === "[";
+
+/** What the field for a name shows: the blanks one has typed around it as well, as long as it is still that name. */
+export const withBlanks = (key: string, typed: string): string => (typed.trim() === key ? typed : key);

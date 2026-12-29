@@ -16,6 +16,7 @@ import type { Typing } from "../../state/types.ts";
 import { useEditor } from "../../state/use-editor.ts";
 import { heldAt, isNamePlace, readings, shown } from "../../state/values.ts";
 import type { Held } from "../../state/values.ts";
+import { isMac } from "../canvas/keys.ts";
 import { Icon } from "../Icon.tsx";
 import { Thumb } from "../Thumb.tsx";
 import { Message } from "./Message.tsx";
@@ -25,7 +26,7 @@ import { placeList, TALLEST } from "./place.ts";
 import type { Box, Size } from "./place.ts";
 import { renaming, RenameFoot, RenamePlaces } from "./RenamePlaces.tsx";
 import { entryOfSpot, KEEP, unsavedAt } from "./spots.ts";
-import { KEEP_FOCUS } from "./ValueInput.tsx";
+import { hasLines, KEEP_FOCUS } from "./ValueInput.tsx";
 
 export interface ValueListProps {
   editor: CanvasEditor;
@@ -116,7 +117,7 @@ export function ValueList({ editor, ctx, anchor, bounds, beside, gap }: ValueLis
       <div ref={foot}>
         {names ? <RenameFoot editor={editor} places={names} row={rows[typing.row]} /> : (
           <div className="wf-value-list__foot">
-            {rows.length > 0 && <span><kbd>↩</kbd>Take it</span>}<span><kbd>Tab</kbd>Next value</span><span><kbd>Esc</kbd>Back</span>
+            {rows.length > 0 && <span><kbd>{hasLines(ctx, { unfinished }, typing.at) ? (isMac ? "⌘ ↩" : "Ctrl ↩") : "↩"}</kbd>Take it</span>}<span><kbd>Tab</kbd>Next value</span><span><kbd>Esc</kbd>Back</span>
           </div>
         )}
       </div>
@@ -125,8 +126,8 @@ export function ValueList({ editor, ctx, anchor, bounds, beside, gap }: ValueLis
 }
 
 /** Why Enter would not take what stands there now. Said while one types, for one who is still typing it is a help. */
-function whyNow(typing: Typing, held: Held): string {
-  if (typing.fresh || typing.text.trim() === "" || held.plain || isNamePlace(held) || /^\$[\w.]*$/.test(typing.text.trim())) return "";
+export function whyNow(typing: Typing, held: Held): string {
+  if (typing.fresh || typing.text.trim() === "" || held.plain || isNamePlace(held) || (!held.written && /^\$[\w.]*$/.test(typing.text.trim()))) return "";
   return readings(typing.text, held).why;
 }
 

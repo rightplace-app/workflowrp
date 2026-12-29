@@ -25,12 +25,15 @@ const NONE: ReadonlySet<string> = new Set();
 export function PartForm({ editor, ctx, part }: { editor: CanvasEditor; ctx: Ctx; part: Part }) {
   const at = (key: string) => ({ step: part.id, key });
   const isEmpty = countSteps(part) === 0;
+  // Nothing in a script tells the two apart but that one of them comes first.
+  const [first, second] = part.list.items;
+  const next = part.kind === "main" && first?.type === "section" && second?.type === "section" ? second.text.split("\n")[0] : null;
   return (
     <>
       <Section>
         <div className="wf-panel__problems">{problemsOfPart(part, ctx).map((text) => <Message key={text} kind="warn">{text}</Message>)}</div>
         {part.kind !== "main" && <WordsField editor={editor} ctx={ctx} at={at("name")} label={part.kind === "on" ? "Name of the event" : "Name"} />}
-        <WordsField editor={editor} ctx={ctx} at={at("note")} label="What it is for" empty="In one or two sentences" />
+        <WordsField editor={editor} ctx={ctx} at={at("note")} label="What it is for" empty="In one or two sentences" help={next ? `If this is emptied, the heading “${next}” takes its place: the first words of a script say what it is for.` : undefined} />
         {part.kind === "def" && <Inputs editor={editor} ctx={ctx} part={part} />}
         {part.kind === "on" && <Sent ctx={ctx} part={part} />}
       </Section>

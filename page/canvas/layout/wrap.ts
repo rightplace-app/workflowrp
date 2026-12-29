@@ -231,14 +231,21 @@ export function arrange(tests: readonly Test[], first: number, rest: number, x: 
   return { lines, rails: [...rails.values()], h: top - y };
 }
 
-/** The label on the line of a way: one line, or one for each test. Brackets stay as they are written. */
-export function labelLines(atoms: readonly Atom[], width: number, measure: Measure): Word[][] {
-  const words = wordsOf(atoms, measure);
-  if (widthOf(words) <= width) return [words];
-  const tests: Atom[][] = [[]];
-  for (const atom of atoms) {
-    if (isJoin(atom)) tests.push([]);
-    tests[tests.length - 1].push(atom);
-  }
-  return tests.flatMap((test) => wrapWords(wordsOf(test, measure), width, width, measure));
+/** All of a sentence, as one reads it. */
+const textOf = (words: readonly Word[]): string => words.map((word, index) => (index === 0 || word.tight ? "" : " ") + (word.full ?? word.s)).join("");
+
+/** The label on the line of a way. `w`: how far its longest line goes. `full` when it does not say all. */
+export interface LabelShape extends Arranged { w: number; full?: string }
+
+/**
+ * It says its tests as the head of a frame does. When `width` is too narrow for them it may grow up to
+ * `most`, so that no test is broken in two.
+ */
+export function labelShape(atoms: readonly Atom[], width: number, most: number, x: number, y: number, measure: Measure): LabelShape {
+  const tests = testsOf(atoms, measure);
+  const room = Math.min(most, Math.max(width, roomFor(tests, 0, 0)));
+  const shape = arrange(tests, room, room, x, y, measure);
+  const w = Math.max(...shape.lines.map((line) => line.x - x + widthOf(line.words)));
+  const isWhole = tests.filter((test) => !test.rest).length <= TESTS || shape.lines.length === 1;
+  return { ...shape, w, ...(isWhole && shape.lines.every((line) => line.words.every((word) => word.full === undefined)) ? {} : { full: textOf(wordsOf(atoms, measure)) }) };
 }

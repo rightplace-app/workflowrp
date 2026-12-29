@@ -1,6 +1,7 @@
 /** The card of a step, and the card a part begins with. All sizes come from the layout; nothing here changes them. */
 import { memo } from "react";
 import type { CardBox } from "../../layout/types.ts";
+import { wrapText } from "../../layout/wrap.ts";
 import { Icon } from "../Icon.tsx";
 import { useDesk, useTyping } from "./context.ts";
 import { classes, isSameItem, itemOf } from "./item.ts";
@@ -10,21 +11,27 @@ import type { WordsOf } from "./Words.tsx";
 
 export const Card = memo(function Card({ box, chosen, alone, marked, label, aloud }: ItemProps<CardBox>) {
   const typing = useTyping(box.id);
-  const spot = useSpot(box, typing);
+  const { measure } = useDesk();
+  const { body, ...typed } = useSpot(box, typing);
+  const { spot } = typed;
   const isStart = box.shape === "start";
-  const of: WordsOf = { open: alone && !isStart, marked, inputs: isStart, typing, spot };
+  const of: WordsOf = { open: alone && !isStart, marked, inputs: isStart, ...typed };
   return (
     <div
       className={classes("wf-card", box.shape !== "step" && `wf-card--${box.shape}`, box.state && `wf-card--${box.state}`, chosen && "wf-card--chosen")}
-      style={{ left: box.x, top: box.y, width: box.w, height: box.h }} {...itemOf(box.id, { chosen, label, aloud, depth: box.depth })}
+      style={{ left: box.x, top: box.y, width: box.w, height: box.h }} {...itemOf(box.id, { chosen, label, aloud, depth: box.depth, marked })}
     >
       <div className="wf-card__icon"><Icon name={box.icon} size={14} /></div>
       <Lines lines={box.lines} of={of} />
-      {box.body && <div className="wf-card__body" style={{ top: box.body.y, height: box.body.h }} title={box.body.full}>{box.body.lines.join("\n")}</div>}
+      {box.body && (
+        <div className={classes("wf-card__body", body !== null && "wf-card__body--typed")} style={{ top: box.body.y, height: box.body.h }} title={body ?? box.body.full}>
+          {(body === null ? box.body.lines : wrapText(body, box.w - 68, box.body.lines.length, measure)).join("\n")}
+        </div>
+      )}
       {box.note && <div className="wf-card__text" style={{ left: 40, top: box.note.y }} title={box.note.full}>{box.note.lines.join("\n")}</div>}
       {box.rows.map((row, index) => (
         <div key={index} className="wf-card__row" style={{ top: row.y }}>
-          <span className="wf-card__label">{row.label}</span>
+          <span className="wf-card__label" title={row.full}>{row.label}</span>
           {row.to !== undefined
             ? <Link to={row.to} step={row.step} icon={row.icon} left={40 + row.labelW} text={row.word.s} full={row.word.full} />
             : <span className="wf-card__value" style={{ left: 40 + row.labelW }}><WordView word={row.word} of={of} /></span>}

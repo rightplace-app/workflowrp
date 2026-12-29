@@ -24,7 +24,7 @@ export function Fold({ title, hint, open, onOpen, children }: { title: string; h
       <h4 className="wf-panel__fold-head">
         <button type="button" className="wf-panel__fold" aria-expanded={open} onClick={() => onOpen(!open)}>
           <span>{title}</span>
-          <span className="wf-panel__hint">{open ? "" : hint}</span>
+          <span className="wf-panel__hint" title={open ? undefined : hint}>{open ? "" : hint}</span>
           <Icon name={open ? "ChevronDown" : "ChevronRight"} size={15} />
         </button>
       </h4>

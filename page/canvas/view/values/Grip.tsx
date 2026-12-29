@@ -16,6 +16,8 @@ export interface GripProps {
   disabled?: boolean;
   title?: string;
   onMove(from: number, to: number): void;
+  /** For rows that stand in groups: what one press of an arrow key does. It gives the place the row has then, `null` when it did not move. */
+  onStep?(from: number, by: 1 | -1): number | null;
 }
 
 /** The rows that belong together carry `data-wf-row`, inside of one element with `data-wf-rows`. */
@@ -30,7 +32,7 @@ const placeAt = (rows: readonly HTMLElement[], y: number): number => rows.filter
   return top + height / 2 < y;
 }).length;
 
-export function Grip({ label, index, count, disabled = false, title, onMove }: GripProps) {
+export function Grip({ label, index, count, disabled = false, title, onMove, onStep }: GripProps) {
   const [drag, setDrag] = useState<{ before: number } | null>(null);
   const pointer = useRef<number | null>(null);
   const mark = (grip: Element, before: number | null) => {
@@ -71,13 +73,15 @@ export function Grip({ label, index, count, disabled = false, title, onMove }: G
       end(event.currentTarget);
       return;
     }
-    const to = event.key === "ArrowUp" ? index - 1 : event.key === "ArrowDown" ? index + 1 : -1;
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     event.preventDefault();
     event.stopPropagation();
-    if (to < 0 || to >= count || disabled) return;
+    if (disabled) return;
+    const by = event.key === "ArrowUp" ? -1 : 1;
     const around = event.currentTarget.closest("[data-wf-rows]");
-    onMove(index, to);
+    const to = onStep ? onStep(index, by) : index + by;
+    if (to === null || to < 0 || to >= count) return;
+    if (!onStep) onMove(index, to);
     // The focus goes along with the row, so that the next press moves the same one.
     setTimeout(() => {
       if (around) [...around.querySelectorAll<HTMLElement>("[data-wf-row]")].filter((row) => row.closest("[data-wf-rows]") === around)[to]?.querySelector<HTMLElement>("[data-wf-grip]")?.focus();

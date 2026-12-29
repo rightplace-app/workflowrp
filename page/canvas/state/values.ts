@@ -6,12 +6,12 @@
 import { entryOf, valueAt } from "../model/catalog.ts";
 import type { ValueType } from "../model/catalog.ts";
 import {
-  addSection, addWay, asName, asText, childrenOf, guess, removeSection, removeValue, renameName, renamePart, replaceStep, replaceTest, setDescription, setName, setNamed, setNote,
-  setParams, setResult, setSection, setTitle, setValue, setWayName, statementText, whyNot,
+  addSection, addWay, asName, asText, childrenOf, guess, purposeOf, removePurpose, removeValue, renameName, renamePart, replaceStep, replaceTest, setDescription, setName, setNamed, setNote,
+  setParams, setResult, setSection, setTail, setTitle, setValue, setWayName, statementText, tailText, whyNot,
 } from "../model/edit.ts";
 import type { Edit, Guess } from "../model/edit.ts";
 import { NO_STEP, refuse } from "../model/edit-base.ts";
-import { asWritten, BAD_NAME } from "../model/edit-text.ts";
+import { asWritten, BAD_NAME, endsInDot, whyNoValueName } from "../model/edit-text.ts";
 import { draftFields, fieldsOf, resultField } from "../model/fields.ts";
 import type { Field } from "../model/fields.ts";
 import { itemOf, saidBy } from "../model/identity.ts";
@@ -80,6 +80,8 @@ function inStep(ctx: Ctx, step: Step, key: string): Held | null {
   const mark = (...names: string[]) => step.marks.find((one) => names.includes(one.name));
   const said = (one: ReturnType<typeof mark>) => one && (one.text ?? one.args);
   if (key === "note") return words(step.note?.text ?? "");
+  // The comment behind the step. It can be changed where there is one; a new one goes into the note.
+  if (key === "tail") return step.tail ? words(tailText(ctx.script, step)!) : null;
   if (key === "desc") return words(said(mark("desc", "description")) ?? "");
   if (key === "title") {
     const slot = step.slots.find((one) => one.key === "title")?.expr;
@@ -128,7 +130,7 @@ function inside(whole: Held, path: readonly number[]): Held | null {
 export function statementOf(desk: Desk, at: ValueAt): string | null {
   if (desk.unfinished.some((one) => one.id === at.step)) return "";
   const step = findStep(desk.ctx.script, at.step);
-  if (step && !["note", "title", "desc"].includes(at.key)) return saidBy(desk.ctx.script, step);
+  if (step && !["note", "tail", "title", "desc"].includes(at.key)) return saidBy(desk.ctx.script, step);
   // A note is no part of the statement: it alone counts.
   return heldAt(desk, { step: at.step, key: at.key })?.text ?? null;
 }
@@ -160,6 +162,19 @@ const takesText = ({ text, type, plain, choices }: Held): boolean =>
 /** Whether a field is empty. Blanks alone are not nothing where a text can stand: a list is put together with `", "`, a line is split at `" "`. */
 export const isNothing = (typed: string, held: Held): boolean => typed === "" || (typed.trim() === "" && !takesText(held));
 
+const MISSING = "A value is missing here.";
+
+/** What an emptied field writes: `null` takes the value away. A text that has to stand there can be one without letters. */
+export function emptied(held: Held): { text: string | null } | string {
+  if (held.removable) return { text: null };
+  if (held.plain) return { text: "" };
+  const was = readValue(held.text);
+  return was?.type === "text" && canBeEmpty(held) ? { text: `${was.quote}${was.quote}` } : MISSING;
+}
+
+/** Whether `""` can stand here. */
+export const canBeEmpty = (held: Held): boolean => takesText(held) && !held.written;
+
 export interface Reading {
   /** Everything it can stand for, the best first. */
   list: Guess[];
@@ -180,6 +195,12 @@ const NEEDS: Partial<Record<ValueType, string>> = {
   condition: "This is not a condition yet. One looks like $count > 0.",
 };
 
+const WRITTEN_LIST = "Only a list that is written out can stand here, such as [\"Yes\", \"No\"], and no name.";
+
+/** `0.`, `-`, `1,5`: digits, but no number the language can read. */
+const isHalfNumber = (typed: string): boolean => /^-?[\d.,\s]*$/.test(typed) && readValue(typed) === null;
+const whyNoNumber = (typed: string): string => (/^-?\d*\.?$/.test(typed) ? "This number is not finished: a digit is missing." : "This is not a number the language can read. It has a dot before its decimals, and nothing else between its digits: 1000.5.") + " Choose \"Text\" when it is meant as a text.";
+
 /** Whether somebody seems to be in the middle of a list, an object, a formula or a text with quotes. */
 const isHalf = (typed: string): boolean => /^[[{"'`]/.test(typed) || (/\$[A-Za-z_(]/.test(typed) && /^(?:[$(!-]|not\b)/.test(typed));
 
@@ -192,8 +213,12 @@ export function readings(typed: string, held: Held): Reading {
   const was = held.text === "" ? null : readValue(held.text);
   const own: Guess = { kind: "text", text: asText(typed, was?.type === "text" ? was.quote : undefined) };
   const bare = asText(typed);
-  let list = guess(typed).map((one) => (one.text === bare ? own : one));
   const raw = typed.trim();
+  // `range 1 10` gives a list, and the function that is called here already can be called again.
+  const old = was?.type === "group" ? was.inner : was;
+  let list = guess(typed, ["range", ...(old?.type === "call" ? [old.name] : [])]).map((one) => (one.text === bare ? own : one));
+  // Two quotes with nothing between them: this is how one writes a text without letters.
+  if (raw === '""' && held.choices.length === 0 && (takesText(held) || held.written) && held.type !== "list") return { list: [{ kind: "text", text: raw }], first: { kind: "text", text: raw }, why: "" };
   if (/\$[A-Za-z_]/.test(raw) && list[0].kind !== "name" && !own.text.startsWith("`")) {
     const filled = asText(typed, "`");
     if (whyNot(filled) === null) list.push({ kind: "text", text: filled });
@@ -210,13 +235,16 @@ export function readings(typed: string, held: Held): Reading {
   if (was?.type === "text" ? list[0]?.kind !== "name" : isText && list[0]?.kind !== "name" && list[0]?.kind !== "text") lead((one) => one === own);
   if (fits) lead((one) => fits.includes(one.kind));
   if (was?.type === "flag" || held.type === "flag") lead((one) => one.kind === "flag");
-
-  const reads = readValue(asWritten(typed)) !== null;
   const built = was !== null && !["text", "number", "name", "flag", "empty"].includes(was.type);
+  if (built && was.type !== "list" && was.type !== "object" && list[0]?.kind === "text") lead((one) => one.kind === "formula");
+
+  if (/^\$\S*$/.test(raw) && endsInDot(raw)) return { list, first: null, why: whyNoValueName(raw, true) };
+  if (was?.type === "number" && isHalfNumber(raw)) return { list, first: null, why: whyNoNumber(raw) };
+  const reads = readValue(asWritten(typed)) !== null && !endsInDot(raw);
   const [best] = list;
   // `{state: draft}` can be read, but would call something named "draft".
   if (fits && reads && list.every((one) => one.kind === "text") && /[\s[{(]/.test(raw)) return { list, first: null, why: "A word in it stands alone. A text needs quotes around it, a name begins with \"$\"." };
-  if (!best) return { list, first: null, why: (held.type === "list" && !reads ? whyNot(typed) : null) ?? NEEDS.list! };
+  if (!best) return { list, first: null, why: (!reads ? whyNot(typed) : null) ?? WRITTEN_LIST };
   if (fits && !fits.includes(best.kind)) return { list, first: null, why: (!reads && (isHalf(raw) || built) ? whyNot(typed) : null) ?? NEEDS[held.type]! };
   if (!isText && !reads && (isHalf(raw) || built)) return { list, first: null, why: whyNot(typed) ?? NEEDS.condition! };
   const { choices } = held;
@@ -232,6 +260,7 @@ export const takesPath = (key: string): boolean => key === "name" || key === "re
 
 /** What was typed as a name; `null` when it can not be one. */
 export const nameFrom = (typed: string, key: string): string | null => asName(typed, takesPath(key));
+export const whyNoNameFrom = (typed: string, key: string): string => whyNoValueName(typed, takesPath(key));
 
 /* -------------------------------------------------------------- writing it */
 
@@ -251,6 +280,7 @@ export function editOf(ctx: Ctx, at: ValueAt, text: string | null): Edit {
   }
   switch (key) {
     case "note": return setNote(script, id, text);
+    case "tail": return setTail(script, id, text);
     case "title": return setTitle(script, id, text);
     case "desc": return setDescription(script, id, text);
     case "code": return replaceStep(script, id, text ?? "");
@@ -272,8 +302,8 @@ function otherEdit(script: Script, { step: id, key }: ValueAt, text: string | nu
   if (key === "name") return renamePart(script, id, text ?? "");
   if (key === "note" && part.kind !== "main") return setNote(script, id, text);
   if (key === "note") {
-    const [first] = part.list.items;
-    if (first?.type === "section") return (text ?? "").trim() === "" ? removeSection(script, first.id) : setSection(script, first.id, text!);
+    const purpose = purposeOf(script);
+    if (purpose) return (text ?? "").trim() === "" ? removePurpose(script) : setSection(script, purpose.id, text!);
     return addSection(script, { list: part.list.id, at: 0 }, text ?? "");
   }
   const index = Number(/^param:(\d+)$/.exec(key)?.[1] ?? NaN);

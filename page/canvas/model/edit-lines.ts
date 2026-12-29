@@ -5,12 +5,13 @@
  * together. Around them only empty lines are touched: one is added where a comment would otherwise
  * become the note of the next step, and one is taken away where two would be left.
  */
-import { blanksAbove, blanksBelow, behindMark, calledAll, finish, indentAt, inTurn, lineEnd, lineStart, NO_PLACE, NO_STEP, read, refuse, shifted, shifts, unchanged } from "./edit-base.ts";
+import { blanksAbove, blanksBelow, behindMark, called, finish, indentAt, inTurn, lineEnd, lineStart, NO_PLACE, NO_STEP, read, refuse, shifted, shifts, unchanged } from "./edit-base.ts";
 import type { Turn } from "./edit-base.ts";
 import { insideOf, isBare, openings, ownLine } from "./edit-open.ts";
 import { applySplices } from "./edit-splices.ts";
 import { thingsOf, wordsOf } from "./identity.ts";
 import type { Thing } from "./identity.ts";
+import { doneTo } from "./names.ts";
 import { findStep, listsOf, placeOfStep, stepsOf, textOf } from "./read.ts";
 import type { Edit, Item, List, Place, Script, Span, Splice, Step } from "./types.ts";
 
@@ -127,7 +128,7 @@ function tidy(text: string, eol: string): string {
 function addedLabel(lines: string): string {
   const { list } = read(lines).parts[0];
   const steps = stepsOf(list);
-  if (steps.length > 0) return calledAll(steps, "added");
+  if (steps.length > 0) return `Added ${steps.length === 1 ? `“${called(steps[0])}”` : `${steps.length} steps`}`;
   return list.items[0]?.type === "definition" ? "Function added" : "Heading added";
 }
 
@@ -189,7 +190,7 @@ export function cutOut(script: Script, roots: readonly Step[], label: string): E
 export function remove(script: Script, stepIds: readonly string[]): Edit {
   const roots = rootsOf(script, stepIds);
   if (roots.length === 0) return refuse(NO_STEP);
-  const label = calledAll(roots, "deleted");
+  const label = doneTo(script, roots, "Deleted");
   const turns = freeing(script, roots);
   return turns.length > 0 ? inTurn(script, label, [...turns, (now) => cutOut(now, rootsOf(now, stepIds), label)]) : cutOut(script, roots, label);
 }
@@ -225,7 +226,7 @@ export function move(script: Script, stepIds: readonly string[], place: Place): 
   if (!target || place.at < 0 || place.at > target.list.items.length) return refuse(NO_PLACE);
   for (let up = target.up; up; up = placeOfStep(script, up.id)!.up) if (roots.includes(up)) return refuse("A block can not be moved into itself.");
   if (roots.some((root) => isLoose(script, root))) return refuse(LOOSE_MARKS);
-  const label = calledAll(roots, "moved");
+  const label = doneTo(script, roots, "Moved");
   const places = roots.map((root) => placeOfStep(script, root.id)!);
   const first = places[0].index;
   if (places.every(({ list }, index) => list === target.list && places[index].index === first + index) && place.at >= first && place.at <= first + roots.length) return unchanged(script, label);
@@ -258,7 +259,7 @@ export function duplicate(script: Script, stepIds: readonly string[]): Edit {
   const roots = rootsOf(script, stepIds);
   if (roots.length === 0) return refuse(NO_STEP);
   if (roots.some((root) => isLoose(script, root))) return refuse(LOOSE_MARKS);
-  const label = calledAll(roots, "duplicated");
+  const label = doneTo(script, roots, "Duplicated");
   const groups = new Map<string, string[]>();
   for (const root of roots) {
     const { id } = placeOfStep(script, root.id)!.list;

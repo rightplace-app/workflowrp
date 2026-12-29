@@ -2,6 +2,7 @@
 import { useMemo } from "react";
 import type { ReactNode } from "react";
 import { entryOf } from "../../model/catalog.ts";
+import { canMend } from "../../model/edit.ts";
 import { fieldsOf, problemsOf, resultField } from "../../model/fields.ts";
 import { callersOf, missing, missingText } from "../../model/names.ts";
 import { countSteps, placeOfStep, walk } from "../../model/read.ts";
@@ -15,7 +16,7 @@ import { LOST } from "../../state/waiting.ts";
 import { Message } from "../values/Message.tsx";
 import { ValueField } from "../values/ValueField.tsx";
 import { ValueText } from "../values/ValueText.tsx";
-import { NewWayField, WordsField } from "../values/WordsField.tsx";
+import { NewWayField, RareFields, WordsField } from "../values/WordsField.tsx";
 import { HOW_TO_SAVE, InScript } from "./InScript.tsx";
 import { NamesFrom, UsedIn } from "./Names.tsx";
 import { Notes, OtherMarks } from "./Notes.tsx";
@@ -45,6 +46,7 @@ export function StepForm({ editor, ctx, step, onOpenCode, notes }: StepFormProps
         <About editor={editor} ctx={ctx} step={step} hasFields={fields.length > 0} />
         <Problems editor={editor} ctx={ctx} step={step} keys={[...fields, ...(result ? [result] : [])].map((field) => field.key)} />
         {shown.map((field) => <ValueField key={field.key} editor={editor} ctx={ctx} step={step} field={field} />)}
+        <RareFields editor={editor} step={step.id} fields={fields.filter((field) => !shown.includes(field))} />
         {step.kind === "if" && <NewWayField editor={editor} ctx={ctx} step={step.id} />}
         {isCode && <WordsField editor={editor} ctx={ctx} at={{ step: step.id, key: "code" }} label="Its text" help={HOW_TO_SAVE} />}
         {result && <ValueField editor={editor} ctx={ctx} step={step} field={result} />}
@@ -91,9 +93,9 @@ interface Line { text: string; help?: { label: string; run(): void } }
 function Problems({ editor, ctx, step, keys }: { editor: CanvasEditor; ctx: Ctx; step: Step; keys: readonly string[] }) {
   const lines = useMemo(() => {
     const { script } = ctx;
-    const isOldRepeat = step.end !== null && /^endrepeat$/i.test(script.text.slice(step.end.from, step.end.to));
-    const all: Line[] = writtenWrong(ctx, step).map(({ text }, index) => (isOldRepeat && index === 0 ? { text, help: { label: "Write it this way", run: () => void editor.mendRepeat(step.id) } } : { text }));
+    const all: Line[] = writtenWrong(ctx, step).map(({ text }) => ({ text }));
     for (const { key, text } of problemsOf(step, ctx)) if (!keys.includes(key)) all.push({ text });
+    if (all.length > 0 && canMend(script, step)) all[0].help = { label: "Write it this way", run: () => void editor.mendStep(step.id) };
     const names = missing(script).get(step.id);
     if (names) all.push(notKnown(editor, ctx, step, names));
     return all.filter((one, index) => all.findIndex((other) => other.text === one.text) === index);

@@ -7,10 +7,10 @@ import { keyOf, noteOf, titleOf } from "./memory.ts";
 import { isOff } from "./order.ts";
 import { CARD } from "./paper.ts";
 import type { Paper, Sized } from "./paper.ts";
-import { cardShape, setShape } from "./shapes.ts";
+import { cardShape, RIGHT, setShape, TEXT } from "./shapes.ts";
 import type { CardShape, Said } from "./shapes.ts";
 import type { CardBox, Word } from "./types.ts";
-import { wordsOf } from "./wrap.ts";
+import { cutTo, wordsOf } from "./wrap.ts";
 
 /** More values than this get "+4 more". An object may be longer, a start card shows all it has. */
 export const MOST_VALUES = 4, MOST_ENTRIES = 8;
@@ -19,8 +19,10 @@ export function putCard(paper: Paper, id: string, step: Step | null, shape: Card
   return {
     w: W, h: shape.h,
     draw(middle, y) {
-      const { result } = shape;
-      paper.boxes.push({ ...shape, kind: "card", id, step, x: middle - W / 2, y, w: W, depth, state, result: result && { ...result, used: step && paper.chosen.has(id) ? usedBy(paper.ctx, step) : "" } });
+      const used = shape.result && step && paper.chosen.has(id) ? usedBy(paper.ctx, step) : "";
+      const room = W - TEXT - RIGHT - (used ? paper.measure(used, false) + 8 : 0);
+      const result = shape.result && { ...shape.result, word: cutTo(shape.result.word, room, paper.measure), used };
+      paper.boxes.push({ ...shape, kind: "card", id, step, x: middle - W / 2, y, w: W, depth, state, result });
     },
   };
 }

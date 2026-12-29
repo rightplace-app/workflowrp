@@ -11,8 +11,9 @@ import { ownLine } from "./edit-open.ts";
 import { applySplices } from "./edit-splices.ts";
 import { asText, whyNot } from "./edit-text.ts";
 import { follow, movedIn } from "./identity.ts";
+import { doneTo } from "./names.ts";
 import { findStep, textOf } from "./read.ts";
-import type { Edit, Mark, Note, Script, Span, Splice } from "./types.ts";
+import type { Edit, Mark, Note, Script, Span, Splice, Step } from "./types.ts";
 
 /** A step, a function or an event: whatever can have a note and `@` lines. */
 interface Owner { id: string; /** The first letter of its statement. */ at: number; lines: Span; note: Note | null; marks: Mark[]; name: string }
@@ -57,6 +58,23 @@ export function setNote(script: Script, id: string, text: string | null): Edit {
     else splice = { span: note.span, text: lines.join(now.eol + indentAt(now.text, note.span.from)) };
     return finish(now, { label, splices: [splice], changed: [id], proof: (after) => (ownerOf(after, id)?.note?.text ?? null) === wanted });
   });
+}
+
+/** The words of the comment at the end of a line, without its "#"; `null` when there is none. */
+export const tailText = (script: Script, { tail }: Pick<Step, "tail">): string | null => (tail ? textOf(script, tail).replace(/^#+\s*/, "") : null);
+
+/** Another comment at the end of the line of a step, where one stands already; `null` or an empty text takes it away. */
+export function setTail(script: Script, id: string, text: string | null): Edit {
+  const step = findStep(script, id);
+  if (!step?.tail) return refuse(NO_STEP);
+  const wanted = (text ?? "").trim();
+  if (/[\r\n]/.test(wanted)) return refuse("This comment stands at the end of a line, so it can only be one line. A longer one goes into the note.");
+  const label = `Comment of ${called(step)} ${wanted === "" ? "removed" : "changed"}`;
+  if (wanted === tailText(script, step)) return unchanged(script, label);
+  const { from, to } = step.tail;
+  const blanks = /[ \t]*$/.exec(script.text.slice(0, from))![0].length;
+  const splice = wanted === "" ? { span: { from: from - blanks, to }, text: "" } : { span: step.tail, text: `# ${wanted}` };
+  return finish(script, { label, splices: [splice], changed: [id], proof: (after) => (tailText(after, findStep(after, id)!) ?? "") === wanted.replace(/^#+\s*/, "") });
 }
 
 /** One `@` line of a step or a part: `args` as the script writes them, "" for none; `null` takes the line away. */
@@ -189,7 +207,7 @@ export function replaceStep(script: Script, stepId: string, typed: string): Edit
   if (!step) return refuse(NO_STEP);
   const text = typed.replace(/\r?\n/g, script.eol).trim();
   if (text === "") return refuse("There is no step in this text.");
-  const label = `${called(step)} changed`;
+  const label = doneTo(script, [step], "Changed");
   if (statementText(script, stepId) === text) return unchanged(script, label);
   const added = read(text);
   const lock = added.problems.find((problem) => problem.locks);
@@ -200,7 +218,8 @@ export function replaceStep(script: Script, stepId: string, typed: string): Edit
   if (more) return refuse("These are several steps. Only one can stand here.");
   if (first.note || first.marks.length > 0) return refuse("Only the step itself is written here, without the comment and the \"@\" lines above it.");
   if (first.kind === "code" && step.kind !== "code") return refuse(whyNoStep(text));
-  if (first.text.to < text.length && step.tail) return refuse("This step has a comment at the end of its line already.");
+  // Written with a comment behind it, the statement brings the comment of its line along, too.
+  const hasTail = first.text.to < text.length && step.tail !== null && step.tail.from >= step.text.to;
   const several = text.includes("\n") || first.ways.length > 0 || first.text.to < text.length;
   const turn = (now: Script): Edit => {
     const old = findStep(now, stepId)!;
@@ -208,6 +227,7 @@ export function replaceStep(script: Script, stepId: string, typed: string): Edit
     const next = applySplices(text, shifts(text, 0, "", indent).filter(({ span }) => span.from > 0));
     const inside = withInside(now, [old]).filter((id) => id !== stepId);
     const splices = byLines(old.text.from, textOf(now, old.text), next);
+    if (hasTail) splices.push({ span: { from: old.text.to, to: old.tail!.to }, text: "" });
     // Steps in it that stand in another line now are found by what they say.
     const seen = inside.length > 0 ? follow(now, read(applySplices(now.text, splices))) : now;
     const moved = movedIn(now, seen, splices).filter(({ from, to }) => from > old.lines.from && from < old.lines.to && to !== old.lines.from);

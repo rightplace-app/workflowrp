@@ -15,14 +15,14 @@ export type { Edit, Place, Splice } from "./types.ts";
 export { copyText, duplicate, insert, move, remove } from "./edit-lines.ts";
 
 /* What stands above a step, and its line of code */
-export { replaceStep, setDescription, setMark, setNote, setTitle, statementText } from "./edit-notes.ts";
+export { replaceStep, setDescription, setMark, setNote, setTail, setTitle, statementText, tailText } from "./edit-notes.ts";
 
 /* Values and names of one step */
 export { addValue, moveValue, plainLines, removeValue, setCondition, setName, setNamed, setResult, setValue, setWayName } from "./edit-values.ts";
 export type { NamePlace } from "./edit-values.ts";
 
 /* What a person types */
-export { asName, asText, guess, whyNot } from "./edit-text.ts";
+export { asName, asText, guess, mistakeIn, whyNot } from "./edit-text.ts";
 export type { Guess, ValueKind } from "./edit-text.ts";
 
 /* The text of a condition: strings in, a string or null out */
@@ -32,10 +32,11 @@ export type { Join } from "./edit-condition.ts";
 /* Blocks and their ways */
 export { addWay, mendRepeat, moveWay, removeWay, unwrap, wrap } from "./edit-blocks.ts";
 export type { NewWay, WrapKind, Wrapping } from "./edit-blocks.ts";
+export { canMend, mendStep } from "./edit-mend.ts";
 export { missingEnd } from "./mend.ts";
 export type { MissingEnd } from "./mend.ts";
 
 /* Headings, functions, events, and names in all steps */
-export { addPart, addSection, removePart, removeSection, renamePart, setParams, setSection, usesOfPart } from "./edit-parts.ts";
-export { renameName, uses } from "./edit-names.ts";
+export { addPart, addSection, purposeOf, removePart, removePurpose, removeSection, renamePart, setParams, setSection, usesOfPart } from "./edit-parts.ts";
+export { renameName, renameReads, uses } from "./edit-names.ts";
 export type { Use } from "./edit-names.ts";

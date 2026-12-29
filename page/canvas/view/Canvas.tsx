@@ -10,7 +10,7 @@
  */
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
+import type { FocusEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { ContextMenu } from "@rightplace/ui";
 import type { ContextMenuItem, ContextMenuState } from "@rightplace/ui";
 import type { CanvasView } from "../../lib/canvas-views.ts";
@@ -21,6 +21,7 @@ import { findStep, walk } from "../model/read.ts";
 import type { Ctx } from "../model/sentence.ts";
 import type { Step } from "../model/types.ts";
 import type { CanvasEditor } from "../state/editor.ts";
+import type { ValueAt } from "../state/types.ts";
 import { useEditorValue } from "../state/use-editor.ts";
 import { bandOf, bringIn, firstView, isSeen, keepNear, nextZoom, resized, wholeView, zoomAt } from "./canvas/camera.ts";
 import type { Camera, Size } from "./canvas/camera.ts";
@@ -36,6 +37,8 @@ import { labelOfBox, labelOfStep, readAloud } from "./canvas/item-text.ts";
 import { commandOf, isLetter } from "./canvas/keys.ts";
 import type { CommandId } from "./canvas/keys.ts";
 import { marksOf, NONE } from "./canvas/marks.ts";
+import { isSamePlace, marksWhile } from "./canvas/pointed.ts";
+import type { Pointed } from "./canvas/pointed.ts";
 import { canvasMenu, stepMenu, wayMenu } from "./canvas/menu.ts";
 import { Over, Under } from "./canvas/Over.tsx";
 import { areaOf, firstValue, placeBeside } from "./canvas/places.ts";
@@ -64,8 +67,8 @@ export interface CanvasProps {
   onCode?(line: number): void;
 }
 
-/** The canvas of another part takes the place of this one: the keys go on working there. */
-let handedOn = false;
+/** The canvas of another part takes the place of this one: the keys go on working there. `pointed`: somebody works with the mouse, and no ring is shown. */
+let handedOn: { pointed: boolean } | null = null;
 
 const NOTHING: readonly string[] = [];
 
@@ -189,13 +192,16 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode }: Canv
   }, [camera, look]);
 
   useLayoutEffect(() => {
-    const element = tree.current!;
-    if (handedOn && document.activeElement === document.body) element.focus({ preventScroll: true });
-    handedOn = false;
+    const [element, whole] = [tree.current!, root.current!];
+    if (handedOn && document.activeElement === document.body) {
+      if (handedOn.pointed) whole.dataset.pointed = "";
+      element.focus({ preventScroll: true });
+    }
+    handedOn = null;
     return () => {
-      handedOn = element.contains(document.activeElement);
+      handedOn = element.contains(document.activeElement) ? { pointed: whole.dataset.pointed !== undefined } : null;
       // It counts only for the canvas that comes in the same moment.
-      queueMicrotask(() => void (handedOn = false));
+      queueMicrotask(() => void (handedOn = null));
     };
   }, []);
 
@@ -247,6 +253,18 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode }: Canv
   // While it is locked nothing is chosen: there is nothing one could do with it.
   const lit = locked ? NOTHING : chosen;
   const marks = useMemo(() => marksOf(script, lit, finding), [script, lit, finding]);
+  /** What the pointer is over. */
+  const [pointed, setPointed] = useState<Pointed | null>(null);
+  const lights = useMemo(() => marksWhile(ctx, locked ? null : pointed, marks), [ctx, pointed, marks, locked]);
+  const point = (event: MouseEvent) => {
+    if (event.buttons !== 0) return setPointed(null);
+    // The condition of a way belongs to its block.
+    const way = wayAt(event.target);
+    const owner = way === null ? undefined : layout?.boxes.find((box) => box.kind === "way" && box.id === way);
+    const id = stepAt(event.target) ?? (owner?.kind === "way" ? owner.step?.id : undefined);
+    const next = id === undefined ? null : { id, word: valueAt(event.target, id) };
+    if (!isSamePlace(next, pointed)) setPointed(next);
+  };
   const shown = useMemo(() => (layout ? boxesIn(layout, band.top, band.bottom) : null), [layout, band]);
 
   const hold = useCallback((id: string) => void (held.current = id), []);
@@ -349,13 +367,22 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode }: Canv
     focusCanvas();
   });
 
-  /** The cursor stays in a field until the press is over: leaving it can move the cards, and then one would hit another one. */
+  /** The value one was writing in the panel when the press began. */
+  const typedAt = useRef<ValueAt | null>(null);
+
+  /**
+   * The cursor stays in a field until the press is over, also in one of the panel: leaving it can move the
+   * cards, and then one would hit another one.
+   */
   const onMouseDown = (event: MouseEvent) => {
     // The ring around the canvas is for those who came with the keys.
     root.current!.dataset.pointed = "";
     if (isField(event.target)) return;
     event.preventDefault();
-    if (document.activeElement === null || !root.current?.contains(document.activeElement) || !isField(document.activeElement)) focusCanvas();
+    const { typing } = editor.get();
+    typedAt.current = typing?.where === "panel" ? typing.at : null;
+    const { activeElement } = document;
+    if (!isField(activeElement) || !(typing || root.current?.contains(activeElement))) focusCanvas();
   };
 
   const onClick = (event: MouseEvent) => {
@@ -377,7 +404,8 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode }: Canv
       pressed.current = editor.get().chosen;
     }
     const { typing, adding: isAdding } = editor.get();
-    if (!isField(event.target) && !typing && !isAdding) focusCanvas();
+    // A press beside the field of the panel ends it, also when the press itself has nothing to do with it.
+    if (!isField(event.target) && !isAdding && (!typing || typing.at === typedAt.current)) focusCanvas();
   };
 
   const onContextMenu = (event: MouseEvent) => {
@@ -425,11 +453,20 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode }: Canv
     if (event.code === "Space") moving.setSpace(false);
   };
 
-  // A field that closes takes the focus with it. The canvas gets it back, so that the next key counts.
+  const onBlur = (event: FocusEvent) => {
+    moving.setSpace(false);
+    // Who comes back with the keys sees where one is. Another window in front is no going away.
+    if (event.relatedTarget) delete root.current!.dataset.pointed;
+  };
+
+  // A field that closes takes the focus with it. The canvas gets it back, so that the next key counts. But a
+  // field that closes because another one was pressed is still on its way there: that one gets the cursor.
   const isWriting = typingAt !== null || adding !== null;
   const wasWriting = useRef(false);
+  const goesTo = useRef<EventTarget | null>(null);
   useEffect(() => {
-    if (wasWriting.current && !isWriting && (document.activeElement === null || document.activeElement === document.body)) focusCanvas();
+    const isNowhere = document.activeElement === null || document.activeElement === document.body;
+    if (wasWriting.current && !isWriting && isNowhere && goesTo.current === null) focusCanvas();
     wasWriting.current = isWriting;
   }, [isWriting]);
 
@@ -442,8 +479,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode }: Canv
   const piece = (box: Box) => {
     const key = `${box.kind} ${box.id}`;
     const common = () => {
-      const marked = marks(box.id);
-      return { chosen: lit.includes(box.id), alone: isOnly(box.id), marked, label: labelOfBox(box, ctx, part), aloud: readAloud(box, ctx, part, marked) };
+      return { chosen: lit.includes(box.id), alone: isOnly(box.id), marked: lights(box.id), label: labelOfBox(box, ctx, part), aloud: readAloud(box, ctx, part, marks(box.id)) };
     };
     switch (box.kind) {
       case "card": return <Card key={key} box={box} {...common()} />;
@@ -451,11 +487,10 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode }: Canv
       case "folded": return box.way ? <FoldedWay key={key} box={box} /> : <Folded key={key} box={box} {...common()} />;
       case "set": return (
         <SetCard key={key} box={box} rows={box.rows.map((row) => {
-          const marked = marks(row.id);
-          return { chosen: lit.includes(row.id), alone: isOnly(row.id), marked, label: labelOfStep(row.step, ctx), aloud: readAloud(box, ctx, part, marked, row) };
+          return { chosen: lit.includes(row.id), alone: isOnly(row.id), marked: lights(row.id), label: labelOfStep(row.step, ctx), aloud: readAloud(box, ctx, part, marks(row.id), row) };
         })} />
       );
-      case "way": return <Way key={key} box={box} alone={box.step !== null && isOnly(box.step.id)} marked={box.step ? marks(box.step.id) : NONE} />;
+      case "way": return <Way key={key} box={box} alone={box.step !== null && isOnly(box.step.id)} marked={box.step ? lights(box.step.id) : NONE} />;
       case "foot": return <Foot key={key} box={box} />;
       case "section": return <Section key={key} box={box} chosen={lit.includes(box.id)} aloud={readAloud(box, ctx, part, NONE)} />;
       case "add": return <Add key={key} box={box} />;
@@ -467,11 +502,14 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode }: Canv
   const wrongArea = layout && wrong !== null ? areaOf(layout, wrong) : null;
   const name = part.kind === "main" ? given.title || "Workflow" : part.name;
   return (
-    <div ref={root} className={["wf-canvas", locked && "wf-canvas--locked", moving.space && "wf-canvas--space", moving.moving && "wf-canvas--moving"].filter(Boolean).join(" ")}>
+    <div
+      ref={root} onFocusCapture={() => void (goesTo.current = null)} onBlurCapture={(event) => void (goesTo.current = event.relatedTarget)}
+      className={["wf-canvas", locked && "wf-canvas--locked", moving.space && "wf-canvas--space", moving.moving && "wf-canvas--moving"].filter(Boolean).join(" ")}
+    >
       <div className="wf-canvas__dots" aria-hidden="true" />
       <div
         ref={tree} className="wf-canvas__view" tabIndex={0} role="tree" aria-label={`Steps of ${name}`} aria-multiselectable="true" aria-activedescendant={active}
-        onMouseDown={onMouseDown} onClick={onClick} onContextMenu={onContextMenu} onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={() => moving.setSpace(false)} {...moving.handlers}
+        onMouseDown={onMouseDown} onClick={onClick} onContextMenu={onContextMenu} onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={onBlur} onMouseOver={point} onMouseLeave={() => setPointed(null)} {...moving.handlers}
       >
         <div className="wf-canvas__pan">
           {desk && layout && shown && (
@@ -482,7 +520,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode }: Canv
                 <Gap key={`${gap.list} ${gap.at}`} gap={gap} arrow={lineOf.get(gap) ?? null} open={canAdd} near={!several && chosen.length === 1 && (gap.above === chosen[0] || gap.below === chosen[0]) && !adding && !typingAt} />
               ))}
               {shown.boxes.map(piece)}
-              {wrongArea && <WrongPlace area={wrongArea} isBlock={layout.boxOf(wrong!)?.kind === "frame"} problem={lock!} />}
+              {wrongArea && <WrongPlace area={wrongArea} isBlock={layout.boxOf(wrong!)?.kind === "frame"} seen={size!.w - 20} problem={lock!} />}
             </DeskContext>
           )}
         </div>

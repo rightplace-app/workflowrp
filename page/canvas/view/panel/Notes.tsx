@@ -1,4 +1,5 @@
 /** The last parts of the panel: what a person says about a step, and the lines with "@" that the form does not know. */
+import { useEffect } from "react";
 import type { Mark, Step } from "../../model/types.ts";
 import type { Ctx } from "../../model/sentence.ts";
 import type { CanvasEditor } from "../../state/editor.ts";
@@ -7,21 +8,27 @@ import { heldAt } from "../../state/values.ts";
 import { WordsField } from "../values/WordsField.tsx";
 import { Fold, Section } from "./Section.tsx";
 
-const KEYS = ["title", "note", "desc"] as const;
+const KEYS = ["title", "note", "tail", "desc"] as const;
 
 /** `open`: as the person left it. It opens by itself when the cursor is wanted in it, and while a text in it is not saved. */
 export function Notes({ editor, ctx, step, open, onOpen }: { editor: CanvasEditor; ctx: Ctx; step: Step; open: boolean; onOpen(open: boolean): void }) {
   const { typing, unsaved, unfinished } = useEditor(editor);
-  const isWanted = [typing?.at, ...unsaved.map((one) => one.at)].some((at) => at?.step === step.id && (KEYS as readonly string[]).includes(at.key));
+  const isAsked = (...keys: readonly string[]) => [typing?.at, ...unsaved.map((one) => one.at)].some((at) => at?.step === step.id && keys.includes(at.key));
+  const isWanted = isAsked(...KEYS);
+  // Opened for one text it stays open: if it closed under a press on the next field, that press would be lost.
+  useEffect(() => {
+    if (isWanted && !open) onOpen(true);
+  }, [isWanted, open, onOpen]);
   // Some blocks have their name on their own line. It is the first field of the form then, and not here once more.
   const isNamed = step.slots.some((slot) => slot.key === "title");
   const said = (key: string) => heldAt({ ctx, unfinished }, { step: step.id, key })?.text ?? "";
-  const hint = (isNamed ? ["note", "desc"] : KEYS).map(said).find((text) => text.trim() !== "")?.split("\n")[0];
+  const hint = (isNamed ? KEYS.slice(1) : KEYS).map(said).find((text) => text.trim() !== "")?.split("\n")[0];
   const at = (key: string) => ({ step: step.id, key });
   return (
     <Fold title="Notes and title" hint={hint} open={open || isWanted} onOpen={onOpen}>
       {!isNamed && <WordsField editor={editor} ctx={ctx} at={at("title")} label="Title" empty="A name for this step" help="Leads on the card; the sentence stays below it." />}
       <WordsField editor={editor} ctx={ctx} at={at("note")} label="Note" empty="Why it is done like this" help="A comment that touches the step, shown on the card." />
+      {(step.tail || isAsked("tail")) && <WordsField editor={editor} ctx={ctx} at={at("tail")} label="At the end of its line" help="A comment behind the step, shown with the note." />}
       <WordsField editor={editor} ctx={ctx} at={at("desc")} label="Description" empty="Longer text for whoever takes over" help="Shown here and in the tooltip, not on the card." />
     </Fold>
   );

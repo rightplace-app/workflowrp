@@ -7,25 +7,38 @@
  */
 import { renameName } from "../model/edit.ts";
 import type { Edit } from "../model/edit.ts";
+import type { Splice } from "../model/types.ts";
 import { findStep } from "../model/read.ts";
-import { BAD_NAME } from "../model/edit-text.ts";
 import type { Adding, Typing, Unsaved, ValueAt } from "./types.ts";
 import type { Core } from "./core.ts";
+import type { Entry as Done } from "./history.ts";
 import { nextField, nextGap } from "./fields.ts";
 import { partOf } from "./places.ts";
 import { addRows, firstRow, partOfStep, valueRows } from "./rows.ts";
 import type { AddRow, ValueRow } from "./rows.ts";
-import { editOf, heldAt, isNamePlace, isNothing, isSame, nameFrom, readings, shown, statementOf, whyNotInside, wholeWith } from "./values.ts";
+import { editOf, emptied, heldAt, isNamePlace, isNothing, isSame, nameFrom, readings, shown, statementOf, whyNoNameFrom, whyNotInside, wholeWith } from "./values.ts";
 import type { Held } from "./values.ts";
 import { CHANGED, GONE, isCertain, keyAfter, stoodOf, takenOut, UNSURE, waitingId } from "./waiting.ts";
 import type { Moves } from "./waiting.ts";
 
-/** Where one goes after a value was taken: nowhere, to the next value, or to the next one that is empty. */
-export type Then = "stay" | "next" | "gap";
+/** Where one goes after a value was taken: nowhere, to the next value, to the one before, or to the next one that is empty. */
+export type Then = "stay" | "next" | "back" | "gap";
+
+const isTab = (then: Then): boolean => then === "next" || then === "back";
 
 /** What is to be written: `null` takes the value away. For a name: in all steps, or only here. */
 interface Choice { text: string | null; how: "value" | "rename" | "here" }
 type Outcome = "same" | "written" | "unsaved";
+
+/** What would stand in the script if one left the field now. */
+export interface Preview {
+  /** At this place; "" when the value is taken away. */
+  text: string;
+  /** At the key of the field: the whole list or condition, when it is one value inside of it. */
+  whole: string;
+  /** What changes in the script. None for a step that is not in it yet. */
+  splices: readonly Splice[];
+}
 
 /** What typing needs from the steps that are not finished. */
 export interface Drafts {
@@ -34,7 +47,8 @@ export interface Drafts {
 }
 
 export interface TypingActions {
-  startTyping(at: ValueAt, where?: "card" | "panel"): boolean;
+  /** `isNew`: the value was only written a moment ago to have a field for it, such as the 0 of another kind. "Esc" takes that back, too. */
+  startTyping(at: ValueAt, where?: "card" | "panel", isNew?: boolean): boolean;
   type(text: string): void;
   moveRow(by: 1 | -1): void;
   openName(name: string | null): void;
@@ -52,9 +66,9 @@ export interface TypingActions {
   put(at: ValueAt, text: string | null): boolean;
   rows(): ValueRow[];
   addRows(): AddRow[];
+  /** `null` while leaving the field would change nothing, also when what was typed can not be written: the old value stays then. */
+  preview(): Preview | null;
 }
-
-const MISSING = "A value is missing here.";
 
 export function typingActions(core: Core, drafts: Drafts): TypingActions {
   /** The list under the field, worked out once for what is typed. */
@@ -91,11 +105,14 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
   const meant = (typing: Typing, held: Held): Choice | null | string => {
     const { text, at } = typing;
     if (text === shown(held)) return null;
-    if (isNothing(text, held)) return held.text === "" ? null : held.removable ? { text: null, how: "here" } : held.plain ? { text: "", how: "value" } : MISSING;
+    if (isNothing(text, held)) {
+      const what = held.text === "" ? null : emptied(held);
+      return what === null || typeof what === "string" ? what : { text: what.text, how: what.text === null ? "here" : "value" };
+    }
     if (held.plain) return { text, how: "value" };
     if (isNamePlace(held)) {
       const name = nameFrom(text, at.key);
-      if (name === null) return BAD_NAME;
+      if (name === null) return whyNoNameFrom(text, at.key);
       const row = valueRows(core.desk(), typing).find((one) => one.text === name);
       return name === held.text ? null : { text: name, how: row?.kind === "rename" ? "rename" : "here" };
     }
@@ -115,17 +132,24 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
     return key.startsWith("param:") ? (script.parts.find((part) => part.id === step)?.params.length ?? 0) : (findStep(script, step)?.slots.filter((slot) => slot.key.startsWith("arg:")).length ?? 0);
   };
 
+  const isDraft = (id: string): boolean => core.state().unfinished.some((one) => one.id === id);
+
+  /** The edit that writes it to a step of the script. */
+  const editFor = (at: ValueAt, held: Held, { text, how }: Choice): Edit => {
+    const ctx = core.ctx();
+    return how === "rename" && text !== null && !at.key.startsWith("param:") ? renameName(ctx.script, partOfStep(ctx, at.step), held.text, text) : editOf(ctx, at, text);
+  };
+
   /** Writes to a step of the script or to an unfinished one. Gives the reason when that can not be. */
   const send = (at: ValueAt, held: Held, { text, how }: Choice): string | null => {
-    if (core.state().unfinished.some((one) => one.id === at.step)) {
+    if (isDraft(at.step)) {
       if (!at.path?.length) return drafts.fill(at.step, at.key, text);
       const next = wholeWith(heldAt(core.desk(), { step: at.step, key: at.key }), at.path, text);
       return next === null ? whyNotInside(text) : drafts.fill(at.step, at.key, next);
     }
-    const ctx = core.ctx();
-    const lock = ctx.script.problems.find((problem) => problem.locks);
+    const lock = core.state().script.problems.find((problem) => problem.locks);
     if (lock) return `The script can not be read right now: ${lock.text}`;
-    const edit: Edit = how === "rename" && text !== null && !at.key.startsWith("param:") ? renameName(ctx.script, partOfStep(ctx, at.step), held.text, text) : editOf(ctx, at, text);
+    const edit = editFor(at, held, { text, how });
     if (!edit.ok) return edit.why;
     // Another name for what a function gets is changed in all its steps, however it was chosen.
     const moves = how === "rename" || (at.key.startsWith("param:") && text !== null && held.text !== "") ? "none" : text === null ? movesWithout(at) : undefined;
@@ -151,9 +175,29 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
     return "unsaved";
   };
 
+  const previewOf = (typing: Typing): Preview | null => {
+    const { at } = typing;
+    const held = heldAt(core.desk(), at);
+    const what = held && meant(typing, held);
+    if (what === null || typeof what === "string") return null;
+    const text = what.text ?? "";
+    const whole = at.path?.length ? wholeWith(heldAt(core.desk(), { step: at.step, key: at.key }), at.path, what.text) : text;
+    if (whole === null) return null;
+    if (isDraft(at.step)) return { text, whole, splices: [] };
+    // The script itself has the last word: it is tried, as it will be when one leaves.
+    const edit = editFor(at, held!, what);
+    return edit.ok ? { text, whole, splices: edit.splices } : null;
+  };
+  /** Worked out once for what is typed: the card and the panel both ask. */
+  let previewed: { of: Pick<Typing, "at" | "text">; script: unknown; unfinished: unknown; preview: Preview | null } | null = null;
+
   /* ---------------------------------------------------------- the field */
 
+  /** What was written to have this field. */
+  let made: { at: ValueAt; done: Done | null } | null = null;
+
   const begin = (at: ValueAt, where: "card" | "panel"): boolean => {
+    made = null;
     const desk = core.desk();
     const held = heldAt(desk, at);
     const statement = statementOf(desk, at);
@@ -204,7 +248,7 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
 
   const goOn = (typing: Typing, then: Then, next?: ValueAt | null): void => {
     const at = { ...typing.at, step: core.idNow(typing.at.step) };
-    const to = next !== undefined ? next : then === "stay" ? null : then === "next" ? nextField(core.desk(), at, typing.where) : nextGap(core.desk(), at.step, at.key);
+    const to = next !== undefined ? next : then === "stay" ? null : isTab(then) ? nextField(core.desk(), at, typing.where, then === "back" ? -1 : 1) : nextGap(core.desk(), at.step, at.key);
     core.set({ typing: null });
     if (to) begin({ ...to, step: core.idNow(to.step) }, typing.where);
   };
@@ -223,8 +267,15 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       const { typing } = core.state();
       return typing ? rowsFor(typing) : [];
     },
+    preview: () => {
+      const { typing, script, unfinished } = core.state();
+      if (!typing || typing.fresh || typing.outside || isAsked(typing)) return null;
+      const isKnown = previewed && previewed.script === script && previewed.unfinished === unfinished && isSame(previewed.of.at, typing.at) && previewed.of.text === typing.text;
+      if (!isKnown) previewed = { of: typing, script, unfinished, preview: previewOf(typing) };
+      return previewed!.preview;
+    },
 
-    startTyping(at, where = "card") {
+    startTyping(at, where = "card", isNew = false) {
       const { typing } = core.state();
       if (typing && isSame(typing.at, at)) {
         // From the card into the panel or back: the same text goes on.
@@ -233,7 +284,10 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       }
       depart();
       if (core.isLocked()) return false;
-      return begin({ ...at, step: core.idNow(at.step) }, where);
+      const place = { ...at, step: core.idNow(at.step) };
+      const isOpen = begin(place, where);
+      if (isOpen && isNew) made = { at: place, done: core.lastDone() };
+      return isOpen;
     },
 
     type(text) {
@@ -272,14 +326,14 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       else if (typeof what === "string" && !held.plain && !isNamePlace(held)) choice = { text: what, how: "value" };
       const now = typeof what === "string" && !choice ? { ...typing, text: what, fresh: false } : typing;
       // "Tab" only goes on. It is no word about where the text belongs.
-      if (then === "next" && !choice && isAsked(now)) {
+      if (isTab(then) && !choice && isAsked(now)) {
         goOn(typing, then, seen);
         return false;
       }
-      const before = seen === undefined && then === "next" ? nextField(core.desk(), typing.at, typing.where) : seen;
+      const before = seen === undefined && isTab(then) ? nextField(core.desk(), typing.at, typing.where, then === "back" ? -1 : 1) : seen;
       const count = valuesOf(typing.at);
       const outcome = settle(now, choice);
-      if (outcome === "unsaved" && then !== "next") {
+      if (outcome === "unsaved" && !isTab(then)) {
         // One stays in the field, with the reason below it.
         core.set({ typing: { ...now, text: core.state().unsaved.find((one) => isSame(one.at, typing.at))?.text ?? now.text, fresh: false } });
         return false;
@@ -293,7 +347,10 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       const { typing } = core.state();
       if (!typing) return false;
       const rest = without(typing.at);
+      const old = made && isSame(made.at, typing.at) ? made.done : null;
+      made = null;
       core.set({ typing: null });
+      if (old && core.takeBack(old)) return true;
       if (rest.length < core.state().unsaved.length) core.note("What was typed was dropped", { unsaved: rest }, { quiet: true });
       return true;
     },

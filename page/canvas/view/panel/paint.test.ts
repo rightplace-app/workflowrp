@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readScript, stepsOf } from "../../model/read.ts";
-import { around, groups, ownLines, paint, spanOf } from "./paint.ts";
+import { around, groups, markFrom, ownLines, paint, spanOf } from "./paint.ts";
 import type { CodeLine } from "./paint.ts";
 
 const told = (lines: CodeLine[]) => lines.map(({ number, indent, pieces }) => `${number}|${indent}|${pieces.map(({ text, kind, marked }) => `${marked ? "[" : ""}${kind ? `${kind}:` : ""}${text}${marked ? "]" : ""}`).join("·")}`);
@@ -70,4 +70,12 @@ test("a marked value of several pieces is one group", () => {
   const { script, step } = first("set $a as [1, 2] $b\n");
   const [line] = paint(script, step.text, { span: spanOf(step, "value")!, text: "[1, 2]" });
   assert.deepEqual(groups(line.pieces).map((group) => [group[0].marked, group.map((piece) => piece.text).join("")]), [[false, "set $a as "], [true, "[1, 2]"], [false, " $b"]]);
+});
+
+test("what an edit will write is marked from its first letter to its last", () => {
+  const { script, step } = first("log 1 # why\nlog 2\n");
+  const mark = markFrom(script, step.text, [{ span: { from: 5, to: 5 }, text: " 2" }]);
+  assert.deepEqual(mark, { span: { from: 5, to: 5 }, text: " 2" });
+  assert.deepEqual(markFrom(script, step.text, [{ span: { from: 4, to: 5 }, text: "7" }, { span: { from: 0, to: 3 }, text: "say" }]), { span: { from: 0, to: 5 }, text: "say 7" });
+  assert.equal(markFrom(script, step.text, [{ span: { from: 16, to: 17 }, text: "3" }]), null, "a change elsewhere is not marked here");
 });

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { idOf, lines, read, take, undone, whyOf } from "./edit-testing.ts";
-import { asName, asText, guess, whyNot } from "./edit-text.ts";
+import { asName, asText, guess, mistakeIn, whyNot } from "./edit-text.ts";
 import { addValue, moveValue, plainLines, removeValue, setCondition, setName, setNamed, setResult, setValue, setWayName } from "./edit-values.ts";
 import { readValue } from "./expr.ts";
 import { findStep, readScript, stepsOf } from "./read.ts";
@@ -56,6 +56,20 @@ test("A11: what is typed is offered as what it can be, and is always a text as w
   for (const typed of ["$100", "$5.00", "01012345678", "12345678901234567890", "1e5", "{default: 1}", "0.1000000000000000055"]) assert.deepEqual(kinds(typed)[0], `text ${asText(typed)}`, typed);
   assert.deepEqual([kinds("$100").length, kinds("007"), kinds("1e5"), kinds("0"), kinds("1.50")], [2, ['text "007"', "number 007"], ['text "1e5"'], ["number 0", 'text "0"'], ["number 1.50", 'text "1.50"']]);
   for (const typed of ["{a: 1", 'half "open', "a # b", "§"]) assert.deepEqual(kinds(typed), [`text ${asText(typed)}`]);
+});
+
+test("where a value goes wrong is known, so that it can be marked there", () => {
+  const all: [string, string | null][] = [
+    ["$order.total * (1 + $taxRate", "("], ["  [1, (2", "["], ["1]", "]"], ["$a +", "+"], ["* 2", "*"], ["$a > < 2", "> <"], ['$a + "abc', '"'], ["a § b", "§"], ["$a and if", "if"],
+    // About all of it, or about nothing that could be marked.
+    ["$a $b", null], ["", null], ["(1 +\n2", null],
+  ];
+  for (const [typed, letters] of all) {
+    const mistake = mistakeIn(typed)!;
+    assert.equal(mistake.at && typed.slice(mistake.at.from, mistake.at.to), letters, typed);
+    assert.equal(mistake.why, whyNot(typed));
+  }
+  assert.equal(mistakeIn("1 + $a"), null);
 });
 
 test("why something is no value is said in one sentence", () => {

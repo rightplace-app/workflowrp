@@ -36,8 +36,8 @@ function fieldsAt({ ctx, unfinished }: Desk, id: string): Fields | null {
 
 const sameSpot = (a: Spot, b: Spot): boolean => a.key === b.key && (a.path ?? []).join() === (b.path ?? []).join();
 
-/** The value behind this one; `null` behind the last. */
-export function nextField(desk: Desk, at: ValueAt, where: "card" | "panel"): ValueAt | null {
+/** The value behind this one, or with -1 the one before it; `null` at the end. */
+export function nextField(desk: Desk, at: ValueAt, where: "card" | "panel", by: 1 | -1 = 1): ValueAt | null {
   const all = fieldsAt(desk, at.step);
   if (!all) return null;
   // A condition is one field of the panel, but each of its values can be typed on its own.
@@ -45,7 +45,7 @@ export function nextField(desk: Desk, at: ValueAt, where: "card" | "panel"): Val
     .filter((one, index, list) => list.findIndex((other) => sameSpot(one, other)) === index);
   const exact = spots.findIndex((one) => sameSpot(one, at));
   const index = exact >= 0 ? exact : spots.findLastIndex((one) => one.key === at.key);
-  const next = index < 0 ? undefined : spots[index + 1];
+  const next = index < 0 ? undefined : spots[index + by];
   return next ? { step: at.step, ...next } : null;
 }
 

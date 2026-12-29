@@ -116,11 +116,14 @@ export function ProblemTip({ problem, missing, onAdd }: { problem: Problem; miss
   );
 }
 
-/** Round the wrong step on the canvas: a red frame, and in one word what it lacks. */
-export function WrongPlace({ area: { x, y, w, h }, isBlock, problem }: { area: { x: number; y: number; w: number; h: number }; isBlock: boolean; problem: Problem }) {
+/**
+ * Round the wrong step on the canvas: a red frame, and in one word what it lacks. `seen`: how much of a
+ * wide block is in sight beside its left edge. The word stands in that, and not at an end nobody sees.
+ */
+export function WrongPlace({ area: { x, y, w, h }, isBlock, seen, problem }: { area: { x: number; y: number; w: number; h: number }; isBlock: boolean; seen: number; problem: Problem }) {
   return (
     <div className={`wf-wrong${isBlock ? " wf-wrong--block" : ""}`} style={{ left: x, top: y, width: w, height: h }}>
-      <div className="wf-tip"><Icon name="TriangleAlert" />{problem.end ? `“${problem.end}” is missing here` : "This cannot be read"}</div>
+      <div className="wf-tip" style={isBlock ? { right: Math.max(0, w - seen) + 12 } : undefined}><Icon name="TriangleAlert" />{problem.end ? `“${problem.end}” is missing here` : "This cannot be read"}</div>
     </div>
   );
 }
