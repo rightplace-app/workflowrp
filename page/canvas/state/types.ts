@@ -22,8 +22,27 @@ export interface ValueAt {
   path?: number[];
 }
 
+/**
+ * Where a value stood when a text was typed for it. Values change places, come in between and go away, so
+ * its number alone does not say which one was meant. `waiting.ts` finds it again with this.
+ */
+export interface Stood {
+  key: string;
+  path?: number[];
+  /** The whole value at the key, as the script wrote it. */
+  text: string;
+  /** What stood in the same row, itself included: all values of a call, the conditions of all ways, all names a function gets. */
+  beside: string[];
+  /** It was the empty place behind the last one of them. */
+  last?: true;
+}
+
+/** Where it stands since the step was changed elsewhere. `guessed`: on the way here it was not certain which value it is. */
+export interface StandsNow extends Stood { guessed?: true }
+
 /** The value that is being typed. There is one at most, and the card and the panel both show it. */
 export interface Typing {
+  /** Follows the value when it gets another place in its step. */
   at: ValueAt;
   /** What stands in the field, not yet as the script writes it: a text without its quotes. */
   text: string;
@@ -41,9 +60,20 @@ export interface Typing {
   outside: "changed" | "gone" | null;
   /** The name whose parts (`.id`, `.status`) are shown in the list. */
   open: string | null;
+  /** The same as that of the `Unsaved` it came from, or will become. */
+  id?: string;
+  /** Belongs to `statement`: where the value stood in it. */
+  stood?: Stood;
+  /** Only while the step says something else than `statement`. */
+  now?: StandsNow;
 }
 
-/** A value that was typed but cannot stand in the script. It stays in its field with the reason. */
+/**
+ * A value that was typed but cannot stand in the script. It stays in its field with the reason.
+ *
+ * When its step or its value was taken away elsewhere it has no field any more. It stays here all the same,
+ * is counted, and `startTyping(at)` shows it with `outside: "gone"`, until somebody closes it there.
+ */
 export interface Unsaved {
   at: ValueAt;
   text: string;
@@ -51,6 +81,11 @@ export interface Unsaved {
   /** As in `Typing`: when the step says something else by the time one comes back, one is asked first. */
   was: string;
   statement: string;
+  id?: string;
+  stood?: Stood;
+  now?: StandsNow;
+  /** It is not certain that it belongs to this value. It is only written when somebody says so, not by leaving the field. */
+  ask?: true;
 }
 
 /** A step that is not in the script yet, because a value it needs is still empty. */
@@ -69,6 +104,9 @@ export interface Unfinished {
 
 /** The card in which a new step is being written. */
 export interface Adding { place: Place; text: string; row: number }
+
+/** What was typed in that card when one went elsewhere. The card has it again when it is opened at this place. */
+export interface Begun { place: Place; text: string }
 
 /** What the footer says about the last thing done, with "Undo" when it can be taken back. */
 export interface Notice {
@@ -92,6 +130,7 @@ export interface EditorState {
   unsaved: Unsaved[];
   unfinished: Unfinished[];
   adding: Adding | null;
+  begun: Begun[];
   /** A name that is looked for: every step that makes or reads it is marked. */
   finding: string | null;
   notice: Notice | null;

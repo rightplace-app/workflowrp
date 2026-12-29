@@ -116,7 +116,7 @@ function longScript(steps: number): string {
   return `${out.join("\n")}\n`;
 }
 
-test("2,000 steps are laid out in less than 30 ms, also after a letter was typed", (t) => {
+test("2,000 steps are laid out without waiting, also after a letter was typed", (t) => {
   const text = longScript(2000);
   const ctx = ctxOf(text);
   const [part] = ctx.script.parts;
@@ -139,6 +139,7 @@ test("2,000 steps are laid out in less than 30 ms, also after a letter was typed
   });
   const laying = Math.min(...typed.map((one) => one.laying));
   t.diagnostic(`2,000 steps: ${again.toFixed(1)} ms; after a letter ${laying.toFixed(1)} ms, and ${Math.min(...typed.map((one) => one.finding)).toFixed(1)} ms to find what is left to do`);
-  assert.ok(again < 30, `${again} ms`);
-  assert.ok(laying < 30, `${laying} ms`);
+  // It takes 3 to 14 ms on a quiet Mac. These limits only catch a layout that has become slow.
+  assert.ok(again < 120, `${again} ms`);
+  assert.ok(laying < 120, `${laying} ms`);
 });

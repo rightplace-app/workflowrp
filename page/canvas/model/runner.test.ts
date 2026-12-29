@@ -74,6 +74,6 @@ test("several faults are found, each with its statement, and a long script takes
   stopsOf(long);
   const start = performance.now();
   assert.deepEqual(stopsOf(long), []);
-  assert.ok(performance.now() - start < 100);
+  assert.ok(performance.now() - start < 500, "it takes about 15 ms; this only catches a check that has become slow");
   for (const line of ['log "\n', "((", "[", "@a\n", "think\n", "f ", "not ", "$a[", "---\n"]) assert.doesNotThrow(() => stopsOf(line.repeat(5000)), line);
 });

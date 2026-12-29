@@ -10,7 +10,8 @@
  *     editor.type("Hello");
  *     editor.leave(); // now it is in the script, and `save` got the new text
  *
- * The page has to give every script it holds back to `receive`, also those it got from here.
+ * The page has to give every script it holds back to `receive`, also those it got from here. It says `own`
+ * for one it got from here, and `elsewhere` for one that somebody else wrote.
  */
 import type { Catalog } from "../model/catalog.ts";
 import {
@@ -22,20 +23,24 @@ import type { Place, Script } from "../model/types.ts";
 import { addingActions, newId } from "./adding.ts";
 import type { AddingActions } from "./adding.ts";
 import { createCore } from "./core.ts";
-import type { CoreOptions } from "./core.ts";
+import type { CoreOptions, From } from "./core.ts";
 import { keep, unpack } from "./kept.ts";
 import type { Kept } from "./kept.ts";
 import { partOf } from "./places.ts";
 import { stepActions } from "./steps.ts";
 import type { Clipboard, StepActions } from "./steps.ts";
-import type { EditorState, ValueAt } from "./types.ts";
+import type { EditorState, Unsaved } from "./types.ts";
 import { typingActions } from "./typing.ts";
 import type { Then, TypingActions } from "./typing.ts";
+import { isSame } from "./values.ts";
+import { GONE, movedTo, nameOf, NOT_YET, putBefore, takenOut } from "./waiting.ts";
+import type { Moves } from "./waiting.ts";
 
 export type { Clipboard, How } from "./steps.ts";
 export type { Then } from "./typing.ts";
 export type { AddRow, ValueRow } from "./rows.ts";
 export type { Kept } from "./kept.ts";
+export type { From } from "./core.ts";
 
 export interface EditorOptions extends CoreOptions {
   clipboard?: Clipboard;
@@ -53,8 +58,13 @@ export interface CanvasEditor extends
   /** The script and the catalog with its functions, as `sentence`, `fieldsOf` and the layout want them. */
   ctx(): Ctx;
   setCatalog(catalog: Catalog): void;
-  /** The script the page has now. `code`: the person changed it in the code view; it is handed on to `onChange` from here. */
-  receive(text: string, from?: "page" | "code"): void;
+  /**
+   * The script the page has now. `own`: it came from `onChange`, and nothing is done with it, however late it
+   * is. `elsewhere`: somebody else wrote it, and it counts, also when the editor wrote the same a moment ago.
+   * Left out, the editor has to guess which of the two it is. `code`: the person changed it in the code view;
+   * it is handed on to `onChange` from here.
+   */
+  receive(text: string, from?: From): void;
   undo(): boolean;
   redo(): boolean;
 
@@ -65,7 +75,7 @@ export interface CanvasEditor extends
   take(what?: string | number, then?: Then): boolean;
   /** "Esc": closes the field without writing, or the card for a new step. False when neither was open. */
   cancel(): boolean;
-  /** Copies what was typed for a step that is gone. */
+  /** Copies what was typed for a step or a value that is gone. */
   copyTyped(): Promise<boolean>;
 
   /** Writes a value that was chosen and not typed; `null` takes it away. For a step in the script or an unfinished one. */
@@ -104,7 +114,7 @@ export interface CanvasEditor extends
   /** Takes the words out of the footer. */
   hush(): void;
 
-  /** What has to outlive the page: folds, unfinished steps, values that were not saved. Plain JSON. */
+  /** What has to outlive the page: folds, unfinished steps, values that were not saved, what stands in the card for a new step. Plain JSON. */
   kept(): Kept;
   restore(kept: unknown): void;
 }
@@ -119,10 +129,16 @@ export function createEditor(options: EditorOptions): CanvasEditor {
 
   /** Everything a person does runs as one: the page hears of it once, at its end. */
   const one = <A extends unknown[], R>(run: (...args: A) => R) => (...args: A): R => act(() => run(...args));
-  const edit = <A extends unknown[]>(run: (script: Script, ...args: A) => ReturnType<typeof addValue>, then: "made" | "same" = "same") => one((...args: A) => steps.apply((script) => run(script, ...args), then));
-  /** The same for a function that gets the id of a step first. The step may have come into the script only a moment ago. */
-  const editStep = <A extends unknown[]>(run: (script: Script, id: string, ...args: A) => ReturnType<typeof addValue>, then: "made" | "same" = "same") =>
-    one((id: string, ...args: A) => steps.apply((script) => run(script, core.idNow(id), ...args), then));
+  /**
+   * An edit of one step. The step may have come into the script only a moment ago, so its id is asked for late.
+   * `moves` says which of its values get another place; what waits there to be saved goes along.
+   */
+  const editStep = <A extends unknown[]>(run: (script: Script, id: string, ...args: A) => ReturnType<typeof addValue>, moves?: (id: string, ...args: A) => Moves) =>
+    one((id: string, ...args: A) => {
+      typing.depart();
+      const step = core.idNow(id);
+      return core.write((script) => run(script, step, ...args), moves ? { moves: moves(step, ...args) } : {});
+    });
 
   const put = (id: string, key: string, text: string | null, path?: number[]): boolean => {
     typing.depart();
@@ -137,8 +153,7 @@ export function createEditor(options: EditorOptions): CanvasEditor {
       return;
     }
     waiting = null;
-    const { folds, unfinished, unsaved } = unpack(kept, state().script, newId);
-    core.set({ folds, unfinished: [...state().unfinished, ...unfinished], unsaved: [...state().unsaved, ...unsaved] });
+    core.adopt(unpack(kept, state().script, newId));
   };
 
   const editor: CanvasEditor = {
@@ -147,8 +162,7 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     ctx: core.ctx,
     setCatalog: one(core.setCatalog),
 
-    receive: one((text: string, from: "page" | "code" = "page") => {
-      if (from === "code" && text !== state().script.text) typing.leave();
+    receive: one((text: string, from?: From) => {
       core.receive(text, from);
       if (waiting !== null) restore(waiting);
     }),
@@ -199,9 +213,9 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     apply: one(steps.apply), openPart: one(steps.openPart), removePart: one(steps.removePart),
 
     setValue: one(put),
-    addValue: editStep(addValue),
+    addValue: editStep(addValue, (id, place) => putBefore(id, "arg", place)),
     removeValue: one((id: string, key: string) => put(id, key, null)),
-    moveValue: editStep(moveValue),
+    moveValue: editStep(moveValue, (id, from, to) => movedTo(id, "arg", from, to)),
     setNote: one((id: string, text: string | null) => put(id, "note", text)),
     setTitle: one((id: string, text: string | null) => put(id, "title", text)),
     setDescription: one((id: string, text: string | null) => put(id, "desc", text)),
@@ -212,13 +226,15 @@ export function createEditor(options: EditorOptions): CanvasEditor {
       kind === "elseif" && text === undefined ? typing.startTyping({ step: id, key: "elseif" }, "panel") : steps.apply((script) => addWay(script, core.idNow(id), kind, text))),
     removeWay: one((id: string, way: number) => {
       typing.depart();
-      return core.write(removeWay(state().script, core.idNow(id), way), { drops: true });
+      const step = core.idNow(id);
+      return core.write((script) => removeWay(script, step, way), { drops: true, moves: takenOut(step, "way", way) });
     }),
-    moveWay: editStep(moveWay),
+    moveWay: editStep(moveWay, (id, from, to) => movedTo(id, "way", from, to)),
     mendRepeat: editStep(mendRepeat),
 
     rename: one((from: string, to: string) => {
-      const done = steps.apply((script) => renameName(script, state().part, from, to));
+      typing.depart();
+      const done = core.write((script) => renameName(script, state().part, from, to), { moves: "none" });
       if (done && state().finding === from) core.set({ finding: to });
       return done;
     }),
@@ -229,7 +245,7 @@ export function createEditor(options: EditorOptions): CanvasEditor {
       // taken back first, and the two of them are one thing done.
       const { name, to, steps: ids } = left;
       if (!core.undo()) return false;
-      const done = core.write(renameName(state().script, partOf(state().script, [], ids[0]) ?? state().part, name, to));
+      const done = core.write((script) => renameName(script, partOf(script, [], ids[0]) ?? state().part, name, to), { moves: "none" });
       const { notice } = state();
       if (!done && core.redo()) core.set({ notice });
       return done;
@@ -237,13 +253,13 @@ export function createEditor(options: EditorOptions): CanvasEditor {
 
     addPart: one((kind: "def" | "on", name: string, params: readonly string[] = []) => {
       typing.depart();
-      return core.write(addPart(state().script, kind, name, params), { also: (_, made) => (made[0] === undefined ? {} : { part: made[0], chosen: [made[0]] }) });
+      return core.write((script) => addPart(script, kind, name, params), { also: (_, made) => (made[0] === undefined ? {} : { part: made[0], chosen: [made[0]] }) });
     }),
-    renamePart: editStep((script, id, name: string) => renamePart(script, id, name)),
+    renamePart: editStep((script, id, name: string) => renamePart(script, id, name), (_id, _name) => "none"),
     setParams: editStep(setParams),
     addSection: one((place: Place, text: string) => {
       const at = adding.departTo(place);
-      return core.write(addSection(state().script, at, text), { also: (_, made) => ({ chosen: made.slice(0, 1) }) });
+      return core.write((script) => addSection(script, at, text), { also: (_, made) => ({ chosen: made.slice(0, 1) }) });
     }),
     setSection: editStep(setSection),
 
@@ -256,14 +272,19 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     hush: one(() => core.set({ notice: null })),
 
     kept() {
-      const { typing: typed, unsaved, ...rest } = state();
-      // The page may go away in the middle of a word.
-      const last = typed && !typed.fresh && typed.outside !== "gone" ? [{ at: typed.at, text: typed.text, why: "It was not written yet.", was: typed.was, statement: typed.statement }] : [];
-      const isLast = (at: ValueAt) => last.some((other) => other.at.step === at.step && other.at.key === at.key);
+      const { typing: typed, unsaved, adding: card, begun, ...rest } = state();
+      const last: Unsaved[] = [];
+      if (typed && !typed.fresh && (typed.outside !== "gone" || typed.text.trim() !== "")) {
+        // The page may go away in the middle of a word.
+        const { at, text, was, statement, id, stood, now, outside } = typed;
+        const before = unsaved.find((other) => isSame(other.at, at));
+        last.push({ at, text, was, statement, why: outside === "gone" ? GONE : NOT_YET, ...(id ? { id } : {}), ...(stood ? { stood } : {}), ...(now ? { now } : {}), ...(before?.ask && before.text === text ? { ask: true, why: before.why } : {}) });
+      }
+      const isLast = (other: Unsaved) => last.some((now) => isSame(now.at, other.at) || nameOf(now) === nameOf(other));
       // Half a block may be typed in the code just now. Then it is told by the script as it was before.
       const script = core.readable();
       if (script === null) return (waiting as Kept | null) ?? { version: 1, folds: [], unfinished: [], unsaved: [] };
-      return keep({ ...rest, script, unsaved: [...unsaved.filter((other) => !isLast(other.at)), ...last] });
+      return keep({ ...rest, script, unsaved: [...unsaved.filter((other) => !isLast(other)), ...last], begun: card && card.text.trim() !== "" ? [...begun, { place: card.place, text: card.text }] : begun });
     },
     restore: one(restore),
   };

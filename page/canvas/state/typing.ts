@@ -14,8 +14,10 @@ import { nextField, nextGap } from "./fields.ts";
 import { partOf } from "./places.ts";
 import { addRows, firstRow, partOfStep, valueRows } from "./rows.ts";
 import type { AddRow, ValueRow } from "./rows.ts";
-import { editOf, heldAt, isNamePlace, isSame, nameFrom, readings, shown, statementOf } from "./values.ts";
+import { editOf, heldAt, isNamePlace, isNothing, isSame, nameFrom, readings, shown, statementOf } from "./values.ts";
 import type { Held } from "./values.ts";
+import { CHANGED, GONE, isCertain, stoodOf, takenOut, UNSURE, waitingId } from "./waiting.ts";
+import type { Moves } from "./waiting.ts";
 
 /** Where one goes after a value was taken: nowhere, to the next value, or to the next one that is empty. */
 export type Then = "stay" | "next" | "gap";
@@ -69,15 +71,16 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
     return found.rows;
   };
 
+  const waitsAt = (at: ValueAt): Unsaved | undefined => core.state().unsaved.find((one) => isSame(one.at, at));
   const without = (at: ValueAt): Unsaved[] => core.state().unsaved.filter((one) => !isSame(one.at, at));
 
   /** Keeps a text that could not be written. It is one more thing that undo takes back. */
-  const keepUnsaved = (typing: Typing, why: string): void => {
-    const { unsaved } = core.state();
-    const { at, text, was, statement } = typing;
-    if (unsaved.some((one) => isSame(one.at, at) && one.text === text && one.why === why && one.statement === statement)) return;
-    core.note("What was typed", { unsaved: [...without(at), { at, text, why, was, statement }] }, true);
-    core.set({ notice: null });
+  const keepUnsaved = (typing: Typing, why: string, ask = false): void => {
+    const { at, text, was, statement, stood, now } = typing;
+    const old = waitsAt(at);
+    const id = old?.id ?? typing.id ?? waitingId();
+    if (old && old.text === text && old.why === why && old.statement === statement && (old.ask ?? false) === ask) return;
+    core.note("What was typed", { unsaved: [...without(at), { at, text, why, was, statement, id, ...(stood ? { stood } : {}), ...(now ? { now } : {}), ...(ask ? { ask } : {}) }] }, { quiet: true });
   };
 
   /* --------------------------------------------------------- writing it */
@@ -86,7 +89,7 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
   const meant = (typing: Typing, held: Held): Choice | null | string => {
     const { text, at } = typing;
     if (text === shown(held)) return null;
-    if (text.trim() === "") return held.text === "" ? null : held.removable ? { text: null, how: "here" } : held.plain ? { text: "", how: "value" } : MISSING;
+    if (isNothing(text, held)) return held.text === "" ? null : held.removable ? { text: null, how: "here" } : held.plain ? { text: "", how: "value" } : MISSING;
     if (held.plain) return { text, how: "value" };
     if (isNamePlace(held)) {
       const name = nameFrom(text, at.key);
@@ -98,6 +101,12 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
     return first ? { text: first.text, how: "value" } : why;
   };
 
+  /** The values behind one that is taken away get another number. */
+  const movesWithout = ({ step, key }: ValueAt): Moves | undefined => {
+    const [, row, index] = /^(arg|param):(\d+)$/.exec(key) ?? [];
+    return row === "arg" || row === "param" ? takenOut(step, row, Number(index)) : undefined;
+  };
+
   /** Writes to a step of the script or to an unfinished one. Gives the reason when that can not be. */
   const send = (at: ValueAt, held: Held, { text, how }: Choice): string | null => {
     if (core.state().unfinished.some((one) => one.id === at.step)) return drafts.fill(at.step, at.key, text);
@@ -106,7 +115,9 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
     if (lock) return `The script can not be read right now: ${lock.text}`;
     const edit: Edit = how === "rename" && text !== null && !at.key.startsWith("param:") ? renameName(ctx.script, partOfStep(ctx, at.step), held.text, text) : editOf(ctx, at, text);
     if (!edit.ok) return edit.why;
-    core.write(edit, { also: () => ({ unsaved: without(at), ...(how === "rename" && core.state().finding === held.text ? { finding: text } : {}) }) });
+    // Another name for what a function gets is changed in all its steps, however it was chosen.
+    const moves = how === "rename" || (at.key.startsWith("param:") && text !== null && held.text !== "") ? "none" : text === null ? movesWithout(at) : undefined;
+    core.write(edit, { at, ...(moves ? { moves } : {}), also: () => (how === "rename" && core.state().finding === held.text ? { finding: text } : {}) });
     const { notice } = core.state();
     if (notice?.left) core.set({ notice: { ...notice, left: { ...notice.left, to: text } } });
     return null;
@@ -119,7 +130,7 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
     const what = choice ?? (typing.fresh ? null : meant(typing, held));
     if (what === null || (typeof what !== "string" && what.text === (held.text === "" ? null : held.text))) {
       // Back to what stands there: nothing is left that was not saved.
-      if (!typing.fresh || choice) core.set({ unsaved: without(typing.at) });
+      if (!typing.fresh || choice) core.forget(typing.at);
       return "same";
     }
     const why = typeof what === "string" ? what : send(typing.at, held, what);
@@ -134,15 +145,16 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
     const desk = core.desk();
     const held = heldAt(desk, at);
     const statement = statementOf(desk, at);
-    if (!held || statement === null) {
-      core.say("There is nothing to fill in here.");
-      return false;
-    }
     // What could not be saved is there again, and one is asked when the step says something else by now.
-    const again = core.state().unsaved.find((one) => isSame(one.at, at));
+    const again = waitsAt(at);
+    const kept = again && { text: again.text, was: again.was, statement: again.statement, ...(again.id ? { id: again.id } : {}), ...(again.stood ? { stood: again.stood } : {}), ...(again.now ? { now: again.now } : {}) };
+    if (!held || statement === null) {
+      if (kept) core.set({ adding: null, typing: { at, where, ...kept, fresh: false, row: -1, outside: "gone", open: null } });
+      else core.say("There is nothing to fill in here.");
+      return kept !== undefined;
+    }
     const typing: Typing = {
-      at, where, text: again ? again.text : shown(held), was: again ? again.was : held.text, statement: again ? again.statement : statement, fresh: !again, row: -1,
-      outside: again && again.statement !== statement ? "changed" : null, open: null,
+      at, where, text: shown(held), was: held.text, statement, id: waitingId(), stood: stoodOf(desk, at), ...kept, fresh: !kept, row: -1, outside: kept && kept.statement !== statement ? "changed" : null, open: null,
     };
     const { chosen } = core.state();
     if (chosen.length !== 1 || chosen[0] !== at.step) core.set({ chosen: [at.step], part: partOf(desk.ctx.script, desk.unfinished, at.step) ?? core.state().part });
@@ -150,25 +162,32 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
     return true;
   };
 
+  /** A text of which nobody knows whether it belongs here is only written when somebody says so. */
+  const isAsked = (typing: Typing): boolean => {
+    const waits = waitsAt(typing.at);
+    return waits?.ask === true && waits.text === typing.text;
+  };
+
   const leave = (): void => {
     const { typing } = core.state();
     // The bar asks what to do with it. A press on its buttons leaves the field, too, and is no answer yet.
     if (!typing || typing.outside) return;
-    settle(typing);
+    if (!isAsked(typing)) settle(typing);
     core.set({ typing: null });
   };
 
   const depart = (): void => {
     leave();
-    const { typing, adding } = core.state();
-    if (typing?.outside === "changed") {
-      keepUnsaved(typing, "The step was changed elsewhere while this was typed.");
+    const { typing, adding, begun } = core.state();
+    if (typing) {
+      // Going elsewhere is no answer. The text is not written, and it is not lost.
+      if (typing.outside === "changed" || typing.text.trim() !== "") keepUnsaved(typing, typing.outside === "gone" ? GONE : CHANGED);
       core.set({ typing: null });
-    } else if (typing) {
-      core.set({ typing: null });
-      if (typing.text.trim() !== "") core.say(`The step is gone. What was typed: ${typing.text}`);
     }
-    if (adding) core.set({ adding: null });
+    if (!adding) return;
+    const { place, text } = adding;
+    core.set({ adding: null, ...(text.trim() === "" ? {} : { begun: [...begun.filter((one) => one.place.list !== place.list || one.place.at !== place.at), { place, text }] }) });
+    if (text.trim() !== "") core.say(`The new step is not written yet. It is there again when the same place is pressed: ${text.trim()}`);
   };
 
   const goOn = (typing: Typing, then: Then): void => {
@@ -232,6 +251,11 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       if (row) choice = { text: row.text, how: row.kind === "rename" ? "rename" : row.kind === "here" || row.kind === "keep" ? "here" : "value" };
       else if (typeof what === "string" && !held.plain && !isNamePlace(held)) choice = { text: what, how: "value" };
       const now = typeof what === "string" && !choice ? { ...typing, text: what, fresh: false } : typing;
+      // "Tab" only goes on. It is no word about where the text belongs.
+      if (then === "next" && !choice && isAsked(now)) {
+        goOn(typing, then);
+        return false;
+      }
       const outcome = settle(now, choice);
       if (outcome === "unsaved" && then !== "next") {
         // One stays in the field, with the reason below it.
@@ -248,7 +272,7 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       if (!typing) return false;
       const rest = without(typing.at);
       core.set({ typing: null });
-      if (rest.length < core.state().unsaved.length) core.note("What was typed was dropped", { unsaved: rest }, true);
+      if (rest.length < core.state().unsaved.length) core.note("What was typed was dropped", { unsaved: rest }, { quiet: true });
       return true;
     },
 
@@ -258,8 +282,14 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       const desk = core.desk();
       const [held, statement] = [heldAt(desk, typing.at), statementOf(desk, typing.at)];
       if (!held || statement === null) return false;
-      const now: Typing = { ...typing, outside: null, statement, was: held.text, fresh: false };
+      const { now: _now, ...rest } = typing;
+      const now: Typing = { ...rest, outside: null, statement, was: held.text, stood: stoodOf(desk, typing.at), fresh: false };
       core.set({ typing: now });
+      if (!isCertain(typing)) {
+        // Another value may stand at its number now. So one sees the field first.
+        keepUnsaved(now, UNSURE, true);
+        return false;
+      }
       if (settle(now) === "unsaved") return false;
       core.set({ typing: null });
       return true;
@@ -270,7 +300,7 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       if (!typing?.outside) return;
       core.set({ typing: null });
       const rest = without(typing.at);
-      if (rest.length < core.state().unsaved.length) core.note("What was typed was dropped", { unsaved: rest }, true);
+      if (rest.length < core.state().unsaved.length) core.note("What was typed was dropped", { unsaved: rest }, { quiet: true });
       if (typing.outside === "changed") begin(typing.at, typing.where);
     },
 
@@ -281,7 +311,7 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
         return false;
       }
       if ((text ?? "") === held.text) {
-        core.set({ unsaved: without(at) });
+        core.forget(at);
         return true;
       }
       const why = send(at, held, { text, how: "here" });

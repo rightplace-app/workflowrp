@@ -14,7 +14,7 @@ import { stopsOf } from "../model/runner.ts";
 import type { Ctx } from "../model/sentence.ts";
 import type { Slot } from "../model/types.ts";
 import type { Adding, Typing } from "./types.ts";
-import { heldAt, isNamePlace, nameFrom, readings } from "./values.ts";
+import { heldAt, isNamePlace, isNothing, nameFrom, readings } from "./values.ts";
 import type { Desk, Held } from "./values.ts";
 
 export interface ValueRow {
@@ -67,7 +67,7 @@ function typedRows({ text: typed, fresh }: Typing, held: Held): ValueRow[] {
   const add = (kind: ValueKind, label: string, text: string) => void (rows.some((row) => row.text === text) || rows.push({ kind, label, text, group: "" }));
   if (!fresh && onlyName(typed)) return rows;
   for (const [label, text] of offered(held, fresh ? "" : typed.trim().toLowerCase())) add(held.type === "flag" ? "flag" : held.type === "number" ? "number" : "text", label, text);
-  if (typed.trim() !== "" && !onlyName(typed)) {
+  if (!isNothing(typed, held) && !onlyName(typed)) {
     for (const { kind, text } of readings(typed, held).list) add(kind, text.startsWith("`") && !held.text.startsWith("`") ? "Text with names filled in" : KINDS[kind], text);
   }
   return rows;
@@ -128,7 +128,7 @@ export function firstRow(desk: Desk, typing: Typing, rows: readonly ValueRow[]):
   const held = heldAt(desk, typing.at);
   if (!held || rows.length === 0) return -1;
   if (typing.fresh) return held.text === "" ? -1 : rows.findIndex((row) => row.text === held.text);
-  if (typing.text.trim() === "") return -1;
+  if (isNothing(typing.text, held)) return -1;
   if (isNamePlace(held)) return nameFrom(typing.text, typing.at.key) === null ? -1 : 0;
   if (onlyName(typing.text)) return nearest(typing.text.trim().toLowerCase(), rows);
   if (offered(held, typing.text.trim().toLowerCase()).length > 0) return 0;

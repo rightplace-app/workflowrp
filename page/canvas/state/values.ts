@@ -153,6 +153,13 @@ export function freeName(script: Script, wanted: string): string {
 
 /* ------------------------------------------------- what typed letters mean */
 
+/** Whether a text can stand here, and not only a number, a list, a name or one of a few words. */
+const takesText = ({ text, type, plain, choices }: Held): boolean =>
+  !plain && type !== "name" && choices.length === 0 && (type === "any" || type === "text" || (text !== "" && readValue(text)?.type === "text"));
+
+/** Whether a field is empty. Blanks alone are not nothing where a text can stand: a list is put together with `", "`, a line is split at `" "`. */
+export const isNothing = (typed: string, held: Held): boolean => typed === "" || (typed.trim() === "" && !takesText(held));
+
 export interface Reading {
   /** Everything it can stand for, the best first. */
   list: Guess[];

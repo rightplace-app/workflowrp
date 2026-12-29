@@ -11,7 +11,7 @@ import type { List, Script } from "../model/types.ts";
 import type { Unfinished, Unsaved } from "./types.ts";
 
 /** A script in short: its text, and the ids in the order in which the reader finds what they belong to. */
-interface Memo { text: string; ids: string[] }
+export interface Memo { text: string; ids: string[] }
 
 export interface Moment {
   memo: Memo;
@@ -19,6 +19,8 @@ export interface Moment {
   chosen: string[];
   unfinished: Unfinished[];
   unsaved: Unsaved[];
+  /** Only while the script could not be read: the last one that could, to which all of this belongs. */
+  waits?: { memo: Memo; part: string };
 }
 
 export interface Entry {
@@ -71,12 +73,15 @@ export function recall(memo: Memo): Script {
   return again;
 }
 
+const isSameList = (a: readonly unknown[], b: readonly unknown[]): boolean => a.length === b.length && a.every((one, index) => Object.is(one, b[index]));
+const isSameWaiting = (a: Moment, b: Moment): boolean => isSameList(a.unfinished, b.unfinished) && isSameList(a.unsaved, b.unsaved);
+
 /** One more thing done. What was taken back before can not be done again after it. */
 export function added({ past }: History, entry: Entry): History {
   const last = past.at(-1);
   // Typing in the code comes letter by letter, and an agent writes many times. As long as the one goes on
   // at one place, and nobody here did anything while the other was at work, it is one thing.
-  if (last && last.by === entry.by && (entry.by === "elsewhere" || (entry.by === "code" && last.after.memo.text === entry.before.memo.text && touches(last, entry)))) {
+  if (last && last.by === entry.by && isSameWaiting(last.after, entry.before) && (entry.by === "elsewhere" || (entry.by === "code" && last.after.memo.text === entry.before.memo.text && touches(last, entry)))) {
     return { past: [...past.slice(0, -1), { ...entry, before: last.before }], future: [] };
   }
   return { past: [...past.slice(-(MOST - 1)), entry], future: [] };
@@ -97,6 +102,31 @@ function touches(last: Entry, entry: Entry): boolean {
   const [a, b] = [between(last.before.memo.text, text), between(text, entry.after.memo.text)];
   // Both are told in the text between the two: what the first one wrote, and what the second one took away.
   return b.start <= text.length - a.end && a.start <= text.length - b.end;
+}
+
+/**
+ * What waits outside of the script, after an entry was taken back (or done again): `from` and `to` are its two
+ * moments, `now` is what there is. An entry changes only what it is about. So what came since without an
+ * entry, for example what was kept from the last time, stays; what is gone since does not come back.
+ */
+export function waitingAfter<T>(from: readonly T[], to: readonly T[], now: readonly T[], nameOf: (one: T) => string, carry: (one: T) => T): T[] {
+  const names = ([from, to, now] as const).map((list) => new Set(list.map(nameOf)));
+  const [inFrom, inTo, inNow] = names;
+  return [
+    ...to.filter((one) => !inFrom.has(nameOf(one)) || inNow.has(nameOf(one))),
+    ...now.filter((one) => !inFrom.has(nameOf(one)) && !inTo.has(nameOf(one))).map(carry),
+  ];
+}
+
+/** Texts that were put right are no part of what can be taken back any more. An entry that was only about them goes. */
+export function forgotten({ past, future }: History, isIt: (one: Unsaved) => boolean): History {
+  const clean = (moment: Moment): Moment => (moment.unsaved.some(isIt) ? { ...moment, unsaved: moment.unsaved.filter((one) => !isIt(one)) } : moment);
+  const go = (entries: readonly Entry[]): Entry[] => entries.flatMap((entry) => {
+    const next = { ...entry, before: clean(entry.before), after: clean(entry.after) };
+    if (next.before === entry.before && next.after === entry.after) return [entry];
+    return next.before.memo.text === next.after.memo.text && isSameWaiting(next.before, next.after) ? [] : [next];
+  });
+  return { past: go(past), future: go(future) };
 }
 
 /** One entry back. The caller goes to its `before`. */

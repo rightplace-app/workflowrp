@@ -68,3 +68,38 @@ test("a letter that was copied by chance is no workflow", () => {
   assert.equal(isScript(ctx, "if $a\n  log 1\n"), false);
   assert.equal(isScript(ctx, ""), false);
 });
+
+test("blanks alone are a text of their own, and only an empty field is empty", () => {
+  const typed = (line: string, key: string, text: string): [string, string] => {
+    const { editor, id, text: all } = open([line]);
+    editor.startTyping({ step: id(line.split(" ")[0]), key });
+    editor.type(text);
+    const { typing } = editor.get();
+    const row = editor.rows()[typing!.row];
+    editor.leave();
+    return [all().trimEnd(), row?.text ?? ""];
+  };
+  assert.deepEqual(typed('array.join $l ", " into $x', "arg:1", " "), ['array.join $l " " into $x', '" "']);
+  assert.deepEqual(typed('string.split $t "," into $y', "arg:1", " "), ['string.split $t " " into $y', '" "']);
+  assert.deepEqual(typed('string.concat "a" "," "b" into $z', "arg:1", " "), ['string.concat "a" " " "b" into $z', '" "']);
+  assert.deepEqual(typed('log "a"', "arg:0", "  "), ['log "  "', '"  "']);
+  assert.deepEqual(typed('log "a" "b"', "arg:1", ""), ['log "a"', ""], "an empty field takes the value away");
+  // Where only a number, a name or a condition can stand, blanks are nothing.
+  assert.deepEqual(typed("math.add 1 2 into $a", "result", " "), ["math.add 1 2", ""]);
+  const { editor, id } = open(["repeat 3", "  log 1", "endrepeat"]);
+  editor.startTyping({ step: id("repeat"), key: "times" });
+  editor.type(" ");
+  editor.leave();
+  assert.match(editor.get().unsaved[0].why, /missing/);
+});
+
+test("a new step is written with a blank as its value", () => {
+  const { editor, text } = open(['set $t as "a b"']);
+  editor.openAdd({ list: "main", at: 1 });
+  editor.pick("string.split");
+  editor.type("$t");
+  editor.take();
+  editor.type(" ");
+  assert.equal(editor.take(), true);
+  assert.match(text(), /string\.split \$t " "/);
+});

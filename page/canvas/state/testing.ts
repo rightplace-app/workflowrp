@@ -7,6 +7,7 @@ import { textOf, walk } from "../model/read.ts";
 import type { Script } from "../model/types.ts";
 import { createEditor } from "./editor.ts";
 import type { CanvasEditor, EditorOptions } from "./editor.ts";
+import { GONE } from "./waiting.ts";
 
 export interface Opened {
   editor: CanvasEditor;
@@ -65,7 +66,8 @@ export function check(editor: CanvasEditor): void {
   const known = new Set([...ids, ...script.parts.map((part) => part.id), ...state.unfinished.map((one) => one.id)]);
   if (!script.problems.some((problem) => problem.locks)) {
     for (const id of state.chosen) assert.ok(known.has(id), `chosen, but not there: ${id}`);
-    for (const { at } of state.unsaved) assert.ok(known.has(at.step), `not saved, but not there: ${at.step}`);
+    // A text whose step was taken away elsewhere stays, and says so.
+    for (const { at, why } of state.unsaved) assert.ok(known.has(at.step) || why === GONE, `not saved, but not there: ${at.step}`);
     const lists = new Set(script.parts.flatMap((part) => {
       const all = [part.list.id];
       walk(part, (step) => void all.push(...step.ways.map((way) => way.list.id)));
@@ -79,5 +81,6 @@ export function check(editor: CanvasEditor): void {
   assert.ok(script.parts.some((part) => part.id === state.part), "a part is shown that is not there");
   assert.equal(new Set(state.chosen).size, state.chosen.length, "chosen twice");
   assert.ok(state.cursor === null ? state.chosen.length === 0 : state.chosen.includes(state.cursor), "the cursor is on a step that is not chosen");
-  if (state.typing && !state.typing.outside) assert.ok(known.has(state.typing.at.step), "typing into a step that is not there");
+  // While half a block is there, the field waits for its step.
+  if (state.typing && !state.typing.outside && !script.problems.some((problem) => problem.locks)) assert.ok(known.has(state.typing.at.step), "typing into a step that is not there");
 }

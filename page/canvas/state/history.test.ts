@@ -3,8 +3,9 @@ import { test } from "node:test";
 import { lines, SAMPLE } from "../model/edit-testing.ts";
 import { follow, thingsOf } from "../model/identity.ts";
 import { readScript } from "../model/read.ts";
-import { added, back, EMPTY, memoOf, on, recall } from "./history.ts";
+import { added, back, EMPTY, forgotten, memoOf, on, recall, waitingAfter } from "./history.ts";
 import type { Entry, Moment } from "./history.ts";
+import type { Unsaved } from "./types.ts";
 
 const moment = (text: string): Moment => ({ memo: memoOf(readScript(text)), part: "main", chosen: [], unfinished: [], unsaved: [] });
 const entry = (before: string, after: string, by: Entry["by"] = "canvas"): Entry => ({ label: `${before.length} to ${after.length}`, by, before: moment(before), after: moment(after) });
@@ -49,4 +50,27 @@ test("the list has an end: the oldest entry goes first", () => {
   for (let index = 0; index < 230; index++) all = added(all, entry(lines(`log ${index}`), lines(`log ${index + 1}`)));
   assert.equal(all.past.length, 200);
   assert.equal(all.past[199].after.memo.text, "log 230\n");
+});
+
+test("an entry changes only what it is about: what came or went since without one is left alone", () => {
+  const go = (from: string, to: string, now: string) => waitingAfter([...from], [...to], [...now], (one) => one, (one) => one).join("");
+  assert.equal(go("ab", "a", "ab"), "a", "what the entry brought goes");
+  assert.equal(go("a", "ab", "a"), "ab", "what the entry took comes back");
+  assert.equal(go("a", "a", "ax"), "ax", "what was restored since stays");
+  assert.equal(go("ab", "ab", "b"), "b", "what was put right since does not come back");
+});
+
+test("a text that was put right leaves the history, and an entry that was only about it goes", () => {
+  const text: Unsaved = { at: { step: "s1", key: "arg:0" }, text: "[4", why: "", was: "3", statement: "", id: "t1" };
+  const [plain, waits] = [moment("log 1\n"), { ...moment("log 1\n"), unsaved: [text] }];
+  const all = added(added(EMPTY, { label: "What was typed", by: "canvas", before: plain, after: waits }), { label: "Changed", by: "canvas", before: waits, after: { ...moment("log 2\n"), unsaved: [text] } });
+  const clean = forgotten(all, (one) => one.id === "t1");
+  assert.deepEqual(clean.past.map((one) => [one.label, one.before.unsaved, one.after.unsaved]), [["Changed", [], []]]);
+});
+
+test("a change made elsewhere is an entry of its own when something came to wait in between", () => {
+  const text: Unsaved = { at: { step: "s1", key: "arg:0" }, text: "[4", why: "", was: "3", statement: "" };
+  const first = entry("log 1\n", "log 2\n", "elsewhere");
+  const second = { ...entry("log 2\n", "log 3\n", "elsewhere"), before: { ...moment("log 2\n"), unsaved: [text] } };
+  assert.equal(added(added(EMPTY, first), second).past.length, 2);
 });

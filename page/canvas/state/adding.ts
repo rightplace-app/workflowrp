@@ -19,7 +19,8 @@ import type { AddRow } from "./rows.ts";
 import { canWrap, finishEdit, itemNameFor, missingIn } from "./statement.ts";
 import type { EditorState, Unfinished } from "./types.ts";
 import type { Drafts, TypingActions } from "./typing.ts";
-import { freeName } from "./values.ts";
+import { freeName, statementOf } from "./values.ts";
+import { stoodOf } from "./waiting.ts";
 
 let last = 0;
 /** Never the id of a step: those begin with "s" and "n". */
@@ -61,10 +62,17 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
     const [before, behind] = [placeBefore(after, id)!, placeAfter(after, id)!];
     const isBehind = (one: Unfinished) => index >= 0 && unfinished.indexOf(one) > index && one.around.length === 0 && one.place.list === before.list && one.place.at === before.at;
     const isPart = after.parts.some((one) => one.id === id);
+    // What waits in another field of it belongs to the statement that is there now, and that nobody else wrote.
+    const desk = { ctx: core.ctx(), unfinished: rest };
     return {
       // Those that stood behind it at the same place stand behind it now, too.
       unfinished: rest.map((one) => (isBehind(one) ? { ...one, place: behind } : one)),
-      unsaved: unsaved.flatMap((one) => (one.at.step !== draft.id ? [one] : one.at.key === key ? [] : [{ ...one, at: { ...one.at, step: id } }])),
+      unsaved: unsaved.flatMap((one) => {
+        if (one.at.step !== draft.id) return [one];
+        const at = { ...one.at, step: id };
+        const { now: _now, ...others } = one;
+        return one.at.key === key ? [] : [{ ...others, at, statement: statementOf(desk, at) ?? "", stood: stoodOf(desk, at) }];
+      }),
       chosen: index < 0 ? [id] : chosen.map((one) => (one === draft.id ? id : one)),
       // A new function opens at once: its steps are not on this page.
       ...(isPart && id !== part ? { part: id, chosen: [id] } : {}),
@@ -75,7 +83,7 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
   const finish = (draft: Unfinished, key = ""): string | null => {
     const edit = finishEdit(core.ctx(), draft);
     if (!edit.ok) return edit.why;
-    core.write(edit, { also: (after, made) => arrived(draft, key, after, made[0]) });
+    core.write(edit, { at: { step: draft.id, key }, also: (after, made) => arrived(draft, key, after, made[0]) });
     return null;
   };
 
@@ -92,11 +100,11 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
     const next: Unfinished = { ...draft, values, result };
     if (missingIn(entry, values).length > 0) {
       core.note(text === null ? `Value removed from ${entry.name}` : `Value of ${entry.name} filled in`, {
-        unfinished: core.state().unfinished.map((one) => (one.id === id ? next : one)), unsaved: core.state().unsaved.filter((one) => one.at.step !== id || one.at.key !== key),
-      });
+        unfinished: core.state().unfinished.map((one) => (one.id === id ? next : one)),
+      }, { at: { step: id, key } });
       return null;
     }
-    if (core.isLocked()) return "The script can not be read right now. The step is written when it can.";
+    if (core.isLocked()) return "The script can not be read right now. When it is repaired, press Enter here again.";
     return finish(next, key);
   };
 
@@ -154,8 +162,11 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
       core.say("This place is not there any more. Nothing was added.");
       return false;
     }
-    earlier = core.state().chosen;
-    core.set({ adding: { place, text, row: 0 }, chosen: [], part: known.part.id });
+    const { chosen, begun } = core.state();
+    const isHere = (one: { place: Place }) => one.place.list === place.list && one.place.at === place.at;
+    earlier = chosen;
+    // Somebody was writing here and went elsewhere: it goes on.
+    core.set({ adding: { place, text: text || (begun.find(isHere)?.text ?? ""), row: 0 }, begun: begun.filter((one) => !isHere(one)), chosen: [], part: known.part.id });
     return true;
   };
 
@@ -179,7 +190,7 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
       }
       core.set({ adding: null });
       if (row.kind === "step") return start(row.entry, adding.place, then);
-      const done = core.write(insert(core.state().script, adding.place, row.text), { also: (_, made) => ({ chosen: made }) });
+      const done = core.write((script) => insert(script, adding.place, row.text), { also: (_, made) => ({ chosen: made }) });
       const next = then === "more" && done ? placeAfter(core.state().script, core.state().chosen.at(-1) ?? "") : null;
       return next ? openAdd(next) : done;
     },
