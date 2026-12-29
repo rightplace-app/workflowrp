@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "runtime": "portable",
   "id": "@rightplace/workflow",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "package": {
     "sdkVersion": "^0.1.0",
     "minHostVersion": "1.0.0-rc.21",
