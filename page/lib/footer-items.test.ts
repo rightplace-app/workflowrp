@@ -35,7 +35,8 @@ test("a value that was not saved is told, with the reason, and leads to its fiel
   page.editor.leave();
   const [first] = footerItems(page.editor.get(), page.editor.ctx(), null);
   assert.deepEqual([first.text, first.id, first.tone], ["1 value not saved", "unsaved", "attention"]);
-  assert.equal(first.title, page.editor.get().unsaved[0].why);
+  // Which value it is: the field may be far away, or gone.
+  assert.equal(first.title, `not a name: ${page.editor.get().unsaved[0].why}`);
 });
 
 test("why the workflow was not saved comes first, with a way to try again", () => {
@@ -45,6 +46,45 @@ test("why the workflow was not saved comes first, with a way to try again", () =
   const items = footerItems(page.editor.get(), page.editor.ctx(), null, "The file is read-only");
   assert.deepEqual(items.slice(0, 2).map(({ text, id }) => [text, id]), [["The file is read-only", undefined], ["Try again", "retry"]]);
   assert.ok(items.some(({ id }) => id === "undo"));
+});
+
+test("what somebody else changed is told, leads to each step, and has a way back while nothing was done since", () => {
+  const page = open("log 1\nlog 2\nlog 3\n");
+  page.editor.receive("log 1\nlog 20\nlog 30\n", "elsewhere");
+  const outside = (may: boolean) => footerItems(page.editor.get(), page.editor.ctx(), null, null, null, may);
+  const [told, undo] = outside(page.editor.canUndoElsewhere());
+  assert.match(told.text, /^An agent changed 2 steps, .*\d:\d\d$/);
+  assert.deepEqual([told.id, undo.text, undo.id], ["changed", "Undo", "undo-elsewhere"]);
+  assert.match(told.title!, /next step that you have not looked at/);
+  // It has come back: nobody is told of it any more.
+  page.editor.undoElsewhere();
+  assert.equal(page.editor.get().script.text, "log 1\nlog 2\nlog 3\n");
+  assert.deepEqual(said(page).filter((text) => /agent/.test(text)), []);
+});
+
+test("after one's own next step the change by somebody else has no Undo of its own any more", () => {
+  const page = open("log 1\nlog 2\nlog 3\n");
+  page.editor.receive("log 1\nlog 20\nlog 3\n", "elsewhere");
+  page.editor.choose(page.id("log 1"));
+  page.editor.remove();
+  assert.equal(page.editor.canUndoElsewhere(), false);
+  const items = footerItems(page.editor.get(), page.editor.ctx(), null, null, null, page.editor.canUndoElsewhere());
+  assert.deepEqual(items.filter(({ text }) => text === "Undo").map(({ id }) => id), ["undo"]);
+  assert.ok(items.some(({ text }) => text.startsWith("An agent changed 1 step")));
+});
+
+test("a value that was typed is not told again below, a name that was given to three steps is", () => {
+  const page = open("json.parse \"[]\" into $orders\narray.length $orders into $count\nlog $orders 1\n");
+  page.editor.startTyping({ step: page.id("log"), key: "arg:1" });
+  page.editor.type("2");
+  page.editor.take();
+  assert.equal(page.editor.get().script.text.split("\n")[2], "log $orders 2");
+  assert.deepEqual(said(page), ["3 steps"]);
+  assert.match(page.editor.get().notice!.text, /changed$/, "a screen reader says it");
+  page.editor.startTyping({ step: page.id("json.parse"), key: "result" });
+  page.editor.type("dayOrders");
+  page.editor.take();
+  assert.deepEqual(said(page).slice(0, 2), ["Renamed $orders to $dayOrders in 3 steps", "[Undo]"]);
 });
 
 test("what was done is said with its way back", () => {

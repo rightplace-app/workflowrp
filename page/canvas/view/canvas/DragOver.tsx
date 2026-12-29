@@ -12,6 +12,7 @@ import type { Ctx } from "../../model/sentence.ts";
 import type { Place } from "../../model/types.ts";
 import type { Unfinished } from "../../state/types.ts";
 import { Icon } from "../Icon.tsx";
+import { READABLE } from "./camera.ts";
 import { useZoom } from "./camera-store.ts";
 import type { CameraStore } from "./camera-store.ts";
 import { Card } from "./Card.tsx";
@@ -134,7 +135,7 @@ export function DragOver({ drag, grip, layout, ctx, unfinished, camera }: DragPa
   const { w, h, picture } = pictureOf(layout, load, measure);
   // The place belongs to the script it was found in. A new one is on its way when that has changed.
   const said = place && listsOf(ctx.script).has(place.list) ? wordsFor(ctx, unfinished, load, place, copies) : null;
-  return <Carried drag={drag} grip={grip} w={w} h={h} zoom={() => camera.get().zoom} said={said}>{picture}</Carried>;
+  return <Carried drag={drag} grip={grip} w={w} h={h} zoom={() => Math.max(READABLE, camera.get().zoom)} said={said}>{picture}</Carried>;
 }
 
 /** The way the place is in. It lies between the frames and the lines. */

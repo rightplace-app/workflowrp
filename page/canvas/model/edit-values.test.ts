@@ -243,6 +243,7 @@ test("the settings of think take only what the language takes there", () => {
   assert.match(refused('ask "Which?"\n', "default", "true"), /text or a number/);
   assert.match(refused('remember "k"\n  Hello\nendremember\n', "text", "Hello!"), /"!"/);
   assert.match(refused('remember "k"\n  Hello\nendremember\n', "text", "We think so"), /"think"/);
+  assert.match(refused('remember "k"\n  Hello\nendremember\n', "text", "It's fine"), /Put the whole line in quotes/);
   assert.equal(set('remember "k"\n  Hello\nendremember\n', "text", "Hello you"), 'remember "k"\n  Hello you\nendremember\n');
 });
 

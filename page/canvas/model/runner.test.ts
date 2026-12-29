@@ -67,6 +67,19 @@ test("what is kept or said to a model needs its last word, also when it is short
   assert.deepEqual(stopsOf('remember "a" "b"\nset $r [1, 2]\n').length, 2);
 });
 
+test("a quote mark alone in what is kept is told at that mark, whatever stands below", () => {
+  const kept = 'remember "a"\n  it\'s fine\nendremember\n';
+  for (const below of ["", "log 1\n", "log 'two'\n", kept, "think\n  it's\nendthink\n"]) {
+    const [first, ...others] = stopsOf(kept + below);
+    assert.deepEqual([first.from, first.at], [0, kept.indexOf("'")], below);
+    assert.match(first.why, /takes the ' here .* never finds "endremember"/);
+    assert.equal(others.length, below === kept ? 1 : 0, below);
+  }
+  // Two of them in the lines are a text of their own, and quotes around the whole line keep it as it is.
+  takes('remember "a"\n  \'this\' and that\nendremember', 'remember "a"\n  "it\'s fine"\nendremember', 'remember "a"\n  # it\'s\nendremember', 'unremember "a"\n  \'b\'\nendunremember');
+  stops('unremember "a"\n  isn\'t\nendunremember', "'t", /"endunremember"/);
+});
+
 test("several faults are found, each with its statement, and a long script takes no time", () => {
   const text = "log 1\nset $a [1, 2]\nif $x then set $b []\nlog 2\n";
   assert.deepEqual(stopsOf(text).map(({ from }) => text.slice(from).split("\n")[0]), ["set $a [1, 2]", "set $b []"]);

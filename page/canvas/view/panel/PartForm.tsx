@@ -9,6 +9,7 @@ import type { Part } from "../../model/types.ts";
 import type { CanvasEditor } from "../../state/editor.ts";
 import { useEditor } from "../../state/use-editor.ts";
 import { Icon } from "../Icon.tsx";
+import { goToPart } from "../trail.ts";
 import { Grip } from "../values/Grip.tsx";
 import { Message } from "../values/Message.tsx";
 import { focusRows, typingAt, unsavedAt } from "../values/spots.ts";
@@ -110,7 +111,7 @@ function Belongs({ editor, ctx }: { editor: CanvasEditor; ctx: Ctx }) {
   return (
     <Section title="What belongs to it">
       {parts.map((one) => (
-        <button key={one.id} type="button" className="wf-panel__go" title={`Open ${one.name}`} onClick={() => editor.openPart(one.id)}>
+        <button key={one.id} type="button" className="wf-panel__go" title={`Open ${one.name}`} onClick={() => goToPart(editor, one.id)}>
           <span className="wf-panel__number"><Icon name={one.kind === "on" ? "Zap" : "SquareFunction"} size={14} /></span>
           <span className="wf-value-cut">{one.kind === "on" ? `on ${one.name}` : one.name} <span className="wf-value-quiet">{nSteps(countSteps(one))}</span></span>
           <span className="wf-panel__space" />

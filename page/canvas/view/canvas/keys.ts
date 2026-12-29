@@ -188,7 +188,7 @@ export const SHEET: SheetGroup[] = [
     { signs: ["mod", "press"], words: "One step more, or less" },
     { ids: ["all"], words: "Choose all steps" },
     { ids: ["putInto"], words: "Put into …" },
-    { ids: ["group"], words: "Put into a group" },
+    { ids: ["group"], words: "Put into a Do group" },
     { ids: ["duplicate"], words: "Duplicate below" },
     { ids: ["copy"], words: "Copy" },
     { ids: ["cut"], words: "Cut" },

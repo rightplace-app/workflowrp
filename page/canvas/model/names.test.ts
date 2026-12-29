@@ -73,6 +73,8 @@ test("what a step reads and what it makes", () => {
     ["array.push $list $a", "$list $a", "$list"],
     ["$new = array.push $list $a", "$list $a", "$new"],
     ["think into $text\n  What is $count worth? It cost $5.\nendthink", "$count", "$text"],
+    // The model tells how it came to its answer, and the step puts that into the name behind "observe".
+    ["think observe $why into $text\n  What is $count worth?\nendthink", "$count", "$why $text"],
     ["for $o in $orders key $i\n  log $inside\nendfor", "$orders", "$o $i"],
     ["if $a > 1 && not $b\n  log $inside\nelseif $c == $d\n  log $inside\nendif", "$a $b $c $d", ""],
     ["do $a into $x\n  log $a\nenddo", "$a", "$x"],
@@ -319,10 +321,11 @@ test("a workflow of 2,000 steps is not slow", () => {
   for (let round = 0; round < 5; round++) {
     const script = readScript(text);
     assert.ok(sizeOf(script) >= 2000);
-    const start = performance.now();
+    // The time of this process only: a Mac that is busy with something else is no slow reader.
+    const start = process.cpuUsage();
     missing(script);
     namesAt(script, { list: "main", at: script.parts[0].list.items.length });
-    best = Math.min(best, performance.now() - start);
+    best = Math.min(best, process.cpuUsage(start).user / 1000);
   }
   assert.ok(best < 250, `${best} ms; it takes about 12, and this only catches names that have become slow`);
 });

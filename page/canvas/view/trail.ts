@@ -7,7 +7,19 @@ import { findStep, placeOfStep, walk } from "../model/read.ts";
 import type { Script } from "../model/types.ts";
 import type { CanvasEditor } from "../state/editor.ts";
 
+/**
+ * From a step to the function or event it is about. The first card is chosen there: so the panel stays, and
+ * says what the function gets and who calls it. When nothing was chosen, there is no panel, and none comes.
+ */
+export function goToPart(editor: CanvasEditor, id: string): void {
+  const { part, chosen } = editor.get();
+  if (part !== id && editor.openPart(id) && chosen.length > 0) editor.choose(id);
+}
+
 /* ---------------------------------------------------------- back to where one was */
+
+/** A part one has left, with what was chosen there. */
+export interface Left { part: string; chosen: readonly string[] }
 
 export interface Trail {
   /** Back to the part one came from, with the steps chosen that were chosen there. False when there is no way back. */
@@ -18,17 +30,23 @@ export interface Trail {
 /** More than anybody goes back one by one. */
 const LONGEST = 50;
 
-/** Remembers each part one leaves, however one leaves it. */
-export function followTrail(editor: CanvasEditor): Trail {
+/** Remembers each part one leaves, however one leaves it. `tell` hears where `back` leads: `null` when one came from nowhere. */
+export function followTrail(editor: CanvasEditor, tell?: (last: Left | null) => void): Trail {
   let last = editor.get();
   let isGoingBack = false;
-  const left: { part: string; chosen: readonly string[] }[] = [];
+  const left: Left[] = [];
+  /** The part may be gone since. */
+  const leadsTo = (): Left | null => {
+    const { script, part } = editor.get();
+    return left.findLast((one) => one.part !== part && script.parts.some((other) => other.id === one.part)) ?? null;
+  };
   const stop = editor.subscribe(() => {
     const now = editor.get();
     if (now.part !== last.part && !isGoingBack) {
       left.push({ part: last.part, chosen: last.chosen });
       if (left.length > LONGEST) left.shift();
     }
+    if (now.part !== last.part || now.script !== last.script) tell?.(leadsTo());
     last = now;
   });
   const goTo = (part: string, chosen: readonly string[]): void => {

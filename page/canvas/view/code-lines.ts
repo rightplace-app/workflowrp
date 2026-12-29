@@ -48,6 +48,19 @@ export function spotOf(script: Script, position: number): Spot {
   return { line: lineAt(script, position), column: position - script.text.lastIndexOf("\n", position - 1) };
 }
 
+/**
+ * Where the cursor belongs after somebody else changed the script around it: with its step, on the same line
+ * of it. In a block that got more steps, that is counted from the end it is closer to. `null` when the step is gone.
+ */
+export function spotAfter(before: Script, after: Script, { line, column }: Spot): Spot | null {
+  const id = idAtLine(before, line);
+  if (id === null) return null;
+  const [[was], [now]] = [linesOfIds(before, [id]), linesOfIds(after, [id])];
+  if (!was || !now) return null;
+  const next = line - was.from <= was.to - line ? Math.min(now.from + line - was.from, now.to) : Math.max(now.to - (was.to - line), now.from);
+  return { line: next, column: Math.min(column, after.text.split("\n")[next - 1].length + 1) };
+}
+
 /** Where a value stands, for a frame around it; `null` when it goes over several lines, where no frame can be. */
 export function rangeOf(script: Script, span: Span): Range | null {
   const [from, to] = [spotOf(script, span.from), spotOf(script, span.to)];

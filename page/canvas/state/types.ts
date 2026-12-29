@@ -3,6 +3,7 @@
  * One object for the canvas, the step list, the panel and the code, so they can never disagree.
  */
 import type { Place, Script } from "../model/types.ts";
+import type { Elsewhere } from "./outside.ts";
 
 /** One value of one step. The key is that of `Slot.key`; `path` leads to a value inside a condition. */
 export interface ValueAt {
@@ -122,6 +123,8 @@ export interface Notice {
   undo: boolean;
   /** A name was changed in one step only, and these steps still read the old one. `renameLeft()` changes them, too. */
   left?: { name: string; to: string | null; steps: string[] };
+  /** One sees it where one has typed it, so only a screen reader says it. The footer keeps quiet. */
+  seen?: boolean;
 }
 
 export interface EditorState {
@@ -146,6 +149,8 @@ export interface EditorState {
   /** A name that is looked for: every step that makes or reads it is marked. */
   finding: string | null;
   notice: Notice | null;
+  /** What somebody else did to the workflow, until one has looked at it. */
+  elsewhere: Elsewhere | null;
   /** What undo and redo would take back or do again, in words: "Value of Log changed". */
   undo: string | null;
   redo: string | null;

@@ -71,6 +71,8 @@ export function WorkflowFooter({ ctx, editor, name, cursor, failed, run: desk, o
         onSteps();
         return editor.choose(next);
       }
+      case "changed": return onSteps(), void editor.chooseChanged();
+      case "undo-elsewhere": return void editor.undoElsewhere();
       case "run": return onRun();
       case "rename": return void editor.renameLeft();
       case "undo": return void editor.undo();
@@ -78,6 +80,6 @@ export function WorkflowFooter({ ctx, editor, name, cursor, failed, run: desk, o
   };
   const row = rowFor(script, part);
   const label = [name.trim(), ...(row.id === MAIN.id ? [] : [row.label])].filter(Boolean).join(" › ");
-  useFooter(ctx, label, footerItems(state, editor.ctx(), cursor, failed, run && runItem(run, state, desk.isOwn(run), now)), (id) => act(id as FooterAction));
+  useFooter(ctx, label, footerItems(state, editor.ctx(), cursor, failed, run && runItem(run, state, desk.isOwn(run), now), editor.canUndoElsewhere()), (id) => act(id as FooterAction));
   return null;
 }

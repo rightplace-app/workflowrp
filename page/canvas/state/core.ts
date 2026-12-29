@@ -19,6 +19,7 @@ import { added, back, EMPTY, forgotten, memoOf, on, recall, waitingAfter } from 
 import type { Entry, History, Moment } from "./history.ts";
 import { changedIn } from "./changed.ts";
 import { heldBetween, inOrder } from "./drafts.ts";
+import { joined, looked, resumed, settled, touched } from "./outside.ts";
 import { aroundIt, exists, hold } from "./places.ts";
 import { sumOf } from "./sum.ts";
 import type { Begun, EditorState, Notice, Typing, Unfinished, Unsaved, ValueAt } from "./types.ts";
@@ -45,9 +46,10 @@ export interface CoreOptions {
 
 /**
  * Where a script comes from. `own`: the editor wrote it, and it comes back. `elsewhere`: somebody else wrote it.
- * `page`: the page does not know. `code`: the person changed it in the code view.
+ * `tab`: that was this app in another tab or window. `page`: the page does not know. `code`: the person changed
+ * it in the code view.
  */
-export type From = "page" | "own" | "elsewhere" | "code";
+export type From = "page" | "own" | "elsewhere" | "tab" | "code";
 
 export interface Writing {
   /** What else belongs to the same thing, worked out on the new script. `made` are the ids of the new steps. */
@@ -61,6 +63,8 @@ export interface Writing {
   joined?: boolean;
   /** Which values get another place. Left out, it is told by what stands beside them. */
   moves?: Moves;
+  /** One value that was typed or chosen: when nothing else comes of it, there is nothing to say below. */
+  seen?: boolean;
 }
 
 /** A place that is needed only later. Until then it goes along with the steps around it. */
@@ -94,8 +98,9 @@ export interface Core {
   adopt(kept: Pick<EditorState, "folds" | "unfinished" | "unsaved" | "begun">): void;
   receive(text: string, from?: From, label?: string): void;
   /** The last script that could be read, while the one that is there can not. */
-  lastGood(): string | null;
-  undo(): boolean;
+  lastGood(): { text: string; until: number } | null;
+  /** `sure`: a change that was made elsewhere is taken back without asking first. */
+  undo(sure?: boolean): boolean;
   redo(): boolean;
   /** The last thing that was done. */
   lastDone(): Entry | null;
@@ -121,14 +126,14 @@ export function createCore(options: CoreOptions): Core {
   let isPanelSet = options.panel !== undefined;
   let history: History = EMPTY;
   /** The last script that could be read, while the one that is there can not. What holds on to steps waits on it. */
-  let good: { script: Script; part: string } | null = null;
+  let good: { script: Script; part: string; /** When it stopped being the one that is there. */ until: number } | null = null;
   /** What `undo` asked about a change made elsewhere. A second press while this is still said means yes. */
   let asked: Notice | null = null;
 
   const first = readScript(options.script);
   const begin = first.parts.find((part) => part.id === options.part) ?? first.parts.find((part) => part.kind !== "main" && part.name === options.part) ?? first.parts[0];
   let state: EditorState = {
-    script: first, part: begin.id, chosen: [], cursor: null, boxed: null, back: null, folds: new Set(), typing: null, unsaved: [], unfinished: [], adding: null, begun: [], finding: null, notice: null,
+    script: first, part: begin.id, chosen: [], cursor: null, boxed: null, back: null, folds: new Set(), typing: null, unsaved: [], unfinished: [], adding: null, begun: [], finding: null, notice: null, elsewhere: null,
     undo: null, redo: null, panel: options.panel ?? false, list: options.list ?? false,
   };
 
@@ -194,7 +199,7 @@ export function createCore(options: CoreOptions): Core {
   /** Whether a script from the page is one it has had before, that only comes late. */
   const isOwn = (text: string, from: From): boolean => {
     const one = known.get(keyOf(text));
-    if (!one || from === "elsewhere") return false;
+    if (!one || from === "elsewhere" || from === "tab") return false;
     const isLate = now() - one.at < LATE;
     // A page that answers at all still owes the answer to this one. One that never does is not waited for.
     const isOwed = one.order > answered && answered > 0;
@@ -213,6 +218,8 @@ export function createCore(options: CoreOptions): Core {
       // What is chosen has to be in sight.
       const hiding = next.folds.size === 0 ? [] : next.chosen.flatMap((id) => aroundIt(next.script, next.unfinished, id)).filter((id) => next.folds.has(id));
       if (hiding.length > 0) next.folds = new Set([...next.folds].filter((id) => !hiding.includes(id)));
+      // One had this step alone before oneself, and goes on: it was looked at.
+      if (state.chosen.length === 1 && !next.chosen.includes(state.chosen[0])) next.elsewhere = looked(next.elsewhere, state.chosen[0]);
     }
     for (const key of ["chosen", "unfinished", "unsaved"] as const) if (isEqual(next[key], state[key])) (next as Record<string, unknown>)[key] = state[key];
     if ((Object.keys(next) as (keyof EditorState)[]).some((key) => !Object.is(next[key], state[key]))) state = next;
@@ -236,14 +243,14 @@ export function createCore(options: CoreOptions): Core {
 
   const say = (text: string, more: Partial<Notice> = {}): void => set({ notice: { text, undo: false, ...more } });
   const momentOf = (): Moment => ({
-    memo: memoOf(state.script), part: state.part, chosen: state.chosen, unfinished: state.unfinished, unsaved: state.unsaved,
-    ...(good ? { waits: { memo: memoOf(good.script), part: good.part } } : {}),
+    memo: memoOf(state.script), part: state.part, chosen: state.chosen, unfinished: state.unfinished, unsaved: state.unsaved, elsewhere: state.elsewhere,
+    ...(good ? { waits: { memo: memoOf(good.script), part: good.part, at: good.until } } : {}),
   });
   const labels = (): Partial<EditorState> => ({ undo: history.past.at(-1)?.label ?? null, redo: history.future[0]?.label ?? null });
   const record = (label: string, by: Entry["by"], before: Moment): void => {
     history = added(history, { label, by, before, after: momentOf() });
     // "Undo" beside the words about an older thing would now mean this one.
-    set({ ...labels(), notice: null });
+    set({ ...labels(), notice: null, ...(by === "elsewhere" ? {} : { elsewhere: settled(state.elsewhere, readable()) }) });
   };
 
   /* -------------------------------------------- holding on to the steps */
@@ -309,13 +316,14 @@ export function createCore(options: CoreOptions): Core {
   };
 
   const lockOf = (script: Script): string | null => script.problems.find((problem) => problem.locks)?.text ?? null;
+  const readable = (): Script | null => good?.script ?? (lockOf(state.script) === null ? state.script : null);
   const isLocked = (): boolean => {
     const lock = lockOf(state.script);
     if (lock !== null) say(`This has to be repaired in the code first: ${lock}`);
     return lock !== null;
   };
 
-  const write: Core["write"] = (what, { also, drops, label, at, moves, joined } = {}) => {
+  const write: Core["write"] = (what, { also, drops, label, at, moves, joined, seen = false } = {}) => {
     if (isLocked()) return false;
     const edit = typeof what === "function" ? what(state.script) : what;
     if (!edit.ok) {
@@ -341,7 +349,7 @@ export function createCore(options: CoreOptions): Core {
     record(said, "canvas", last?.before ?? before);
     const lost = lostSince(before, at);
     const { left, hint } = edit;
-    if (!left) say(`${said}${hint ? `. ${hint}` : ""}${lost}`, { undo: true });
+    if (!left) say(`${said}${hint ? `. ${hint}` : ""}${lost}`, { undo: true, ...(seen && !hint && lost === "" ? { seen } : {}) });
     else say(`${said}. ${left.steps.length === 1 ? "One step still reads" : `${left.steps.length} steps still read`} ${left.name}${lost}`, { undo: true, left: { ...left, to: null } });
     return true;
   };
@@ -377,7 +385,9 @@ export function createCore(options: CoreOptions): Core {
     if (from !== "code" && isOwn(text, from)) return;
     act(() => {
       const before = momentOf();
-      const old = good ?? { script: state.script, part: state.part };
+      const old = good ?? { script: state.script, part: state.part, until: now() };
+      const { elsewhere } = state;
+      const ctxBefore = deskOf(old.script, state.unfinished).ctx;
       const was = deskOf(old.script, state.unfinished);
       const read = follow(old.script, readScript(text));
       let gone: Unsaved[] = [];
@@ -391,6 +401,12 @@ export function createCore(options: CoreOptions): Core {
         set({ script: read, ...(waited && read.parts.some((part) => part.id === old.part) ? { part: old.part } : {}) });
         gone = carry(was, false);
       }
+      if (from !== "code") {
+        const who = from === "tab" ? "tab" : "agent";
+        // From a script that cannot be read nobody can tell which steps are others.
+        const isKnown = lockOf(old.script) === null && good === null;
+        set({ elsewhere: isKnown ? joined(elsewhere, ctxBefore, ctxNow(), who, now()) : touched(elsewhere, who, now()) });
+      }
       record(label ?? (from === "code" ? "Change in the code" : "Change made elsewhere"), from === "code" ? "code" : "elsewhere", before);
       if (gone.length > 0) say(goneWords(gone.map(({ text: typed, at }) => ({ text: typed, isStep: !exists(state.script, state.unfinished, at.step) }))));
       if (from !== "code") handed = text;
@@ -401,11 +417,11 @@ export function createCore(options: CoreOptions): Core {
 
   /** To one end of an entry of the history: `from` is the end one stands at. */
   const goTo = (from: Moment, to: Moment): void => {
-    const left = good ?? (lockOf(state.script) === null ? { script: state.script, part: state.part } : null);
+    const left = good ?? (lockOf(state.script) === null ? { script: state.script, part: state.part, until: now() } : null);
     const isHere = memoOf(state.script) === to.memo || (state.script.text === to.memo.text && isEqual(memoOf(state.script).ids, to.memo.ids));
     if (!isHere) set({ script: recall(to.memo) });
     // Back to where half a block was typed in the code: all that holds on to steps waits there, as it did then.
-    good = lockOf(state.script) === null ? null : to.waits ? { script: recall(to.waits.memo), part: to.waits.part } : left;
+    good = lockOf(state.script) === null ? null : to.waits ? { script: recall(to.waits.memo), part: to.waits.part, until: to.waits.at } : left;
     const script = good?.script ?? state.script;
     const isMoved = left !== null && left.script !== script;
     const unfinished = waitingAfter(from.unfinished, to.unfinished, state.unfinished, (one) => one.id, isMoved ? draftFor(left.script, script) : (one) => one);
@@ -418,23 +434,25 @@ export function createCore(options: CoreOptions): Core {
   };
 
   /** To one end of an entry, and says what has changed by it. */
-  const goBack = (from: Moment, to: Moment): void => {
+  const goBack = (from: Moment, to: Moment, elsewhere: () => EditorState["elsewhere"]): void => {
     const before = { script: state.script, unfinished: state.unfinished };
     goTo(from, to);
-    set({ ...labels(), back: changedIn(before, state, [...from.chosen, ...to.chosen]) });
+    set({ ...labels(), elsewhere: elsewhere(), back: changedIn(before, state, [...from.chosen, ...to.chosen]) });
   };
 
-  const undo = (): boolean => {
+  const undo = (sure = false): boolean => {
     const step = back(history);
     if (!step) return false;
     const { entry } = step;
-    if (entry.by === "elsewhere" && (asked === null || state.notice !== asked)) {
-      say("The last change was made elsewhere. Undo once more to take it back, too.", { undo: true });
+    if (entry.by === "elsewhere" && !sure && (asked === null || state.notice !== asked)) {
+      // The footer has room for 48 letters.
+      say("The last change is not yours. Undo it, too?", { undo: true });
       asked = state.notice;
       return false;
     }
     history = step.history;
-    goBack(entry.after, entry.before);
+    const { elsewhere } = state;
+    goBack(entry.after, entry.before, () => (entry.by === "elsewhere" ? resumed(entry.before.elsewhere ?? null, elsewhere) : settled(state.elsewhere, readable())));
     say(`Undone: ${entry.label}`);
     return true;
   };
@@ -443,7 +461,8 @@ export function createCore(options: CoreOptions): Core {
     const step = on(history);
     if (!step) return false;
     history = step.history;
-    goBack(step.entry.before, step.entry.after);
+    const { by, after } = step.entry;
+    goBack(step.entry.before, after, () => (by === "elsewhere" ? (after.elsewhere ?? null) : settled(state.elsewhere, readable())));
     say(`Done again: ${step.entry.label}`, { undo: true });
     return true;
   };
@@ -464,7 +483,7 @@ export function createCore(options: CoreOptions): Core {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    act, set, ctx: ctxNow, desk, say, isLocked, lastGood: () => good?.script.text ?? null, readable: () => good?.script ?? (lockOf(state.script) === null ? state.script : null), write, note, forget, receive, undo, redo, takeBack, lastDone: () => history.past.at(-1) ?? null,
+    act, set, ctx: ctxNow, desk, say, isLocked, lastGood: () => (good ? { text: good.script.text, until: good.until } : null), readable, write, note, forget, receive, undo, redo, takeBack, lastDone: () => history.past.at(-1) ?? null,
     pin(place) {
       const pin = { place };
       pins.add(pin);

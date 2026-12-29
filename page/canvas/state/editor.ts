@@ -26,6 +26,7 @@ import { createCore } from "./core.ts";
 import type { CoreOptions, From } from "./core.ts";
 import { keep, unpack } from "./kept.ts";
 import type { Kept } from "./kept.ts";
+import { looked, markedIn } from "./outside.ts";
 import { partOf } from "./places.ts";
 import type { PutKind } from "./statement.ts";
 import { stepActions } from "./steps.ts";
@@ -34,7 +35,7 @@ import type { EditorState, Unsaved, ValueAt } from "./types.ts";
 import { typingActions } from "./typing.ts";
 import type { Then, TypingActions } from "./typing.ts";
 import { isSame } from "./values.ts";
-import { GONE, movedTo, nameOf, NOT_YET, putBefore, takenOut } from "./waiting.ts";
+import { CHANGED, GONE, movedTo, nameOf, NOT_YET, putBefore, takenOut } from "./waiting.ts";
 import type { Moves } from "./waiting.ts";
 
 export type { Clipboard, How } from "./steps.ts";
@@ -68,6 +69,14 @@ export interface CanvasEditor extends
   receive(text: string, from?: From): void;
   undo(): boolean;
   redo(): boolean;
+  /** Takes back what somebody else did last. It asks nothing: whoever presses it has read what it is. */
+  undoElsewhere(): boolean;
+  /** Whether that is still the last thing that was done. */
+  canUndoElsewhere(): boolean;
+  /** Goes to the next step with a mark, behind the chosen one. False when there is none. */
+  chooseChanged(): boolean;
+  /** Takes the marks away, as if one had looked at all of them. */
+  lookedAtAll(): void;
 
   /**
    * Takes a row of the list by its number, a text as the script writes it, or without either the marked
@@ -108,6 +117,8 @@ export interface CanvasEditor extends
 
   /** Adds the end word that is missing, when it is certain where: see `missingEnd`. The only thing that can be done while the script can not be read. */
   closeBlock(): boolean;
+  /** Since when the script can not be read, in milliseconds; `null` when it can, or when it was like this from the start. */
+  brokenSince(): number | null;
   /** Whether there was a script that could be read before this one, which can not. */
   canGoBack(): boolean;
   goBack(): boolean;
@@ -198,6 +209,26 @@ export function createEditor(options: EditorOptions): CanvasEditor {
       if (!state().typing?.outside) typing.depart();
       return core.redo();
     }),
+
+    undoElsewhere: one(() => {
+      if (core.lastDone()?.by !== "elsewhere") return false;
+      if (!state().typing?.outside) typing.depart();
+      // What was typed and is written now was done after it.
+      return core.lastDone()?.by === "elsewhere" && core.undo(true);
+    }),
+    canUndoElsewhere: () => core.lastDone()?.by === "elsewhere",
+    chooseChanged: one(() => {
+      const { elsewhere, script, chosen } = state();
+      const ids = markedIn(elsewhere, script);
+      const now = chosen.at(-1) ?? "";
+      const next = ids[(ids.indexOf(now) + 1) % ids.length];
+      if (next === undefined) return false;
+      // It is the last one, and one is there already.
+      if (next === now) core.set({ elsewhere: looked(elsewhere, now) });
+      else steps.choose(next);
+      return next !== now;
+    }),
+    lookedAtAll: one(() => core.set({ elsewhere: looked(state().elsewhere, null) })),
 
     startTyping: one(typing.startTyping),
     type: one(typing.type),
@@ -292,11 +323,12 @@ export function createEditor(options: EditorOptions): CanvasEditor {
       core.say(`“${missing.end}” added after line ${missing.after}`, { undo: true });
       return true;
     }),
+    brokenSince: () => core.lastGood()?.until ?? null,
     canGoBack: () => core.lastGood() !== null,
     goBack: one(() => {
       const last = core.lastGood();
       if (last === null) return false;
-      core.receive(last, "code", "Back to the version before");
+      core.receive(last.text, "code", "Back to the version before");
       core.say("Back to the version before", { undo: true });
       return true;
     }),
@@ -343,6 +375,16 @@ export function notSaved({ unsaved, typing }: Pick<EditorState, "unsaved" | "typ
   const isAsked = typing !== null && typing.outside !== null && !unsaved.some((one) => isSame(one.at, typing.at));
   const count = unsaved.length + (isAsked ? 1 : 0);
   return count === 0 ? "" : count === 1 ? "1 value not saved" : `${count} values not saved`;
+}
+
+/** Why the first of them is not saved, with what was typed: "0.2.1: This is not a number …". */
+export function whyNotSaved({ unsaved, typing }: Pick<EditorState, "unsaved" | "typing">): string {
+  const [first] = unsaved;
+  const isAsked = typing !== null && typing.outside !== null;
+  const text = (isAsked ? typing.text : (first?.text ?? "")).replace(/\s+/g, " ").trim();
+  const why = isAsked ? (typing.outside === "gone" ? GONE : CHANGED) : (first?.why ?? "");
+  const typed = text.length > 60 ? `${text.slice(0, 59)}…` : text;
+  return typed && why ? `${typed}: ${why}` : why;
 }
 
 /** "1 step not finished"; "" when there is none. */

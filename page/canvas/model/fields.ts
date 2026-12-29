@@ -54,7 +54,7 @@ export interface Field {
 }
 
 /** Fields that would only be in the way of nearly everybody, by the id of the entry and the key. */
-const RARE = new Set(["set fallback", "for key", "count by"]);
+const RARE = new Set(["set fallback", "for key", "count by", "think observe"]);
 
 /** Here the panel asks in other words than the catalog. */
 const LABELS: Record<string, string> = {
@@ -124,7 +124,7 @@ export function fieldsOf(step: Step, ctx: Ctx): Field[] {
     if (slot) fields.push({ ...about, ...written(ctx, slot), ...(key === "text" ? { text: linesOf(step, ctx, slot) } : {}), removable: isFree(step, key), ...(isArg(key) ? manyOf(step, entry!) : {}) });
     // The language can not read a "catch" without a name.
     else if (key in names) fields.push({ ...about, required: about.required || key === "error", text: textFor(names[key]), removable: textFor(names[key]) !== "" && key === "key" });
-    else fields.push({ ...about, required: about.required && step.form !== "var" });
+    else fields.push({ ...about, required: about.required && step.form !== "var", ...(key === "observe" ? { proposed: freeName(step, ctx, "why") } : {}) });
   }
   return [...fields, ...wayFields(step)];
 }

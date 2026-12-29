@@ -14,11 +14,12 @@ const stepsOf = (box: Box): string[] => {
 
 /**
  * What is chosen by it, in the order in which one reads. A card has to be touched, an open block to be
- * wholly inside. What stands in a chosen block goes with it and is not chosen on its own.
+ * wholly inside. What stands in a chosen block goes with it and is not chosen on its own. `seenAs`: how large
+ * a card is drawn, when that is not as large as its box.
  */
-export function stepsInBox(layout: Layout, box: Area): string[] {
+export function stepsInBox(layout: Layout, box: Area, seenAs: (one: Box) => Area = (one) => one): string[] {
   const blocks = layout.boxes.filter((one) => one.kind === "frame" && holds(box, one));
   const outer = blocks.filter((one) => !blocks.some((other) => other !== one && holds(other, one)));
   const isUnder = (one: Box) => outer.some((other) => other !== one && holds(other, one));
-  return layout.boxes.filter((one) => (one.kind === "frame" ? outer.includes(one) : touches(box, one) && !isUnder(one))).flatMap(stepsOf);
+  return layout.boxes.filter((one) => (one.kind === "frame" ? outer.includes(one) : one.y <= box.y + box.h + 60 && touches(box, seenAs(one)) && !isUnder(one))).flatMap(stepsOf);
 }

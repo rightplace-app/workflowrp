@@ -7,10 +7,11 @@ import type { CSSProperties } from "react";
 import { INSIDE } from "../../../lib/run/words.ts";
 import type { FoldedBox, FrameBox } from "../../layout/types.ts";
 import { Icon } from "../Icon.tsx";
-import { Dots, Fail } from "./Card.tsx";
+import { Dots } from "./Card.tsx";
 import { useDesk, useTyping } from "./context.ts";
 import { classes, isSameItem, itemOf } from "./item.ts";
 import type { Failure, ItemProps } from "./item.ts";
+import { Bad, Changed } from "./Signs.tsx";
 import { Lines, Rails, useSpot } from "./Words.tsx";
 
 export const Frame = memo(function Frame({ box, chosen, failed, ghost }: { box: FrameBox; chosen: boolean; failed: string; ghost?: boolean }) {
@@ -23,7 +24,7 @@ export const Frame = memo(function Frame({ box, chosen, failed, ghost }: { box: 
   );
 }, isSameItem);
 
-export const FrameHead = memo(function FrameHead({ box, chosen, alone, marked, ghost, label, aloud, failed, inside }: ItemProps<FrameBox>) {
+export const FrameHead = memo(function FrameHead({ box, chosen, alone, marked, ghost, label, aloud, failed, inside, news, unsaved }: ItemProps<FrameBox>) {
   const typing = useTyping(box.id);
   const { body: _, ...typed } = useSpot(box, typing);
   return (
@@ -37,11 +38,12 @@ export const FrameHead = memo(function FrameHead({ box, chosen, alone, marked, g
       <Rails rails={box.rails} />
       {box.note && <div className="wf-card__text" style={{ left: 40, top: box.note.y }} title={box.note.full}>{box.note.lines.join("\n")}</div>}
       <FixLine fix={box.fix} />
+      <Changed news={news} at="high" />
       <div className="wf-frame__right">
         {box.sign && <Sign />}
         {box.state === "off" && <span className="wf-frame__off">Off</span>}
         {box.count && <span>{box.count}</span>}
-        <FailOf failed={failed} inside={inside} />
+        <FailOf failed={failed} inside={inside} unsaved={unsaved} />
         {alone && <Dots id={box.id} />}
         <Fold id={box.id} folded={false} />
       </div>
@@ -50,7 +52,7 @@ export const FrameHead = memo(function FrameHead({ box, chosen, alone, marked, g
 }, isSameItem);
 
 /** Folded: a card that says in words what is in it. */
-export const Folded = memo(function Folded({ box, chosen, alone, marked, ghost, label, aloud, failed, inside }: ItemProps<FoldedBox>) {
+export const Folded = memo(function Folded({ box, chosen, alone, marked, ghost, label, aloud, failed, inside, news, unsaved }: ItemProps<FoldedBox>) {
   const typing = useTyping(box.id);
   const { body: _, ...typed } = useSpot(box, typing);
   return (
@@ -66,10 +68,11 @@ export const Folded = memo(function Folded({ box, chosen, alone, marked, ghost, 
         <Rails rails={box.rails} />
         <div className="wf-card__text" style={{ left: box.words.x, top: box.words.y }} title={box.words.full}>{box.words.lines.join("\n")}</div>
         <FixLine fix={box.fix} />
+        <Changed news={news} at="low" />
         <div className="wf-frame__right">
           {box.sign && <Sign />}
           {box.state === "off" && <span className="wf-frame__off">Off</span>}
-          <FailOf failed={failed} inside={inside} />
+          <FailOf failed={failed} inside={inside} unsaved={unsaved} />
           {alone && <Dots id={box.id} />}
           <Fold id={box.id} folded />
         </div>
@@ -81,7 +84,7 @@ export const Folded = memo(function Folded({ box, chosen, alone, marked, ghost, 
 export const Sign = () => <span className="wf-warn" title="Something inside needs to be fixed"><Icon name="TriangleAlert" size={15} /></span>;
 
 /** The head keeps room for its menu always, so the sign has room there, too. */
-export const FailOf = ({ failed, inside }: Failure) => (failed || inside) && <Fail words={failed || INSIDE} />;
+export const FailOf = ({ failed, inside, unsaved }: Pick<Failure, "failed" | "inside" | "unsaved">) => <Bad failed={failed} unsaved={unsaved} inside={inside ? INSIDE : ""} />;
 
 function FixLine({ fix }: { fix: { y: number; text: string } | null }) {
   if (!fix) return null;

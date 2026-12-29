@@ -8,6 +8,7 @@
 import { withIds } from "../model/identity.ts";
 import { readScript } from "../model/read.ts";
 import type { List, Script } from "../model/types.ts";
+import type { Elsewhere } from "./outside.ts";
 import type { Unfinished, Unsaved } from "./types.ts";
 
 /** A script in short: its text, and the ids in the order in which the reader finds what they belong to. */
@@ -20,7 +21,9 @@ export interface Moment {
   unfinished: readonly Unfinished[];
   unsaved: Unsaved[];
   /** Only while the script could not be read: the last one that could, to which all of this belongs. */
-  waits?: { memo: Memo; part: string };
+  waits?: { memo: Memo; part: string; at: number };
+  /** What was still to be looked at of the changes of others. */
+  elsewhere?: Elsewhere | null;
 }
 
 export interface Entry {

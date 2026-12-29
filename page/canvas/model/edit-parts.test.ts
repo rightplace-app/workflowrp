@@ -290,6 +290,9 @@ test("a name of a function is changed in that function, a name of main also wher
   assert.equal(undone(script, edit), SAMPLE);
   // From inside the function it is the same name.
   assert.deepEqual(renameName(script, part, "$taxRate", "$rate"), edit);
+  // The name behind "observe" is one that the function makes itself.
+  const asks = readScript("def f\n  think observe $why into $b\n    Hello\n  endthink\n  log $why\nenddef\nlog $why\n");
+  assert.equal(take(asks, renameName(asks, idOf(asks, "def f"), "$why", "$reason")).text, asks.text.replace("$why into", "$reason into").replace("  log $why", "  log $reason"));
 });
 
 test("uses tells every step that speaks of a name, and how often", () => {

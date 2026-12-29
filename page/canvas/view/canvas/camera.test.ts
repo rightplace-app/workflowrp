@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bandOf, bringIn, firstView, isSeen, keepNear, nextZoom, resized, wholeView, withoutHole, zoomAt } from "./camera.ts";
+import { bandOf, bringIn, firstView, goTo, isSeen, keepNear, keptView, nextZoom, resized, wholeView, withoutHole, zoomAt } from "./camera.ts";
 
 const window = { w: 1000, h: 800 };
 /** So wide that nothing is in sight when its middle is. */
@@ -30,9 +30,20 @@ test("the buttons go through fixed steps and stop at both ends", () => {
 test("a part is seen first from its top, and as a whole when that is asked for", () => {
   assert.deepEqual(firstView({ w: 660, h: 4000 }, window), at(170, 40));
   assert.deepEqual(wholeView({ w: 300, h: 200 }, window), at(350, 300), "a small one is not made larger");
-  const large = wholeView({ w: 660, h: 90000 }, window);
-  assert.equal(large.zoom, 0.4);
-  assert.equal(large.y, 24, "what does not fit begins at its top");
+  assert.deepEqual(wholeView({ w: 660, h: 925 }, window), { zoom: 0.8, x: 236, y: 30 });
+  assert.equal(wholeView({ w: 660, h: 1100 }, window), null, "smaller than one can read is another picture");
+  assert.equal(wholeView({ w: 1500, h: 400 }, window), null, "also when it is too wide");
+});
+
+test("in a narrower window the steps are not cut off at the side where one looked before", () => {
+  assert.deepEqual(keptView(at(500, -300), { w: 660, h: 4000 }, window), at(170, -300));
+  assert.deepEqual(keptView(at(20, -300), { w: 660, h: 4000 }, window), at(20, -300), "what somebody has moved stays");
+  assert.deepEqual(keptView(at(-900, -300), { w: 5000, h: 4000 }, window), at(-900, -300), "a part that is wider than the window stays as well");
+});
+
+test("going to a step shows it at the normal size", () => {
+  assert.deepEqual(goTo({ x: 180, y: 5000, w: 300, h: 36 }, 0.3, window, { w: 660, h: 9000 }), at(170, 240 - 5000));
+  assert.equal(goTo({ x: 3000, y: 5000, w: 300, h: 36 }, 0.3, window, { w: 5000, h: 9000 }).x, 1000 - 10 - 300 - 3000, "also one at the side");
 });
 
 test("a step is brought into sight, and only as far as needed", () => {

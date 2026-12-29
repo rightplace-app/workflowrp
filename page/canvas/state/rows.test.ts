@@ -103,3 +103,17 @@ test("a new step is written with a blank as its value", () => {
   assert.equal(editor.take(), true);
   assert.match(text(), /string\.split \$t " "/);
 });
+
+test("the name for how the model came to its answer is a name one makes, not a text", () => {
+  const opened = open(["set $why as 1", "think into $answer", "  Say hello", "endthink", "log $answer"]);
+  const { editor, id } = opened;
+  editor.startTyping({ step: id("think"), key: "observe" });
+  assert.deepEqual(editor.rows().slice(0, 1).map((row) => [row.kind, row.label, row.text]), [["here", "A new name", "$why2"]]);
+  editor.type("reason");
+  assert.deepEqual(editor.rows().map((row) => [row.kind, row.text]), [["here", "$reason"]], "no text in quotes, which the language does not take here");
+  editor.take();
+  assert.match(opened.text(), /^think observe \$reason into \$answer$/m);
+  assert.deepEqual(editor.get().unsaved, []);
+  // From here on it is a name like any other, and it is offered to the steps below.
+  assert.ok(rows({ ...opened, id: (start) => id(start === "log 1" ? "log $answer" : start) }, "reas").includes("name $reason"));
+});

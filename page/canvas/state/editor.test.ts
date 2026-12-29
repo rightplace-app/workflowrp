@@ -252,7 +252,7 @@ test("A10: undo asks before it takes back what somebody else changed", () => {
   editor.receive(lines('log "b"', 'log "agent 2"', 'log "c"'));
   assert.equal(editor.undo(), false);
   assert.match(text(), /agent 2/);
-  assert.match(editor.get().notice!.text, /made elsewhere/);
+  assert.match(editor.get().notice!.text, /not yours. Undo it, too/);
   assert.equal(editor.undo(), true);
   assert.equal(text(), lines('log "b"', 'log "c"'), "all that was changed elsewhere in a row is one entry");
   assert.equal(editor.undo(), true);

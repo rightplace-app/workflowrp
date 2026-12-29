@@ -136,7 +136,7 @@ const WRITTEN: Record<string, (of: (key: string) => string) => string> = {
   try: (of) => `do\n  log 1\ncatch ${of("error")}\n  log 2\nenddo`,
   ask: (of) => `ask ${of("question")} ${of("choices")} ${of("default")} into $answer\nendask`,
   approve: (of) => `approve ${of("question")} ${of("detail")}\n  log 1\nendapprove`,
-  think: (of) => `think ${of("model")} memory ${of("memory")} fallback ${of("fallback")} into $answer\n  ${of("text")}\nendthink`,
+  think: (of) => `think ${of("model")} memory ${of("memory")} fallback ${of("fallback")} observe ${of("observe")} into $answer\n  ${of("text")}\nendthink`,
   log: (of) => `log ${of("arg:0")}`,
   emit: (of) => `emit ${of("event")} ${of("arg:0")}`,
   return: (of) => `return ${of("value")}`,
@@ -224,6 +224,11 @@ test("people find a step by the word they have in mind", () => {
   assert.deepEqual(ids("comment"), ["heading", "note"]);
   assert.deepEqual(ids("math.add"), ["math.add"]);
   assert.deepEqual(ids("while"), ["while"]);
+  // Who knows the language types its words. The row says the word too where it is no everyday one: "Do group".
+  for (const [word, id] of Object.entries({ do: "group", together: "together", repeat: "repeat", for: "for", if: "if", try: "try", set: "set", log: "log", emit: "emit", think: "think", return: "return" })) assert.equal(ids(word)[0], id, word);
+  assert.ok(ids("with").includes("repeat"));
+  assert.match(step("group").sentence, /Do group/);
+  assert.deepEqual(ids("group"), ["group"]);
 });
 
 test("every word that was typed has to fit; letters in the middle of a word are no hit", () => {

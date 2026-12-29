@@ -13,7 +13,7 @@
 import { childrenOf } from "./edit-condition.ts";
 import { callsOf } from "./edit-names.ts";
 import { countSteps, listsOf, placeOfStep, textOf, walk } from "./read.ts";
-import { calledBy, heardBy, isRoom, isShut } from "./scopes.ts";
+import { calledBy, heardBy, isRoom, isShut, thoughtOf } from "./scopes.ts";
 import { tokensOf } from "./tokens.ts";
 import type { Expr, List, NameRef, Part, Place, Script, Step } from "./types.ts";
 import { isBuiltIn } from "./words.ts";
@@ -316,7 +316,7 @@ function factsOf(script: Script, step: Step): Facts {
     if (key === "cond") test(expr);
     else if (kind === "think") {
       if (key === "text") fill(textOf(script, span), true, true);
-      else if (key !== "as" && key !== "guard" && key !== "tools") look(expr, true);
+      else if (key !== "as" && key !== "guard" && key !== "tools" && key !== "observe") look(expr, true);
     } else if (key === "text" && expr.type === "code") continue; // the lines of `remember` are kept as they are
     else if (kind === "set") look(expr, key === "value" && step.slots.some((slot) => slot.key === "fallback"));
     else look(expr, kind === "call" && (ASKS.has(step.name) || asksNothing(step) || (key === "arg:0" && pushes(step) !== null)));
@@ -367,6 +367,7 @@ function madeBy(step: Step): Made[] {
     add(way.result);
   }
   add(pushes(step));
+  add(thoughtOf(step));
   add(step.result);
   return made;
 }
@@ -524,6 +525,8 @@ function leaveStep(flow: Flow, part: Part, step: Step, shut: boolean): Names {
 
   const list = pushes(step);
   if (list) make(list.name, "step", true);
+  const thought = thoughtOf(step);
+  if (thought) make(thought.name, "step", true);
   if (step.result) make(step.result.name, "step", true, step.result.path === "" && step.form !== "default");
   const gone = takesAway(step);
   if (gone) names.set(gone, { by: [], sure: false, whole: true, ...(step.name === "forget" ? { before: { value: undefined } } : {}) });
@@ -720,7 +723,7 @@ function madeKind(flow: Flow, def: Def, deep: number): string {
     return given.length > 0 ? (given.every((one) => one === given[0]) ? given[0] : "") : kindOfCall(step.name, step.slots[0]?.expr);
   }
   if (step.kind === "approve") return FLAG;
-  if (step.kind === "think") return slotOf(step, "as") ? "" : TEXT;
+  if (step.kind === "think") return slotOf(step, "as") && result?.name === name ? "" : TEXT;
   return step.kind === "ask" || (step.kind === "try" && result?.name !== name) ? TEXT : "";
 }
 

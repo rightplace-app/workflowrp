@@ -15,6 +15,8 @@ export interface EditorPlace {
   script: string;
   /** Goes up when the script is one that somebody else wrote. */
   revision: number;
+  /** Who that was. */
+  from: "tab" | "elsewhere";
   /** `seen` is the revision this change was made on. */
   onScript(script: string, seen: number): void;
   /** The part that is shown, by the id of its row in the sidebar. */
@@ -32,7 +34,7 @@ export interface EditorPlace {
  * folded or not finished is kept until the workflow is opened again.
  */
 export function useWorkflowEditor(place: EditorPlace): CanvasEditor {
-  const { ctx, id, script, revision, part, view, views } = place;
+  const { ctx, id, script, revision, from, part, view, views } = place;
   const now = useRef(place);
   now.current = place;
   const seen = useRef(revision);
@@ -55,10 +57,10 @@ export function useWorkflowEditor(place: EditorPlace): CanvasEditor {
 
   // Every script the page has, also one that came from here. It is told at once, so that nothing is written on an old one.
   useLayoutEffect(() => {
-    const from = seen.current === revision ? "own" : "elsewhere";
+    const by = seen.current === revision ? "own" : from;
     seen.current = revision;
-    editor.receive(script, from);
-  }, [editor, script, revision]);
+    editor.receive(script, by);
+  }, [editor, script, revision, from]);
 
   // The sidebar chooses a part. When there is none for the row any more, the row goes back to what is shown.
   useEffect(() => {

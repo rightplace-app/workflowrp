@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { open } from "../state/testing.ts";
-import { idAtLine, linesOfIds, rangeOf, spotOf, valueAtSpot } from "./code-lines.ts";
+import { idAtLine, linesOfIds, rangeOf, spotAfter, spotOf, valueAtSpot } from "./code-lines.ts";
 
 const SCRIPT = `# A note
 log 1
@@ -57,4 +57,18 @@ test("a frame goes around a value on one line, and around none that goes over se
   assert.deepEqual(spotOf(script, 0), { line: 1, column: 1 });
   assert.equal(rangeOf(script, { from: at, to: script.text.length }), null);
   assert.equal(rangeOf(script, { from: at, to: at }), null);
+});
+
+test("when somebody else changes the script around the cursor, it stays with its step", () => {
+  const at = open("log 1\nif $a\n  log 2\n  log 3\nendif\nlog 4\n");
+  const before = at.editor.get().script;
+  at.editor.receive("log 10\nlog 11\nif $a\n  log 2\n  log 5\n  log 3\nendif\nlog 40\n", "elsewhere");
+  const after = at.editor.get().script;
+  assert.deepEqual(spotAfter(before, after, { line: 3, column: 5 }), { line: 4, column: 5 });
+  assert.deepEqual(spotAfter(before, after, { line: 4, column: 3 }), { line: 6, column: 3 });
+  // The last line of a block stays its last line, however many steps have come into it.
+  assert.deepEqual([spotAfter(before, after, { line: 2, column: 1 }), spotAfter(before, after, { line: 5, column: 6 })], [{ line: 3, column: 1 }, { line: 7, column: 6 }]);
+  // Never behind the end of a line that got shorter.
+  at.editor.receive("log 1\nif $a\n  log\nendif\n", "elsewhere");
+  assert.deepEqual(spotAfter(before, at.editor.get().script, { line: 6, column: 4 }), null, "its step is gone");
 });

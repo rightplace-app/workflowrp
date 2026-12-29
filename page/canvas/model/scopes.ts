@@ -8,7 +8,7 @@
  * - A function or an event is there from the line where it stands, not before.
  */
 import { listsOf, placeOfStep } from "./read.ts";
-import type { Part, Script, Step, Way } from "./types.ts";
+import type { NameRef, Part, Script, Step, Way } from "./types.ts";
 
 /** `do $a`: the steps inside know only `$a`. */
 export const isShut = (step: Step, way: Way): boolean => way.makes.length > 0 && (way.kind === "lane" || ((step.kind === "group" || step.kind === "try") && way.kind !== "catch"));
@@ -93,4 +93,10 @@ export function replacedBy(script: Script, part: Part): Part | null {
   const own = made.find((one) => one.part === part);
   if (!own || part.kind !== "def") return null;
   return made.findLast((one) => one.part.kind === "def" && one.part.name === part.name && one.room === own.room && one.at > own.at)?.part ?? null;
+}
+
+/** `think observe $why`: the name for how the model came to its answer. The step gives a value to it, as to its result. */
+export function thoughtOf(step: Step): NameRef | null {
+  const slot = step.kind === "think" ? step.slots.find((one) => one.key === "observe") : undefined;
+  return slot?.expr.type === "name" ? slot.expr : null;
 }

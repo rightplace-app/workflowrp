@@ -9,11 +9,14 @@
 //! `resourceId` in the params or, without it, by the Resource the call is
 //! bound to.
 
+mod blocks;
 mod find;
 mod model;
 mod parts;
+mod pieces;
 mod run;
 mod store;
+mod values;
 
 #[cfg(test)]
 mod run_tests;

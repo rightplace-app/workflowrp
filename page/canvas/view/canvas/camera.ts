@@ -10,6 +10,8 @@ export interface Area { x: number; y: number; w: number; h: number }
 
 export const SMALLEST = 0.4;
 export const LARGEST = 1.5;
+/** Below this the words of a card can not be read. There the canvas draws short cards, with the text at its normal size. */
+export const READABLE = 0.7;
 /** The steps of the buttons "-" and "+". */
 const STEPS = [0.4, 0.5, 0.6, 0.7, 0.85, 1, 1.25, 1.5];
 
@@ -31,11 +33,28 @@ export const nextZoom = (zoom: number, by: 1 | -1): number =>
 /** How a part is seen first: at its normal size, its first card 40 below the edge, its column in the middle. A workflow with nothing in it begins lower: there is only this to see. */
 export const firstView = (paper: Size, window: Size, isBlank = false): Camera => ({ zoom: 1, x: Math.round((window.w - paper.w) / 2), y: isBlank ? Math.max(40, Math.round(window.h * 0.1)) : 40 });
 
-/** All of it. What would get too small to read is shown from its top. */
-export function wholeView(paper: Size, window: Size): Camera {
-  const zoom = between(Math.min((window.h - 60) / paper.h, (window.w - 40) / paper.w), SMALLEST, 1);
+/** All of it, as large as it fits. `null` when nobody could read it any more: then the canvas shows another picture of it. */
+export function wholeView(paper: Size, window: Size): Camera | null {
+  const zoom = Math.min((window.h - 60) / paper.h, (window.w - 40) / paper.w, 1);
+  if (zoom < READABLE) return null;
   const y = (window.h - paper.h * zoom) / 2;
   return { zoom, x: Math.round((window.w - paper.w * zoom) / 2), y: Math.round(Math.max(24, y)) };
+}
+
+/**
+ * Where one looked the last time, in a window that may have another width now. Steps that would have room
+ * and still be cut off at a side go to the middle.
+ */
+export function keptView(kept: Camera, paper: Size, window: Size): Camera {
+  const width = paper.w * kept.zoom;
+  const isCut = width <= window.w && (kept.x < 0 || kept.x + width > window.w);
+  return isCut ? { ...kept, x: Math.round((window.w - width) / 2) } : kept;
+}
+
+/** One goes to a place: at the normal size, so far from the top of the window (0 to 1), its column in the middle where it can be seen there. */
+export function goTo(area: Area, at: number, window: Size, paper: Size): Camera {
+  const middle = { zoom: 1, x: Math.round((window.w - paper.w) / 2), y: Math.round(window.h * at - area.y) };
+  return { ...middle, x: bringIn(middle, area, window, paper).x };
 }
 
 /**

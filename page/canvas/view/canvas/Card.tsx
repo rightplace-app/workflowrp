@@ -3,13 +3,15 @@ import { memo } from "react";
 import type { CardBox } from "../../layout/types.ts";
 import { wrapText } from "../../layout/wrap.ts";
 import { Icon } from "../Icon.tsx";
+import { goToPart } from "../trail.ts";
 import { useDesk, useTyping } from "./context.ts";
 import { classes, isSameItem, itemOf } from "./item.ts";
 import type { ItemProps } from "./item.ts";
+import { Bad, Changed } from "./Signs.tsx";
 import { Lines, useSpot, WordView } from "./Words.tsx";
 import type { WordsOf } from "./Words.tsx";
 
-export const Card = memo(function Card({ box, chosen, alone, marked, ghost, label, aloud, failed }: ItemProps<CardBox>) {
+export const Card = memo(function Card({ box, chosen, alone, marked, ghost, label, aloud, failed, news, unsaved }: ItemProps<CardBox>) {
   const typing = useTyping(box.id);
   const { measure } = useDesk();
   const { body, ...typed } = useSpot(box, typing);
@@ -49,7 +51,7 @@ export const Card = memo(function Card({ box, chosen, alone, marked, ghost, labe
         <div className="wf-card__result" style={{ top: box.result.y }}>
           <Icon name="ArrowRight" />
           <WordView word={box.result.word} of={of} />
-          {box.result.used && !isResultTyped && <span className="wf-card__used">{box.result.used}</span>}
+          {!isResultTyped && (news ? <Changed news={news} at="row" /> : box.result.used && <span className="wf-card__used">{box.result.used}</span>)}
         </div>
       ))}
       {box.fix && (
@@ -58,17 +60,18 @@ export const Card = memo(function Card({ box, chosen, alone, marked, ghost, labe
           <span className="wf-fix__text">{box.fix.text}</span>
         </div>
       )}
-      {box.state === "off" ? <div className="wf-card__off">Off</div> : !isStart && (alone || failed) && (
+      {(!box.result || failed || isResultTyped) && <Changed news={news} at="low" />}
+      {box.state === "off" && !unsaved ? <div className="wf-card__off">Off</div> : (unsaved || (!isStart && (alone || failed))) && (
         <div className="wf-card__slot">
-          {failed && <Fail words={failed} />}
-          {alone && <Dots id={box.id} />}
+          <Bad failed={failed} unsaved={unsaved} />
+          {alone && !isStart && <Dots id={box.id} />}
         </div>
       )}
     </div>
   );
 }, isSameItem);
 
-/** The last run failed here. Where the menu stands too, it comes in the place of the sign with the pointer. */
+/** The last run failed here. */
 export const Fail = ({ words }: { words?: string }) => <span className="wf-fail" title={words}><Icon name="CircleX" /></span>;
 
 /** "..." at the right end of the chosen step. The same menu comes with the right button and with the keys. */
@@ -85,7 +88,8 @@ export function Dots({ id }: { id: string }) {
 function Link({ to, step, icon, left, text, full }: { to: string; step?: string; icon?: string; left: number; text: string; full?: string }) {
   const { editor } = useDesk();
   const open = () => {
-    if (editor.openPart(to) && step !== undefined) editor.choose(step);
+    if (step === undefined) goToPart(editor, to);
+    else if (editor.openPart(to)) editor.choose(step);
   };
   return (
     <button type="button" className="wf-card__link" style={{ left }} tabIndex={-1} data-own title={full} onClick={open}>

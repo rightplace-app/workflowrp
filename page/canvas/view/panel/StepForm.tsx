@@ -13,6 +13,7 @@ import type { CanvasEditor } from "../../state/editor.ts";
 import { useEditor } from "../../state/use-editor.ts";
 import { heldAt } from "../../state/values.ts";
 import { LOST } from "../../state/waiting.ts";
+import { goToPart } from "../trail.ts";
 import { Message } from "../values/Message.tsx";
 import { ValueField } from "../values/ValueField.tsx";
 import { ValueText } from "../values/ValueText.tsx";
@@ -72,13 +73,13 @@ function About({ editor, ctx, step, hasFields }: { editor: CanvasEditor; ctx: Ct
   const own = step.kind === "call" ? functionOf(script, step.name) : null;
   if (own) {
     const note = own.note?.text.trim();
-    return said(`${note ? `${note.replace(/([^.!?…])$/, "$1.")} ` : ""}A function of this workflow, ${nSteps(countSteps(own))}.`, <button type="button" className="wf-link wf-panel__open" onClick={() => editor.openPart(own.id)}>Open it</button>);
+    return said(`${note ? `${note.replace(/([^.!?…])$/, "$1.")} ` : ""}A function of this workflow, ${nSteps(countSteps(own))}.`, <button type="button" className="wf-link wf-panel__open" onClick={() => goToPart(editor, own.id)}>Open it</button>);
   }
   if (step.kind === "code") return said("The editor cannot read this piece as a step. It is kept as it is written.");
   const code = <span title="Its name in the script">{step.name}</span>;
   if (step.kind === "emit") {
     const listener = script.parts.find((part) => part.kind === "on" && callersOf(script, part).includes(step.id));
-    if (listener) return said(`Starts “on ${listener.name}”.`, <button type="button" className="wf-link wf-panel__open" onClick={() => editor.openPart(listener.id)}>Open it</button>);
+    if (listener) return said(`Starts “on ${listener.name}”.`, <button type="button" className="wf-link wf-panel__open" onClick={() => goToPart(editor, listener.id)}>Open it</button>);
   }
   if (!entry) return step.kind === "call" ? said("The editor does not know this step. Its values can be changed all the same.") : null;
   // What a condition, a loop or "Set" does is said by the fields themselves.

@@ -1,5 +1,5 @@
 /** The one row above the work: which workflow and part it is, whether it is saved, and how it is looked at. */
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, HeaderTooltip } from "@rightplace/ui";
 import { Keyboard } from "lucide-react";
@@ -21,8 +21,11 @@ const MODES: { mode: Mode; label: string; icon: string }[] = [
   { mode: "code", label: "Code", icon: "Code" },
 ];
 
-/** What the header says about saving. `isBad`: something is not saved, or cannot be read. */
-export interface Saving { text: string; isBad: boolean; title?: string }
+/**
+ * What the header says about saving. `isBad`: something is not saved, or cannot be read. `title`: why, or
+ * when; a time is worked out when somebody asks for it, for "10:42" is no longer today tomorrow.
+ */
+export interface Saving { text: string; isBad: boolean; title?: string | (() => string) }
 
 export interface HeaderProps {
   name: string;
@@ -53,10 +56,8 @@ export function Header({ name, onName, part, saving, mode, onMode, list, onList,
       </HeaderTooltip>
       <span className="wf-head__path"><Icon name="ChevronRight" size={13} /></span>
       <span className="wf-head__part" title={part}>{part}</span>
-      <span className={`wf-head__saving${saving.isBad ? " wf-head__saving--bad" : ""}`} title={saving.title} role="status">
-        {saving.isBad && <Icon name="TriangleAlert" size={14} />}
-        {saving.text}
-      </span>
+      {/* It stays the same element whatever it says: that is how a screen reader hears of it. */}
+      <span className={`wf-head__saving${saving.isBad ? " wf-head__saving--bad" : ""}`} role="status"><SavingWords saving={saving} /></span>
       <span className="wf-head__space" />
       {run && <RunButton run={run} onRun={onRun} />}
       <div className="wf-modes" role="group" aria-label="What is shown">
@@ -66,6 +67,19 @@ export function Header({ name, onName, part, saving, mode, onMode, list, onList,
       <HeadButton label="Copy context" onPress={onCopyContext}><CopyContextIcon size={16} /></HeadButton>
       <Settings mode={mode} onMode={onMode} list={list} onList={onList} panel={panel} onPanel={onPanel} onCommand={onCommand} onKeys={onKeys} />
     </header>
+  );
+}
+
+/** A tooltip is as wide as its longest line. */
+const inLines = (text: string): string => text.replace(/(.{1,64})(?:\s+|$)/g, "$1\n").trimEnd();
+
+function SavingWords({ saving: { text, isBad, title = "" } }: { saving: Saving }) {
+  const [, look] = useState(0);
+  const said = typeof title === "string" ? title : title();
+  return (
+    <HeaderTooltip label={isBad ? text : said} description={isBad ? inLines(said) : undefined} hidden={text === "" || said === ""}>
+      <span className="wf-head__saving-words" onPointerEnter={() => look((times) => times + 1)}>{isBad && <Icon name="TriangleAlert" size={14} />}{text}</span>
+    </HeaderTooltip>
   );
 }
 

@@ -22,7 +22,7 @@ import { runHere } from "./panel/commands.ts";
 import { lockOf } from "./Problem.tsx";
 import { isGoing } from "./run-press.ts";
 import { followTrail, makerOf, nameAt, nameOfStep } from "./trail.ts";
-import type { Trail } from "./trail.ts";
+import type { Left, Trail } from "./trail.ts";
 
 /** What the canvas does for somebody who is not on it. */
 export interface CanvasControls { desk(): MenuDesk }
@@ -77,8 +77,10 @@ export function useGoAbout(desk: GoAboutDesk) {
   /** Where they were last in the work itself: a window opened from the header leads back there, too. */
   const atWork = useRef<HTMLElement | null>(null);
   const trail = useRef<Trail | null>(null);
+  /** The part one came from. */
+  const [from, setFrom] = useState<Left | null>(null);
   useEffect(() => {
-    const way = (trail.current = followTrail(editor));
+    const way = (trail.current = followTrail(editor, setFrom));
     return way.stop;
   }, [editor]);
 
@@ -168,6 +170,13 @@ export function useGoAbout(desk: GoAboutDesk) {
     wantsRows.current = true;
   };
 
+  /** The step one comes back to is on the canvas. Keys that stayed in the panel would not lead on from it. */
+  const goBack = (): boolean => {
+    if (!trail.current?.back()) return false;
+    if (document.activeElement?.closest(".wf-panel")) focus(CANVAS);
+    return true;
+  };
+
   const act = (key: Exclude<EditorKeyId, "run" | "stop">, target: Element): void => {
     switch (key) {
       case "find": return onList(), onSeek();
@@ -178,7 +187,7 @@ export function useGoAbout(desk: GoAboutDesk) {
       case "areaBack": return goArea(-1);
       case "made": return goToMaker(target);
       case "used": return showUses(target);
-      case "out": return void (trail.current?.back() || editor.say("There is no way back from here."));
+      case "out": return void (goBack() || editor.say("There is no way back from here."));
     }
   };
 
@@ -204,7 +213,8 @@ export function useGoAbout(desk: GoAboutDesk) {
   };
   const windows: ReactNode = opened === "command" ? <ByName desk={{ ...desk, onStep: goTo }} onOpen={open} onCode={showCode} onClose={close} />
     : opened === "keys" ? <Keys canRun={desk.run !== undefined} onClose={close} /> : null;
-  return { open, onKey, listUses, windows };
+  const back = from && { ...from, go: () => void goBack() };
+  return { open, onKey, listUses, windows, back };
 }
 
 /**

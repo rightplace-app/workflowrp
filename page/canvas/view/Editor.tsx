@@ -8,11 +8,12 @@ import type { KeyboardEvent, MouseEvent, PointerEvent, Ref, RefObject } from "re
 import type { RunDesk } from "../../lib/run/desk.ts";
 import { SHOW_RUN } from "../../lib/run/words.ts";
 import type { CanvasEditor } from "../state/editor.ts";
-import { notSaved } from "../state/editor.ts";
+import { notSaved, whyNotSaved } from "../state/editor.ts";
 import { useEditorValue } from "../state/use-editor.ts";
 import { missingEnd } from "../model/edit.ts";
 import type { Part } from "../model/types.ts";
 import { useAllSteps } from "./AllSteps.tsx";
+import { BackTo } from "./BackTo.tsx";
 import { Begin } from "./Begin.tsx";
 import type { BeginProps } from "./Begin.tsx";
 import { Canvas } from "./Canvas.tsx";
@@ -22,6 +23,7 @@ import type { Offers } from "./canvas/menu.ts";
 import { CodePane } from "./CodePane.tsx";
 import type { CodeCursor } from "./CodePane.tsx";
 import { Header } from "./Header.tsx";
+import { createHits } from "./hits.ts";
 import type { Mode, Saving } from "./Header.tsx";
 import { Panel } from "./panel/Panel.tsx";
 import { RunPanel, Wrong } from "./panel/Run.tsx";
@@ -86,6 +88,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   const isPanelOn = useEditorValue(editor, (state) => state.panel);
   const isListOn = useEditorValue(editor, (state) => state.list);
   const unsaved = useEditorValue(editor, (state) => notSaved(state));
+  const why = useEditorValue(editor, (state) => whyNotSaved(state));
   const isBlank = useEditorValue(editor, (state) => state.unfinished.length === 0 && (state.adding === null || state.adding.text === ""));
   const part = script.parts.find((one) => one.id === partId) ?? script.parts[0];
   const plain = editor.ctx();
@@ -133,6 +136,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   const onView = useCallback((place: CanvasPlace) => places.keep(part, place), [places, part]);
 
   const [canvas, setCanvas] = useState<HTMLElement | null>(null);
+  const [hits] = useState(createHits);
   const [seek, setSeek] = useState(false);
   const sought = useCallback(() => setSeek(false), []);
 
@@ -257,7 +261,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
 
   const isEmpty = part.kind === "main" && script.text.trim() === "" && isBlank && !lock;
   const said: Saving = saving.isBad ? saving
-    : unsaved ? { text: unsaved, isBad: true }
+    : unsaved ? { text: unsaved, isBad: true, title: why }
     : lock && saving.text === "Saved" ? { text: "Saved, but cannot be read", isBad: true, title: lock.text }
     : isEmpty && saving.text === "Saved" ? { text: "", isBad: false } : saving;
 
@@ -274,12 +278,13 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
       />
       <div className="wf-work" onClick={onPress}>
         {/* Aside it is still there, and has what was searched for when it comes back. */}
-        {isListOn && <div className="wf-work__list" hidden={!fit.list}><StepList editor={editor} ctx={ctx} seek={seek} onSeek={sought} canvas={canvas} runMarks={theRun.marks} /></div>}
+        {isListOn && <div className="wf-work__list" hidden={!fit.list}><StepList editor={editor} ctx={ctx} seek={seek} onSeek={sought} canvas={canvas} runMarks={theRun.marks} hits={hits} /></div>}
         {mode !== "edit" && <div key="code" className={`wf-work__code${mode === "both" ? " wf-work__code--beside" : ""}`}><CodePane editor={editor} missing={missing} runMarks={theRun.marks} goTo={goTo} onThere={there} onCursor={onCursor ?? nothing} /></div>}
         {isCanvas && (
           <div key="canvas" ref={setCanvas} className="wf-work__canvas">
-            <Canvas key={part.id} editor={editor} ctx={ctx} view={places.of(part)} onView={onView} onCode={openInCode} controls={ofCanvas} onTold={tell} offers={offers} runMarks={theRun.marks} under={isEmpty && begin && <Begin {...begin} onCopyContext={copyWhole} />} />
-            {lock && <ProblemNote onOpenCode={fit.panel ? undefined : () => openInCode(lock.line)} />}
+            <Canvas key={part.id} editor={editor} ctx={ctx} view={places.of(part)} onView={onView} onCode={openInCode} controls={ofCanvas} onTold={tell} offers={offers} runMarks={theRun.marks} hits={hits} under={isEmpty && begin && <Begin {...begin} onCopyContext={copyWhole} />} />
+            {about.back && !lock && <BackTo script={script} to={about.back} onGo={about.back.go} />}
+            {lock && <ProblemNote since={editor.brokenSince()} onOpenCode={fit.panel ? undefined : () => openInCode(lock.line)} />}
           </div>
         )}
         {fit.panel && (run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} />

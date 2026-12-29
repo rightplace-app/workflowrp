@@ -5,11 +5,13 @@ import type { FoldedBox, FootBox, MoreBox, WayBox } from "../../layout/types.ts"
 import { Icon } from "../Icon.tsx";
 import { useDesk, useTyping } from "./context.ts";
 import { classes, isSameItem } from "./item.ts";
+import type { Failure } from "./item.ts";
 import { NONE } from "./marks.ts";
 import type { Marked } from "./marks.ts";
 import { addWayTo } from "./menu.ts";
 import { valueAt } from "./press.ts";
 import { FailOf, Sign } from "./Frame.tsx";
+import { Changed } from "./Signs.tsx";
 import { Lines, Rails, useSpot } from "./Words.tsx";
 
 /** The press was in a field on the label. */
@@ -49,7 +51,7 @@ export const Way = memo(function Way({ box, alone, marked }: { box: WayBox; alon
 }, isSameItem);
 
 /** A folded way: how many steps are in it, and which. */
-export const FoldedWay = memo(function FoldedWay({ box, inside }: { box: FoldedBox; inside: boolean }) {
+export const FoldedWay = memo(function FoldedWay({ box, inside, news, unsaved }: { box: FoldedBox } & Pick<Failure, "inside" | "news" | "unsaved">) {
   const { editor, hold } = useDesk();
   const open = () => {
     hold(box.id);
@@ -58,9 +60,10 @@ export const FoldedWay = memo(function FoldedWay({ box, inside }: { box: FoldedB
   return (
     <>
       <div className="wf-edge" style={{ left: box.x + 6, top: box.y + box.h, width: box.w - 12 }} aria-hidden="true" />
-      <button type="button" className="wf-card wf-card--way" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} tabIndex={-1} data-own data-way={box.id} title={`${box.words.full}\nOpen this way`} aria-label={`Open this way: ${box.words.full}${inside ? ", a step inside failed" : ""}${box.sign ? ", something inside needs to be fixed" : ""}`} onClick={open}>
+      <button type="button" className="wf-card wf-card--way" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} tabIndex={-1} data-own data-way={box.id} title={`${box.words.full}\nOpen this way`} aria-label={`Open this way: ${box.words.full}${inside ? ", a step inside failed" : ""}${unsaved && `, ${unsaved}`}${news ? `, ${news.tip}` : ""}${box.sign ? ", something inside needs to be fixed" : ""}`} onClick={open}>
         <span className="wf-card__text" style={{ left: box.words.x, top: box.words.y }}>{box.words.lines.join("\n")}</span>
-        {(box.sign || inside) && <span className="wf-card__sign">{inside ? <FailOf failed="" inside /> : <Sign />}</span>}
+        {(box.sign || inside || unsaved) && <span className="wf-card__sign">{inside || unsaved ? <FailOf failed="" inside={inside} unsaved={unsaved} /> : <Sign />}</span>}
+        <Changed news={news} at="low" />
       </button>
     </>
   );

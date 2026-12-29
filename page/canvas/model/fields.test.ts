@@ -75,7 +75,7 @@ const STEPS: [script: string, fields: string[]][] = [
   ["ask \"Send?\"", ["Question: \"Send?\"", "Choices: ", "Default: "]],
   ["approve \"Send\"", ["Question: \"Send\"", "Detail: "]],
   ["approve \"Send\" \"3 invoices\"", ["Question: \"Send\"", "Detail: \"3 invoices\""]],
-  ["think \"fast\" memory \"orders\" into $t\n  Say hello\n    to all\nendthink", ["Model: \"fast\"", "Instruction: Say hello\n  to all", "Memory: \"orders\"", "Second model: "]],
+  ["think \"fast\" memory \"orders\" into $t\n  Say hello\n    to all\nendthink", ["Model: \"fast\"", "Instruction: Say hello\n  to all", "Memory: \"orders\"", "Second model: ", "Save its thinking as: "]],
   ["remember \"tax\" \"0.1\"", ["Name: \"tax\"", "Text: \"0.1\""]],
   ["unremember \"tax\"", ["Name: \"tax\""]],
   ["import \"prices\"", ["File: \"prices\"", "Name here: "]],

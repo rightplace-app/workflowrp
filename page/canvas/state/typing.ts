@@ -12,6 +12,7 @@ import { findStep } from "../model/read.ts";
 import type { Adding, Typing, Unsaved, ValueAt } from "./types.ts";
 import type { Core } from "./core.ts";
 import type { Entry as Done } from "./history.ts";
+import { looked } from "./outside.ts";
 import { nextField, nextGap } from "./fields.ts";
 import { partOf } from "./places.ts";
 import { addRows, firstRow, partOfStep, valueRows } from "./rows.ts";
@@ -155,7 +156,7 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
     if (!edit.ok) return edit.why;
     // Another name for what a function gets is changed in all its steps, however it was chosen.
     const moves = how === "rename" || (at.key.startsWith("param:") && text !== null && held.text !== "") ? "none" : text === null ? movesWithout(at) : undefined;
-    core.write(edit, { at, ...(moves ? { moves } : {}), also: () => (how === "rename" && core.state().finding === held.text ? { finding: text } : {}) });
+    core.write(edit, { at, ...(moves ? { moves } : {}), seen: text !== null && how !== "rename", also: () => (how === "rename" && core.state().finding === held.text ? { finding: text } : {}) });
     const { notice } = core.state();
     if (notice?.left) core.set({ notice: { ...notice, left: { ...notice.left, to: text } } });
     return null;
@@ -385,7 +386,8 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
         return false;
       }
       if (settle(now) === "unsaved") return false;
-      core.set({ typing: null });
+      // What somebody else wrote there is gone, and one has read it before.
+      core.set({ typing: null, elsewhere: looked(core.state().elsewhere, typing.at.step) });
       return true;
     },
 

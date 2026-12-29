@@ -2,15 +2,17 @@
 import type { Box } from "../../layout/types.ts";
 import type { Marked } from "./marks.ts";
 import { isSameBox } from "./same.ts";
+import { NO_SIGNS } from "./signs.ts";
+import type { Signs } from "./signs.ts";
 
-/** What the last run says of a step or a block. */
-export interface Failure {
+/** What the last run says of a step or a block, what somebody else did to it, and what is not saved of it. */
+export interface Failure extends Signs {
   /** What went wrong in it; "" when nothing did. */
   failed: string;
   /** It went wrong in a step inside. */
   inside: boolean;
 }
-export const NO_FAILURE: Failure = { failed: "", inside: false };
+export const NO_FAILURE: Failure = { failed: "", inside: false, ...NO_SIGNS };
 
 export interface ItemProps<B extends Box> extends Failure {
   box: B;

@@ -8,12 +8,13 @@ import { countSteps, findStep, lineAt } from "../../model/read.ts";
 import { functionOf } from "../../model/sentence.ts";
 import type { Step } from "../../model/types.ts";
 import type { CanvasEditor } from "../../state/editor.ts";
+import { markedIn } from "../../state/outside.ts";
 import { countChosen } from "../../state/places.ts";
 import { whyApart } from "../../state/statement.ts";
 import type { PutKind } from "../../state/statement.ts";
 import type { ValueAt } from "../../state/types.ts";
 import { iconOf, NO_ICON } from "../Icon.tsx";
-import { makerOf, nameOfStep } from "../trail.ts";
+import { goToPart, makerOf, nameOfStep } from "../trail.ts";
 import { keysOf } from "./keys.ts";
 import type { CommandId } from "./keys.ts";
 import { isMadeAt } from "./marks.ts";
@@ -58,7 +59,7 @@ const item = (label: string, onAction: () => unknown, more: Partial<MenuItem> & 
 const heading = (label: string): MenuItem => ({ label, isHeading: true, disabled: true, onAction: () => undefined });
 
 const PUTS: [PutKind, string, string][] = [
-  ["if", "If …", "GitBranch"], ["for", "For each …", "Repeat"], ["repeat", "Repeat …", "Repeat"], ["together", "At the same time", "Layers"], ["try", "Try, and if it fails", "Box"], ["group", "Group", "Box"], ["def", "A new function", "SquareFunction"],
+  ["if", "If …", "GitBranch"], ["for", "For each …", "Repeat"], ["repeat", "Repeat …", "Repeat"], ["together", "At the same time", "Layers"], ["try", "Try, and if it fails", "Box"], ["group", "Do group", "Box"], ["def", "A new function", "SquareFunction"],
 ];
 
 const counted = (count: number): string => (count === 1 ? "1 step" : `${count} steps`);
@@ -117,7 +118,7 @@ export function stepMenu(desk: MenuDesk): MenuItem[] {
     around.push(item("Put into …", () => undefined, { picture: "Box", shortcut: keysOf("putInto"), ...(why ? { disabled: true, why } : { children: putMenu(desk) }) }));
   }
   const called = step?.kind === "call" ? functionOf(script, step.name) : null;
-  if (called && called.id !== part) around.push(item(`Open ${called.name}`, () => editor.openPart(called.id), { picture: "SquareFunction", shortcut: keysOf("open") }));
+  if (called && called.id !== part) around.push(item(`Open ${called.name}`, () => goToPart(editor, called.id), { picture: "SquareFunction", shortcut: keysOf("open") }));
   if (step && isBlock) around.push(takeOut(desk, step));
   groups.push(around);
 
@@ -237,8 +238,13 @@ export function nameMenu({ editor, onUses }: Pick<MenuDesk, "editor" | "onUses">
 
 /** The menu of the empty canvas. */
 export function canvasMenu({ editor, run, onFind, onAll, onCopyContext }: MenuDesk): MenuItem[] {
-  const { undo, redo, chosen } = editor.get();
+  const { undo, redo, chosen, elsewhere, script } = editor.get();
+  const marked = markedIn(elsewhere, script).length;
   return withLines([
+    marked === 0 ? [] : [
+      item(marked === 1 ? "Go to the changed step" : "Go to the next changed step", () => void editor.chooseChanged(), { picture: "Bot" }),
+      item(marked === 1 ? "Take its mark away" : `Take all ${marked} marks away`, () => editor.lookedAtAll()),
+    ],
     [
       item("Add a step at the end", () => (editor.choose(null), run("below")), { picture: "Plus" }),
       ...(onAll ? [item("All steps …", onAll, { picture: "ListTree" })] : []),

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { open, said } from "../state/testing.ts";
-import { followTrail, makerOf, nameAt, nameOfStep } from "./trail.ts";
+import { followTrail, goToPart, makerOf, nameAt, nameOfStep } from "./trail.ts";
 
 const SCRIPT = [
   "set $order = {total: 1}", "set $rate = 2", "makeInvoice $order into $invoice", "log $invoice.gross $rate", "log 1", "",
@@ -42,6 +42,28 @@ test("a part that is gone since is left out", () => {
   at.editor.removePart(partNamed(at, "other"));
   assert.ok(trail.back());
   assert.equal(at.editor.get().part, "main");
+});
+
+test("one is told where back leads, before one goes", () => {
+  const at = open(SCRIPT);
+  const heard: (string | null)[] = [];
+  const trail = followTrail(at.editor, (last) => void heard.push(last && `${last.part} ${last.chosen.length}`));
+  at.editor.choose(at.id("makeInvoice"));
+  at.editor.openPart(partNamed(at, "makeInvoice"));
+  assert.deepEqual(heard, ["main 1"]);
+  assert.ok(trail.back());
+  assert.equal(heard.at(-1), null);
+});
+
+test("from a step one comes to the first card of its function, and from nowhere to nothing chosen", () => {
+  const at = open(SCRIPT);
+  const part = partNamed(at, "makeInvoice");
+  at.editor.choose(at.id("makeInvoice"));
+  goToPart(at.editor, part);
+  assert.deepEqual([at.editor.get().part, at.editor.get().chosen], [part, [part]]);
+  at.editor.openPart("main");
+  goToPart(at.editor, part);
+  assert.deepEqual([at.editor.get().part, at.editor.get().chosen], [part, []]);
 });
 
 test("the name at the cursor, also of a part of it", () => {

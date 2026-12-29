@@ -371,7 +371,7 @@ export function labelOf(step: Step, key: string, ctx: Ctx): string {
 }
 
 /** The settings of `think` that the catalog has no word for. */
-const SETTINGS: Record<string, string> = { as: "answer as", observe: "observe", guard: "guard", tools: "tools", stream: "also" };
+const SETTINGS: Record<string, string> = { as: "answer as", observe: "its thinking", guard: "guard", tools: "tools", stream: "also" };
 const NO_ENTRY = { values: [] } as unknown as CatalogStep;
 
 function sayStep(step: Step, ctx: Ctx): Sentence {
@@ -424,7 +424,7 @@ function sayStep(step: Step, ctx: Ctx): Sentence {
     }
     case "group": case "try": {
       const title = slots.get("title");
-      const atoms: Atom[] = [title ? { t: "b", s: title.expr.type === "text" ? title.expr.value : textOf(script, title.span), key: "title" } : b(step.kind === "try" ? "Try" : "Group")];
+      const atoms: Atom[] = [title ? { t: "b", s: title.expr.type === "text" ? title.expr.value : textOf(script, title.span), key: "title" } : b(step.kind === "try" ? "Try" : "Do group")];
       // `do $a`: what stands inside knows no other name.
       const only = step.ways[0]?.kind === "catch" ? [] : (step.ways[0]?.makes ?? []);
       if (only.length > 0) atoms.push(w(", with only"), ...listed(only, 0));

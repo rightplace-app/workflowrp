@@ -105,7 +105,7 @@ export function setWayName(script: Script, stepId: string, wayIndex: number, ind
   const label = `Name in ${called(step)} changed`;
   if (nameOf(own ?? null) === (name ?? "")) return unchanged(script, label);
   if (way.makes.some((ref) => nameOf(ref) === name)) return refuse(`${name} is the other name here already.`);
-  if (group && (way.makes.length === 0 || (name === null && way.makes.length === 1))) return refuse("Without a name the group shares all names of the workflow, with one its steps know only that. This can be changed in the code only.");
+  if (group && (way.makes.length === 0 || (name === null && way.makes.length === 1))) return refuse("Without a name the \"Do group\" shares all names of the workflow, with one its steps know only that. This can be changed in the code only.");
   // What comes in is told apart by its order: without the first name the second would get the first value.
   if (takes && name === null && own !== last) return refuse("The second name would get the value of the first then. Take the last name away first.");
 

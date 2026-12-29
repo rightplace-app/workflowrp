@@ -16,7 +16,7 @@ import type { CanvasEditor } from "../state/editor.ts";
 import { between } from "../state/history.ts";
 import { useEditorValue } from "../state/use-editor.ts";
 import { commandOf } from "./canvas/keys.ts";
-import { idAtLine, linesOfIds, rangeOf, valueAtSpot } from "./code-lines.ts";
+import { idAtLine, linesOfIds, rangeOf, spotAfter, spotOf, valueAtSpot } from "./code-lines.ts";
 import { LOOK, markIndents, markLines, markValue, ruler, widerSpaces } from "./code-view.ts";
 import type { FullCodeView, Mark } from "./code-view.ts";
 import { Icon } from "./Icon.tsx";
@@ -79,6 +79,8 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
     const range = span && rangeOf(now, span);
     frame.current?.set(range ? [markValue(range)] : []);
   }, [editor, view]);
+  /** The script whose text stands in the code now. */
+  const shown = useRef(script);
   const showsValue = useRef(showValue);
   showsValue.current = showValue;
 
@@ -149,6 +151,10 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
       if (flat(now) !== flat(script.text)) {
         const { start, end } = between(now, script.text);
         const [from, to] = [model.getPositionAt(start), model.getPositionAt(now.length - end)];
+        // Two changes in one: what lies between them is written again, and the cursor in it would be anywhere.
+        const at = view.getPosition();
+        const isAmong = at !== null && at.lineNumber >= from.lineNumber && at.lineNumber <= to.lineNumber && from.lineNumber < to.lineNumber;
+        const stays = isAmong ? spotAfter(shown.current, script, { line: at.lineNumber, column: at.column }) : null;
         view.pushUndoStop();
         view.executeEdits("canvas", [{ range: { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column }, text: script.text.slice(start, script.text.length - end) }]);
         view.pushUndoStop();
@@ -157,14 +163,15 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
           view.setPosition(spot);
           view.revealLinesInCenterIfOutsideViewport(spot.lineNumber, spot.lineNumber);
           view.focus();
-        }
+        } else if (stays) view.setPosition({ lineNumber: stays.line, column: stays.column });
       }
     } finally {
       writing.current = false;
+      shown.current = script;
     }
     spaces.current?.set(markIndents(script.text));
     showValue();
-  }, [view, script.text, showValue]);
+  }, [view, script, showValue]);
   useLayoutEffect(showValue, [showValue, script, typing]);
 
   useLayoutEffect(() => {
@@ -189,7 +196,12 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
     const [first] = linesOfIds(latest.current, chosen.length > 0 ? chosen : [part]);
     const isOwn = chosen.length === 1 && chosen[0] === fromCode.current;
     fromCode.current = null;
-    if (view && first && !isOwn) view.revealLinesInCenterIfOutsideViewport(first.from, first.to);
+    if (!view || !first || isOwn) return;
+    // The cursor goes along while nobody writes here: that is where one goes on, and where the footer says one is.
+    const step = view.hasTextFocus() ? null : findStep(latest.current, chosen[0] ?? "");
+    const spot = step && spotOf(latest.current, step.text.from);
+    if (spot) view.setPosition({ lineNumber: spot.line, column: spot.column });
+    view.revealLinesInCenterIfOutsideViewport(first.from, first.to);
   }, [view, chosen, part]);
 
   useEffect(() => {

@@ -91,13 +91,13 @@
         "kind": "main",
         "name": "main",
         "line": 1,
-        "steps": 4
+        "steps": 6
       },
       {
         "kind": "function",
         "name": "f",
         "line": 2,
-        "steps": 2
+        "steps": 3
       }
     ]
   },
@@ -175,7 +175,7 @@
         "kind": "main",
         "name": "main",
         "line": 1,
-        "steps": 9
+        "steps": 8
       }
     ]
   },
@@ -246,26 +246,38 @@
     ]
   },
   {
-    "name": "steps the page does not see",
+    "name": "steps in while, after catch and with",
     "script": "while $a < 3\n  log 1\nendwhile\ndo\n  log 1\ncatch $err\n  log $err\n  log 2\nenddo\narray.each $list with $x\n  log $x\nendwith\n",
     "parts": [
       {
         "kind": "main",
         "name": "main",
         "line": 1,
-        "steps": 4
+        "steps": 8
       }
     ]
   },
   {
-    "name": "parts only at the top level",
+    "name": "parts inside a block",
     "script": "if $a\n  on \"x\"\n    log 1\n  endon\nendif\ndo\n  def inner\n  enddef\nenddo\non \"x\"\nendon\n",
     "parts": [
       {
         "kind": "main",
         "name": "main",
         "line": 1,
-        "steps": 8
+        "steps": 6
+      },
+      {
+        "kind": "event",
+        "name": "x",
+        "line": 2,
+        "steps": 1
+      },
+      {
+        "kind": "function",
+        "name": "inner",
+        "line": 7,
+        "steps": 0
       },
       {
         "kind": "event",
@@ -301,13 +313,13 @@
         "kind": "main",
         "name": "main",
         "line": 1,
-        "steps": 5
+        "steps": 3
       },
       {
         "kind": "function",
         "name": "f",
         "line": 2,
-        "steps": 2
+        "steps": 1
       }
     ]
   },
@@ -319,7 +331,7 @@
         "kind": "main",
         "name": "main",
         "line": 1,
-        "steps": 7
+        "steps": 5
       }
     ]
   },
@@ -361,6 +373,12 @@
         "kind": "main",
         "name": "main",
         "line": 1,
+        "steps": 4
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 4,
         "steps": 1
       }
     ]
@@ -373,13 +391,937 @@
         "kind": "main",
         "name": "main",
         "line": 1,
-        "steps": 6
+        "steps": 5
       },
       {
         "kind": "function",
         "name": "f",
         "line": 4,
+        "steps": 2
+      }
+    ]
+  },
+  {
+    "name": "one line if with two ways",
+    "script": "if $a then log 1 else log 2\nif $a then if $b then log 1 else log 2 else log 3\nif $a then\n  log 1\nendif\nif $a then\nlog 1\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 12
+      }
+    ]
+  },
+  {
+    "name": "a step beside else",
+    "script": "if $a\n  log 1\nelse log 2\n\nendif\nif $a\nelse then log 2\nendif\nif $a\nelse log 2\n  log 3\nendif\nif $a\nelseif $b then log 2\nelse\n  log 3\nendif\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 9
+      }
+    ]
+  },
+  {
+    "name": "else if in two words",
+    "script": "if $a\n  log 1\nelse if $b\n  log 2\nendif\nendif\nif $a\n  log 1\nelse if $b\n  log 2\nendif\nlog 3\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 5
+      }
+    ]
+  },
+  {
+    "name": "a comment between the ways",
+    "script": "if $a\n  log 1\nelse log 2\n# about the end\nendif\nif $a\nelseif $b then log 2\n# about else\nelse\n  log 3\nendif\nif $a\nelseif $b then log 2\n  # not about else\nelse\n  log 3\nendif\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 5
+      }
+    ]
+  },
+  {
+    "name": "if about the last value",
+    "script": "iftrue log 1\niffalse\n  log 2\niftrue if $a then log 3\niftrue\nelse\niftrue\nif $a\n  log 1\nendif\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 10
+      }
+    ]
+  },
+  {
+    "name": "words in capital letters",
+    "script": "IF $a THEN\n  LOG 1\nELSE\n  log 2\nEndIf\nDEF Greet\n  log 1\nEndDef\nON \"Saved\"\nENDON\nTHINK\n  if\nEndThink\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 7
+      },
+      {
+        "kind": "function",
+        "name": "Greet",
+        "line": 6,
+        "steps": 1
+      },
+      {
+        "kind": "event",
+        "name": "Saved",
+        "line": 9,
+        "steps": 0
+      }
+    ]
+  },
+  {
+    "name": "forms of for and while",
+    "script": "for $x in $list key $i\n  log 1\nendfor\nfor $i from 1 to 10 by 2\n  log 1\nendfor\nfor $i from 1\n  log 1\nendfor\nfor $i of $list\n  log 1\nendfor\nfor $x in $list key\n  log 1\nendfor\nfor x in $list\n  log 1\nendfor\nfor $x\n  log 1\nendfor\nwhile\n  log 1\nendwhile\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 11
+      }
+    ]
+  },
+  {
+    "name": "forms of repeat",
+    "script": "repeat 3 with $i\n  log $i\nendwith\nrepeat 3\n  log 1\nendrepeat\nrepeat 3 with\n  log 1\nendrepeat\nrepeat ($a + 1) with\n  log 1\nendwith\nrepeat 3\nlog 1\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 10
+      }
+    ]
+  },
+  {
+    "name": "forms of do",
+    "script": "do $a $b into $x\n  log 1\nenddo\ndo catch $e\n  log 1\nenddo\ndo \"Title\" $a as\n  log 1\nenddo\ndo 5\n  log 1\nenddo\ndo into\n  log 1\nenddo\ndo $a catch $e\n  log 1\nenddo\ndo into $row[\"First name\"]\n  log 1\nenddo\ndo into $row[$i + 1]\n  log 1\nenddo\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 12
+      }
+    ]
+  },
+  {
+    "name": "forms of catch",
+    "script": "catch $e\n  log 1\nendcatch\ncatch\n  log 1\nendcatch\ndo\n  log 1\ncatch\n  log 2\nenddo\ndo\n  log 1\ncatch $e log 2\n  log 3\nenddo\ndo\n  log 1\ncatch 5\n  log 2\nenddo\ndo\n  ask \"a\"\n  log 1\ncatch $e\n  log 2\nenddo\ndo\n  log 1\ncatch $e\n  log 2\n  catch $f\n    log 3\n  endcatch\nenddo\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 17
+      }
+    ]
+  },
+  {
+    "name": "ways of together",
+    "script": "together\n  log 1\n  do into $x\n    log 2\n  enddo\n  do \"Title\"\n    log 3\n  enddo\n  do\n    log 4\n  catch $e\n    log 5\n  enddo\n  if $a\n    do\n      log 6\n    enddo\n  endif\nendtogether\ntogether now\n  log 1\nendtogether\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 12
+      }
+    ]
+  },
+  {
+    "name": "steps that are handed a value",
+    "script": "array.map($list) with $x\n  log 1\nendwith\narray.map $list with $x $i into $out\n  log 1\nendwith\n$out = array.map $list with $x\n  log 1\nendwith\nset $out as array.map($list) with $x as\n  log 1\nendwith\n@acme/list.each $list with $x\n  log 1\nendwith\nkey $a with $b\n  log 1\nendwith\nhttp.get url=\"u\" into $r with $s\n  log 1\nendwith\n$r = http.get $n=5 with $s\n  log 1\nendwith\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 16
+      }
+    ]
+  },
+  {
+    "name": "steps behind what is no call",
+    "script": "return f with $x\n  log 1\nendwith\n$a = 5 with $x\n  log 1\nendwith\nset $a f 1 2 5 + with $x\n  log 1\nendwith\nconst $a = f 1 with $x\n  log 1\nendwith\nlog a b, with $x\n  log 1\nendwith\nf - with $x\n  log 1\nendwith\nf with catch $e\n  log 1\nendwith\nwith $x\n  log 1\nendwith\n$a with $x\n  log 1\nendwith\n$r = f 1 into $x with $s\n  log 1\nendwith\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 10
+      }
+    ]
+  },
+  {
+    "name": "values in the line of a block",
+    "script": "f ($a > 1 and not $b) + 2 with $x\n  log 1\nendwith\nf {a: 1, \"b\": [1, 2], [$k]: -3} [] with $x\n  log 1\nendwith\nf $a[$b + 1].c $a[to] g(1, 2).name with $x\n  log 1\nendwith\nf(1 2, $n=3,\n  # why\n  $( log 1 )) into $r[\"a b\"].c with $x\n  log 1\nendwith\nf g(\n  1) [1][0] true null `t` 1e5 with $x\n  log 1\nendwith\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 9
+      }
+    ]
+  },
+  {
+    "name": "values that are not understood",
+    "script": "f $a[] with $x\n  log 1\nendwith\nf {a 1} with $x\n  log 1\nendwith\nf a.b.c with $x\n  log 1\nendwith\nf (1 2) with $x\n  log 1\nendwith\nf $=5 with $x\n  log 1\nendwith\nf [1 2] with $x\n  log 1\nendwith\nf $a[1 + ] with $x\n  log 1\nendwith\nf ~ with $x\n  log 1\nendwith\nf 1 > with $x\n  log 1\nendwith\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 10
+      }
+    ]
+  },
+  {
+    "name": "ask and approve with steps",
+    "script": "ask \"Which?\" [\"a\", \"b\"] \"a\" into $x\n  log 1\nendask\nask \"Which?\" 1 2\n  log 1\nendask\napprove \"Send?\" [\"x\"]\n  log 1\nendapprove\napprove \"Send?\" 1 []\n  log 1\nendapprove\nask\n  log 1\nendask\napprove \"a\"\nask \"b\"\nlog 1\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 10
+      }
+    ]
+  },
+  {
+    "name": "ask inside ask",
+    "script": "ask \"a\"\n  ask \"b\"\n  log 1\nendask\nask \"a\"\n  approve \"b\"\n  ask \"c\"\n    log 1\n  endask\nendask\nlog 2\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 8
+      }
+    ]
+  },
+  {
+    "name": "an end word is missing",
+    "script": "if $a\n  for $x in $list\n    log 1\n  # about the end\nendif\nlog 2\ndef f\n  if $a\n    log 1\nenddef\nlog 3\nfor $x in $list\n  log 4\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 10
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 7,
+        "steps": 2
+      }
+    ]
+  },
+  {
+    "name": "an ask without its end",
+    "script": "if $a\n  ask \"b\"\n    log 1\nendif\nlog 2\nthink\n  log 3\nlog 4\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 7
+      }
+    ]
+  },
+  {
+    "name": "end words that close nothing",
+    "script": "endif\nlog 1\nendfor\nelse\nelseif $a\nenddef\nenddo\ncatch $e\nendwith\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 9
+      }
+    ]
+  },
+  {
+    "name": "something beside an end word",
+    "script": "if $a\n  log 1\nendif log 2\nif $a\n  log 1\nendif # done\ndef f\n  log 1\nenddef f\nlog 3\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 5
+      }
+    ]
+  },
+  {
+    "name": "a second else",
+    "script": "if $a\n  log 1\nelse\n  log 2\nelse\n  log 3\nendif\nlog 4\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 2
+      }
+    ]
+  },
+  {
+    "name": "a block behind then or else",
+    "script": "if $a then for $x in $list\n  log 1\nendfor\nif $a\n  log 1\nelse for $x in $list\n  log 2\nendfor\nendif\nif $a\n  log 1\nelse def f\n  log 2\nenddef\nendif\nif $a then log 1 else f with $x\n  log 1\nendwith\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 10
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 12,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "heads of functions",
+    "script": "def greet $a $b as\n  log 1\nenddef\ndefine hello\n  log 1\nenddef\ndef greet name\n  log 1\nenddef\ndef a.b\n  log 1\nenddef\ndef\n  log 1\nenddef\ndef @acme/x\n  log 1\nenddef\ndef log $a[0]\n  log 1\nenddef\ndef $x\n  log 1\nenddef\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 11
+      },
+      {
+        "kind": "function",
+        "name": "greet",
+        "line": 1,
+        "steps": 1
+      },
+      {
+        "kind": "function",
+        "name": "hello",
+        "line": 4,
+        "steps": 1
+      },
+      {
+        "kind": "function",
+        "name": "log",
+        "line": 19,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "heads of events",
+    "script": "on saved\n  log 1\nendon\non user.login\n  log 1\nendon\non \"a\" $b\n  log 1\nendon\non \"\"\n  log 1\nendon\non if\n  log 1\nendon\non\n  log 1\nendon\non `a\\$b`\nendon\non \"say \\\"hi\\\"\\tyou\\\\\"\nendon\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 10
+      },
+      {
+        "kind": "event",
+        "name": "saved",
+        "line": 1,
+        "steps": 1
+      },
+      {
+        "kind": "event",
+        "name": "event",
+        "line": 10,
+        "steps": 1
+      },
+      {
+        "kind": "event",
+        "name": "a\\$b",
+        "line": 19,
+        "steps": 0
+      },
+      {
+        "kind": "event",
+        "name": "say \"hi\"\tyou\\",
+        "line": 21,
+        "steps": 0
+      }
+    ]
+  },
+  {
+    "name": "parts inside parts",
+    "script": "def a\n  log 1\n  def b\n    log 2\n    log 3\n  enddef\n  if $a\n    on \"c\"\n      log 4\n    endon\n  endif\nenddef\ntogether\n  def d\n    log 5\n  enddef\nendtogether\ndef e\nenddef\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 12
+      },
+      {
+        "kind": "function",
+        "name": "a",
+        "line": 1,
+        "steps": 2
+      },
+      {
+        "kind": "function",
+        "name": "b",
+        "line": 3,
+        "steps": 2
+      },
+      {
+        "kind": "event",
+        "name": "c",
+        "line": 8,
+        "steps": 1
+      },
+      {
+        "kind": "function",
+        "name": "d",
+        "line": 14,
+        "steps": 1
+      },
+      {
+        "kind": "function",
+        "name": "e",
+        "line": 18,
+        "steps": 0
+      }
+    ]
+  },
+  {
+    "name": "decorators with nothing below",
+    "script": "@title \"x\"\n\n# a heading\n\nif $a\n  log 1\n  @disabled\nelse\n  @title \"y\"\n  # why\n\n  log 2\nendif\ndef f\n  @a\n  @b\nenddef\n@end\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 7
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 14,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "a text over two lines",
+    "script": "log \"a\nif $a\n\" 1\nlog 'it\\'s' \"\\\\\" `x\n`\nlog 2\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
         "steps": 3
+      }
+    ]
+  },
+  {
+    "name": "a text without its end",
+    "script": "log \"abc\nlog 1\ndef f\n  log \"x\"\nenddef\nlog \"y\"\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 5
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 3,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "two texts without their end",
+    "script": "log \"abc\nlog 1\nlog 'def\ndef f\n  log 2\nenddef\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 5
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 4,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "three texts without their end",
+    "script": "log \"abc\nlog it's\nif $a\n  log `x\nendif\nlog \"\ndef f\n  log 1\nenddef\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 3
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 7,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "brackets without their end",
+    "script": "log (1\nlog 2\n$x = [1,\n  2\nif $a\n  log 1\nendif\n$y = {a: (1}\nlog 3)\nlog [$(\nif $a\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 10
+      }
+    ]
+  },
+  {
+    "name": "words of steps inside brackets",
+    "script": "$a = {if: 1,\n  set: 2,\n  log: 3\n}\n$b = [\n  log,\n  else\n]\nlog 1\n$c = [\n  endif\nlog 2\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 9
+      }
+    ]
+  },
+  {
+    "name": "a small script as a value",
+    "script": "$a = $(\n  log 1\n  if $b\n    log 2\n  endif\n)\nlog $a\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 2
+      }
+    ]
+  },
+  {
+    "name": "a backslash that goes on",
+    "script": "log \"a\" \\\n  \"b\" \\  \n  5\nlog \\ 1\nif $a \\\n  and $b\n  log 1\nendif\nlog 2 \\\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 5
+      }
+    ]
+  },
+  {
+    "name": "think that is no block",
+    "script": "think.now 5\nthink = 1\nlog think\nthink \"Be short\" into $x\nlog 1\nthink\n  if $a\n  endthink # not the end\nendthink\nremember \"a\" endremember\n  log 1\nunremember \"a\"\nendunremember\nlog 2\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 8
+      }
+    ]
+  },
+  {
+    "name": "think without its end",
+    "script": "think\n  if $a\n  a bracket (\nlog 1\nthink into $x\n  more\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 6
+      }
+    ]
+  },
+  {
+    "name": "a bracket beside think",
+    "script": "think (1\n  a ) here\nendthink\nlog 1\nlog (2\nthink\n  )\nendthink\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 4
+      }
+    ]
+  },
+  {
+    "name": "fences without their end",
+    "script": "log 1 --- 2\n--- chunk ---\nlog 1\n---cell---\nlog 2\n---cell code id:one\nlog 3\n---cell code---\nlog 4\n---\nlog 5\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 8
+      }
+    ]
+  },
+  {
+    "name": "other alphabets",
+    "script": "﻿if $a\n  알림 1\n  log \"값\" 값\nendif\ndef 함수\n  log 1\nenddef\ndef fé\n  log 1\nenddef\non \"주문 🚀\"\n  log 1\nendon\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 7
+      },
+      {
+        "kind": "event",
+        "name": "주문 🚀",
+        "line": 11,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "names with a point",
+    "script": "do.this\nif.that $a\non.saved \"x\"\ndef.x\nlog 1\nendif.x\nfor .x\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 7
+      }
+    ]
+  },
+  {
+    "name": "words of a block as names",
+    "script": "if f(then=2)\n  log 1\nendif\nif $a. then == 1\n  log 1\nendif\nf with=5\nif (then)\n  log 1\nendif\nfor $x in f(key) key $i\n  log 1\nendfor\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 11
+      }
+    ]
+  },
+  {
+    "name": "numbers",
+    "script": "f -5 -3.5 1_000 2.x with $x\n  log 1\nendwith\nf 1 - 2 -3 with $x\n  log 1\nendwith\nf 1. 2 with $x\n  log 1\nendwith\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 5
+      }
+    ]
+  },
+  {
+    "name": "steps far out and far in",
+    "script": "    log 1\n  if $a\nlog 2\n      endif\n\tdef f\n log 3\n\tenddef\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 5
+      },
+      {
+        "kind": "function",
+        "name": "f",
+        "line": 5,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "one text without its end, another over two lines",
+    "script": "log \"open\nlog \"two\nlines\"\nif $a\n  log 1\nendif\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 4
+      }
+    ]
+  },
+  {
+    "name": "several texts without their end",
+    "script": "log \"a\nlog 'b\nlog `c\nlog 1\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 4
+      }
+    ]
+  },
+  {
+    "name": "a bracket open beside think",
+    "script": "think (\n  some words\nendthink\nlog 1 )\nlog 2\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 3
+      }
+    ]
+  },
+  {
+    "name": "a bracket around think, and one beside it",
+    "script": "f (\nthink (\n  some words\nendthink\n1 )\nlog 2\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 2
+      }
+    ]
+  },
+  {
+    "name": "a question in a repeat that ends with endrepeat",
+    "script": "repeat 3 with $i\n  ask \"b\"\nendrepeat\nlog 2\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 3
+      }
+    ]
+  },
+  {
+    "name": "questions in a form that is not known",
+    "script": "ask \"a\" 1 2\n  log 1\nlog 2\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "a question of one line, cut off by an end",
+    "script": "if $a\n  ask \"b\" 1 2\n  log 1\nendif\nask \"c\"\n  log 2\nendask\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 5
+      }
+    ]
+  },
+  {
+    "name": "the end of ask belongs to the one it stands under",
+    "script": "ask \"a\"\n  ask \"b\" 1 2\n  log 1\nendask\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 3
+      }
+    ]
+  },
+  {
+    "name": "a comment below a step beside else that has no end",
+    "script": "if $a\nelse for $x in $list\n  log 1\n# about the end\nendif\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "else then, and a one line if",
+    "script": "if $a\n  log 1\nelse then if $b then log 2\nendif\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 4
+      }
+    ]
+  },
+  {
+    "name": "a block behind the then of else if",
+    "script": "if $a\nelse if $b then for $x in $list\n  log 1\nendfor\nendif\nlog 2\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 2
+      }
+    ]
+  },
+  {
+    "name": "a second catch",
+    "script": "do catch $e\n  log 1\ncatch $f\n  log 2\nenddo\ndo\n  log 1\ncatch $e\n  log 2\ncatch $f\n  log 3\nenddo\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 9
+      }
+    ]
+  },
+  {
+    "name": "words of the language as names of fields",
+    "script": "if g(1).then == 2\n  log 1\nendif\nif .5 > $a\n  log 1\nendif\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 4
+      }
+    ]
+  },
+  {
+    "name": "a comment that does not belong to else",
+    "script": "if $a\nelseif $b then do\nlog 1\nenddo\n# about the do\nelse\n  log 2\nendif\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 1
+      }
+    ]
+  },
+  {
+    "name": "a do with catch in a together",
+    "script": "together\n  do catch $e\n    log 1\n  enddo\nendtogether\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 3
+      }
+    ]
+  },
+  {
+    "name": "one line ifs that are not whole",
+    "script": "if $a then log 1 endif\nif $a then else log 1\nif $a then log 1 else\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 3
+      }
+    ]
+  },
+  {
+    "name": "signs in the name of an event",
+    "script": "on \"say \\\"hi\\\"\\n\\tnow\"\nendon\non `cost \\$5 \\(net\\) \\\"x\\\"`\nendon\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 2
+      },
+      {
+        "kind": "event",
+        "name": "say \"hi\"\n\tnow",
+        "line": 1,
+        "steps": 0
+      },
+      {
+        "kind": "event",
+        "name": "cost \\$5 \\(net\\) \"x\"",
+        "line": 3,
+        "steps": 0
+      }
+    ]
+  },
+  {
+    "name": "every sign between two values",
+    "script": "f ($a || $b && 1 == 2 != 3 <= 4 >= 5 < 6 > 7 - 1 * 2 / 3 % 4 or -$c and not $d) with $x\n  log 1\nendwith\nf (g 1 and 2) with $x\n  log 1\nendwith\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 4
+      }
+    ]
+  },
+  {
+    "name": "a key that is worked out",
+    "script": "set $a[$i + 1] as f 1 with $x\n  log 1\nendwith\n$a[$i + 1] = f 1 with $x\n  log 1\nendwith\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 3
+      }
+    ]
+  },
+  {
+    "name": "deeper than a hundred blocks",
+    "script": "if $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nlog 1\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nif $a\nlog 1\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\nendif\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 202
+      }
+    ]
+  },
+  {
+    "name": "values deeper and longer than anybody writes",
+    "script": "f (((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) with $x\n  log 1\nendwith\nf ((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) with $x\n  log 1\nendwith\nf (((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) with $x\n  log 1\nendwith\nf ((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1)))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) with $x\n  log 1\nendwith\nf (((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((((1))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))))) with $x\n  log 1\nendwith\nf (1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1) with $x\n  log 1\nendwith\nf (1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1+1) with $x\n  log 1\nendwith\n",
+    "parts": [
+      {
+        "kind": "main",
+        "name": "main",
+        "line": 1,
+        "steps": 12
       }
     ]
   }

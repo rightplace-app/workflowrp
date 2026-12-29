@@ -12,6 +12,7 @@ import { deskOf } from "../lib/run/desk.ts";
 import type { Runner } from "../lib/run/runner.ts";
 import type { WorkflowDraft } from "../lib/use-workflow-draft.js";
 import { useWorkflowEditor } from "../lib/use-workflow-editor.js";
+import { savedWords } from "../lib/when.ts";
 import { rowFor, type Part } from "../lib/workflow-parts.js";
 import { WorkflowFooter } from "./WorkflowFooter.js";
 
@@ -47,7 +48,7 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
   const toast = useToast();
   const { edit, flush } = draft;
   const onScript = useCallback((script: string, seen: number) => edit({ script }, seen), [edit]);
-  const editor = useWorkflowEditor({ ctx, id, script: shown.script, revision: draft.revision, onScript, part, onPart, onParts, view, onView: onViewChange, views });
+  const editor = useWorkflowEditor({ ctx, id, script: shown.script, revision: draft.revision, from: draft.from, onScript, part, onPart, onParts, view, onView: onViewChange, views });
 
   const [mode, setMode] = useState<Mode>(() => firstMode(view));
   const changeMode = useCallback((next: Mode) => {
@@ -82,11 +83,12 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
 
   /* ------------------------------------------- how it was saved, and an empty one */
 
-  const saving: Saving = draft.state === "failed" ? { text: "Not saved", isBad: true, title: draft.error }
+  const saving: Saving = draft.missing ? { text: "Not saved", isBad: true, title: "This workflow was deleted elsewhere." }
+    : draft.state === "failed" ? { text: "Not saved", isBad: true, title: draft.error }
     // Nothing is written while the page asks which of two versions counts.
     : draft.conflict ? { text: "Not saved", isBad: true, title: "This script was changed elsewhere while you were editing it." }
     : draft.state === "saving" || draft.state === "unsaved" ? { text: "Saving…", isBad: false }
-    : { text: "Saved", isBad: false, title: shown.updatedAt ? `Saved at ${new Date(shown.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : undefined };
+    : { text: "Saved", isBad: false, ...(shown.updatedAt ? { title: () => savedWords(shown.updatedAt) } : {}) };
 
   /** A script from elsewhere begins an empty workflow. It is the person's own doing, and "Undo" takes it out again. */
   const beginWith = (script: string) => {

@@ -4,6 +4,7 @@ import { copyText, duplicate, insert, move, remove } from "./edit-lines.ts";
 import { idOf, lines, listOf, read, take, whyOf } from "./edit-testing.ts";
 import { thingsOf } from "./identity.ts";
 import { findStep, readScript, stepsOf, textOf } from "./read.ts";
+import { stopsOf } from "./runner.ts";
 import type { Script } from "./types.ts";
 
 const main = (at: number) => ({ list: "main", at });
@@ -197,4 +198,15 @@ test("a copy stands behind the steps and is what gets chosen", () => {
   assert.equal(idOf(after, "log 1", 0), idOf(script, "log 1"));
   const two = duplicate(script, stepsOf(script.parts[0].list).map((step) => step.id));
   assert.equal(take(script, two).text, script.text + script.text);
+});
+
+test("a quote mark alone in what is kept makes no step below it unreadable, wherever the steps are moved", () => {
+  // The runner reads on from "it's" to the next mark. So a block that was moved below another one
+  // was read by it, or was not, and the line at which the workflow stops was a different one each time.
+  const script = read('remember "a"', "  it's fine", "endremember", "think", "  it's", "endthink", "log 'two'", 'unremember "b"', "  isn't", "endunremember");
+  const said = (text: string) => stopsOf(text).map((stop) => text.slice(stop.from).split("\n")[0]).sort();
+  assert.deepEqual(said(script.text), ['remember "a"', 'unremember "b"']);
+  for (const step of stepsOf(script.parts[0].list)) {
+    for (let at = 0; at <= 4; at++) assert.deepEqual(said(take(script, move(script, [step.id], main(at))).text), ['remember "a"', 'unremember "b"'], `${step.name} to ${at}`);
+  }
 });

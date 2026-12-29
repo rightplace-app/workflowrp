@@ -15,6 +15,7 @@ import { childrenOf } from "./edit-condition.ts";
 import { thingsOf } from "./identity.ts";
 import type { Thing } from "./identity.ts";
 import { placeOfStep, readScript, textOf, walk } from "./read.ts";
+import { thoughtOf } from "./scopes.ts";
 import { KEYWORDS, tokensOf } from "./tokens.ts";
 import type { Token } from "./tokens.ts";
 import type { Edit, Expr, NameRef, Part, Script, Span, Splice, Step } from "./types.ts";
@@ -155,6 +156,7 @@ function madeBy(part: Part): Set<string> {
   };
   walk(part, (step) => {
     add(step.result);
+    add(thoughtOf(step));
     step.makes.forEach(add);
     for (const way of step.ways) {
       add(way.result);
@@ -242,14 +244,16 @@ function isFrom(script: Script, { step, ways, stays }: Source, home: Part, reade
   return false;
 }
 
+/** Said below the canvas, which has room for 48 letters. */
+const renamed = (old: string, next: string, steps = 1): string => `Renamed ${old} to ${next}${steps < 2 ? "" : ` in ${steps} steps`}`;
+
 /** Gives a name another one, in every step that speaks of it. */
 export function renameName(script: Script, partId: string, from: string, to: string): Edit {
   const part = script.parts.find((one) => one.id === partId);
   if (!part) return refuse(NO_PART);
   const [old, next] = [asName(from), asName(to)];
   if (!old || !next) return refuse(BAD_NAME);
-  const label = `${old} renamed to ${next}`;
-  if (old === next) return unchanged(script, label);
+  if (old === next) return unchanged(script, renamed(old, next));
 
   const scope = scopeOf(script, part, old);
   const spots = namesOf(script).map((spot) => ({ ...spot, part: partIdOf(spot.thing) }));
@@ -276,7 +280,8 @@ export function renameName(script: Script, partId: string, from: string, to: str
   }
   const count = (now: Script, name: string) => namesOf(now).filter((spot) => spot.name === name).length;
   const proof = (after: Script) => count(after, next) === count(script, next) + found.length && count(after, old) === count(script, old) - found.length;
-  return finish(script, { label, splices, changed: touchedBy(script, splices), proof });
+  const steps = new Set(found.flatMap(({ thing }) => (thing.type === "step" ? [thing.id] : [])));
+  return finish(script, { label: renamed(old, next, steps.size), splices, changed: touchedBy(script, splices), proof });
 }
 
 /**
@@ -286,7 +291,7 @@ export function renameName(script: Script, partId: string, from: string, to: str
 export function renameReads(script: Script, ids: readonly string[], from: string, to: string): Edit {
   const [old, next] = [asName(from), asName(to)];
   if (!old || !next) return refuse(BAD_NAME);
-  const label = `${old} renamed to ${next} in ${ids.length === 1 ? "1 step" : `${ids.length} steps`}`;
+  const label = renamed(old, next, ids.length);
   const made = madeAt(script);
   const found = namesOf(script).filter((spot) => spot.name === old && ids.includes(spot.thing.id) && !made.has(spot.span.from));
   if (found.length === 0) return refuse(`${old} is not used there any more.`);

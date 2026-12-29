@@ -1,0 +1,110 @@
+/*
+ * The steps from far away: the short cards below 70%, the map at the right edge, and the picture of the
+ * whole part. The colours of a search are the same in all of them, and those of its legend in the step list.
+ */
+
+/* ------------------------------------------------------------ short cards */
+
+.wf-canvas__flat { position: absolute; left: 0; top: 0; width: 0; height: 0; }
+.wf-canvas:is(.wf-canvas--space, .wf-canvas--moving, .wf-canvas--locked, .wf-canvas--dragging) .wf-canvas__flat { pointer-events: none; }
+/* A line is as thick here as at 100%. */
+.wf-canvas--short .wf-lines__line { vector-effect: non-scaling-stroke; }
+
+.wf-short { position: absolute; display: flex; align-items: center; gap: 5px; padding: 0 6px; overflow: hidden; white-space: nowrap; line-height: 18px; }
+.wf-card.wf-short { border-radius: 5px; }
+.wf-short--head { border-radius: 4px 4px 0 0; }
+.wf-short__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* The rows of a "Set" card lie below its one line of text, and still get the press. */
+.wf-short > .wf-short__row { position: absolute; }
+.wf-short > .wf-short__row ~ :not(.wf-short__row) { position: relative; pointer-events: none; }
+.wf-editor .wf-short__fold { flex: none; display: grid; place-items: center; width: 18px; height: 18px; margin-right: -4px; padding: 0; border-radius: 4px; }
+.wf-short__fold:hover { background: var(--wf-hover); }
+.wf-short__count { flex: none; min-width: 18px; padding: 0 5px; border-radius: 8px; line-height: 15px; text-align: center; background: color-mix(in oklab, var(--ring) 20%, var(--card)); color: var(--foreground); box-shadow: inset 0 0 0 1px var(--ring); }
+.wf-short__news { flex: none; display: flex; color: var(--muted-foreground); }
+.wf-short-frame { border-radius: 4px; }
+.wf-way.wf-short-way { padding: 0 7px; border-radius: 9px; line-height: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: center; }
+
+.wf-short--made, .wf-short--made:hover, .wf-short--both, .wf-short--both:hover { background: var(--ring); border-color: var(--ring); color: var(--background); }
+.wf-short--read, .wf-short--read:hover { background: color-mix(in oklab, var(--ring) 20%, var(--card)); border-color: var(--ring); box-shadow: 0 0 0 1px var(--ring); }
+.wf-short--near:not(.wf-card--chosen, .wf-frame__head--chosen) { border-color: var(--ring); }
+.wf-frame__head.wf-short--near { box-shadow: inset 0 0 0 1px var(--ring); }
+.wf-short--both { box-shadow: 0 0 0 1.5px var(--background), 0 0 0 3px var(--ring); }
+.wf-short:is(.wf-short--made, .wf-short--both) :is(.wf-warn, .wf-fail, .wf-short__news) { color: inherit; }
+/* Chosen and found: both can be seen. */
+.wf-short:is(.wf-card--chosen, .wf-frame__head--chosen):is(.wf-short--made, .wf-short--read, .wf-short--both) { z-index: 5; outline: 2px solid var(--foreground); outline-offset: 3px; }
+.wf-short:is(.wf-card--chosen, .wf-frame__head--chosen):is(.wf-short--made, .wf-short--both) { background: var(--ring); }
+.wf-short:is(.wf-card--chosen, .wf-frame__head--chosen).wf-short--read { background: color-mix(in oklab, var(--ring) 20%, var(--card)); }
+.wf-card--chosen.wf-short { z-index: 5; }
+
+/* -------------------------------------------- what was found, at 70% and more */
+
+.wf-hit { position: absolute; border-radius: 11px; box-shadow: inset 0 0 0 1.5px var(--ring); pointer-events: none; }
+.wf-hit--head { border-radius: 12px 12px 0 0; }
+/* Beside the "+" below the card, and under its last line of text. */
+.wf-hits-inside { position: absolute; padding: 0 8px; border-radius: 10px; line-height: 18px; white-space: nowrap; background: color-mix(in oklab, var(--ring) 20%, var(--card)); box-shadow: 0 0 0 1px var(--ring); pointer-events: none; }
+
+/* ----------------------------------------------------------------- the map */
+
+.wf-map { position: absolute; right: 0; top: 0; bottom: 0; width: 92px; border-left: 1px solid var(--border); background: var(--pane, var(--background)); overflow: hidden; touch-action: none; z-index: 5; }
+.wf-map svg { display: block; }
+.wf-map__frames { fill: color-mix(in oklab, var(--foreground) 5%, var(--background)); stroke: var(--border); stroke-width: 0.75; }
+.wf-map__cards { fill: color-mix(in oklab, var(--foreground) 34%, var(--background)); }
+.wf-map__hits { fill: var(--ring); }
+.wf-map__todo { fill: var(--chart-3); }
+.wf-map__failed { fill: var(--destructive); stroke: var(--destructive); }
+.wf-map__chosen { fill: var(--foreground); stroke: var(--ring); stroke-width: 2.5; paint-order: stroke; }
+.wf-map__window { position: absolute; left: 3px; right: 3px; border: 1.5px solid var(--ring); border-radius: 4px; background: color-mix(in oklab, var(--ring) 10%, transparent); pointer-events: none; }
+/* The steps have so much less room, and so has what stands at the lower edge. */
+.wf-canvas--map .wf-canvas__view, .wf-canvas--map .wf-canvas__over { right: 92px; }
+.wf-zoom--beside, .wf-canvas--map .wf-several { right: 104px; }
+
+/* ------------------------------------------------------------- all of it */
+
+.wf-far { position: absolute; inset: 0; overflow: auto; scrollbar-width: thin; }
+.wf-far__paper { position: relative; min-width: 100%; }
+.wf-canvas .wf-far__section { position: absolute; display: flex; align-items: flex-start; gap: 8px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in oklab, var(--foreground) var(--wf-step), var(--background)); }
+.wf-canvas .wf-far__section--bars { gap: 7px; padding: 5px 8px; border-radius: 9px; }
+.wf-far__section:hover { border-color: var(--wf-line); }
+.wf-far__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.wf-far__title--on { font-weight: 400; color: var(--muted-foreground); }
+.wf-far__count { flex: none; color: var(--muted-foreground); white-space: nowrap; }
+.wf-far__lines, .wf-far__bars { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.wf-far__line { fill: none; stroke: var(--wf-line); stroke-width: 1.5; stroke-linecap: round; }
+.wf-far__tip { fill: var(--wf-line); }
+
+.wf-far__frame { border-radius: 7px; pointer-events: none; }
+.wf-far__label { position: absolute; height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted-foreground); pointer-events: none; }
+.wf-far__row { gap: 7px; padding: 0 7px; }
+.wf-far__row--head { border-radius: 6px; font-weight: 600; }
+.wf-far__row--head:hover { background: var(--wf-hover); }
+.wf-far__row--head.wf-card--chosen { outline: 2px solid var(--ring); outline-offset: -1px; background: var(--wf-sel); }
+
+.wf-far__frames { fill: color-mix(in oklab, var(--foreground) 5%, var(--background)); stroke: var(--border); stroke-width: 1; }
+.wf-far__bar--plain { fill: color-mix(in oklab, var(--foreground) 30%, var(--background)); }
+.wf-far__bar--head { fill: color-mix(in oklab, var(--foreground) 48%, var(--background)); }
+.wf-far__bar--made { fill: var(--ring); }
+.wf-far__bar--between { fill: var(--background); }
+.wf-far__bar--read { fill: color-mix(in oklab, var(--ring) 20%, var(--card)); stroke: var(--ring); stroke-width: 1.25; }
+.wf-far__bar--fix { fill: var(--chart-3); }
+.wf-far__bar--failed { fill: var(--destructive); }
+.wf-far__over { fill: none; stroke: var(--foreground); stroke-width: 1.25; }
+.wf-far__chosen { fill: none; stroke: var(--ring); stroke-width: 2; }
+.wf-far__chosen--found { stroke: var(--foreground); }
+.wf-far__spoken { position: absolute; pointer-events: none; }
+.wf-far__said { position: absolute; z-index: 4; pointer-events: none; }
+.wf-far__said > span { overflow: hidden; text-overflow: ellipsis; }
+
+.wf-zoom__button:disabled { opacity: 0.7; }
+.wf-zoom__button:disabled:hover { background: transparent; }
+.wf-zoom__button--on { background: var(--wf-chip); }
+
+/* ------------------------------------------------------ back to where one was */
+
+/* Above the first card, which stands 40 below the edge: beside the panel both are in the middle. */
+.wf-back { position: absolute; left: 14px; top: 6px; z-index: 8; display: inline-flex; align-items: center; gap: 7px; max-width: calc(100% - 28px); height: 28px; padding: 0 6px 0 10px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--foreground); white-space: nowrap; }
+.wf-back:hover { background: color-mix(in oklab, var(--foreground) 7%, var(--background)); }
+.wf-back:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+.wf-back__text { overflow: hidden; text-overflow: ellipsis; }
+.wf-back kbd { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 4px; border: 1px solid var(--border); border-radius: 5px; background: var(--muted); font: inherit; line-height: 16px; }
+.wf-back kbd + kbd { margin-left: -3px; }
+.wf-canvas--far ~ .wf-back { display: none; }

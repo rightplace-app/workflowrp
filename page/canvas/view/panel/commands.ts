@@ -10,6 +10,7 @@ import { placeAbove, placeBelow } from "../../state/drafts.ts";
 import type { CanvasEditor } from "../../state/editor.ts";
 import { fieldsOf } from "../../model/fields.ts";
 import type { CommandId } from "../canvas/keys.ts";
+import { goToPart } from "../trail.ts";
 
 /** Behind the start card: behind the functions, too, and behind the comment that says what the workflow is for. */
 function topOf({ kind, list }: Part): Place {
@@ -53,7 +54,7 @@ export function runHere(editor: CanvasEditor, command: CommandId): void {
     case "openIn": return step?.ways.length ? blocksIn(step).forEach((id) => (command === "foldIn" ? editor.fold(id) : editor.unfold(id))) : undefined;
     case "open": {
       const own = step?.kind === "call" ? functionOf(script, step.name) : null;
-      return void (own && editor.openPart(own.id));
+      return void (own && goToPart(editor, own.id));
     }
     default: return;
   }

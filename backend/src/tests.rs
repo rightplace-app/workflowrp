@@ -235,14 +235,26 @@ fn a_taken_id_is_not_reused() {
     assert_eq!(create(&ctx, json!({ "name": "B" })).unwrap()["id"], "fresh");
 }
 
+/// Scripts with the page's answers, written by `page/lib/workflow-outline-cases.ts`.
+fn holds_what_the_page_shows(cases: &str) -> usize {
+    let cases: Vec<Value> = serde_json::from_str(cases).unwrap();
+    for case in &cases {
+        let parts: Vec<Value> = parts::outline(case["script"].as_str().unwrap()).iter().map(parts::Part::to_value).collect();
+        assert_eq!(Value::Array(parts), case["parts"], "{}:\n{}", case["name"], case["script"].as_str().unwrap());
+    }
+    cases.len()
+}
+
 #[test]
 fn an_outline_says_what_the_page_shows() {
-    // Written by the page's own parser: `page/lib/workflow-outline.test.ts`.
-    let fixtures: Vec<Value> = serde_json::from_str(include_str!("outline-fixtures.json")).unwrap();
-    assert!(fixtures.len() > 10);
-    for fixture in fixtures {
-        let parts: Vec<Value> = parts::outline(fixture["script"].as_str().unwrap()).iter().map(parts::Part::to_value).collect();
-        assert_eq!(Value::Array(parts), fixture["parts"], "{}", fixture["name"]);
+    assert!(holds_what_the_page_shows(include_str!("outline-fixtures.json")) > 20);
+}
+
+/// Thousands more, when `OUTLINE_CASES` names a file of them.
+#[test]
+fn an_outline_says_what_the_page_shows_of_many_scripts() {
+    if let Ok(file) = std::env::var("OUTLINE_CASES") {
+        println!("{} scripts", holds_what_the_page_shows(&std::fs::read_to_string(file).unwrap()));
     }
 }
 
@@ -280,6 +292,15 @@ fn search_reads_names_descriptions_and_scripts() {
         assert_eq!(code(search(&ctx, json!({ "query": "a", "limit": limit }))), "INVALID_PARAMS");
     }
     assert!(touched.borrow().is_empty());
+}
+
+#[test]
+fn search_and_outline_mean_the_same_line() {
+    // A mark in front of the file, line breaks of Windows, a text over two lines, words for a model.
+    let script = "\u{feff}log \"one\r\ntwo\"\r\nthink\r\n  def no\r\nendthink\r\n\r\ndef greet $name\r\n  log 1\r\nenddef\r\n";
+    let parts = parts::outline(script);
+    assert_eq!(parts.iter().map(|part| (part.name.as_str(), part.line, part.steps)).collect::<Vec<_>>(), [("main", 1, 4), ("greet", 7, 1)]);
+    assert_eq!(find::lines(script, "def greet").shown, [json!({ "line": 7, "text": "def greet $name" })]);
 }
 
 #[test]

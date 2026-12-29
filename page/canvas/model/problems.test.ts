@@ -114,7 +114,7 @@ test("an event that nobody can hear", () => {
   const on = ["on \"go\"", "  log 1", "endon"];
   assert.deepEqual(said(...on, "def f", "  emit \"go\"", "enddef", "f"), ["event | Nothing hears this: what is sent inside of a function stays in there."]);
   assert.deepEqual(said(...on, "repeat 2 with", "  emit \"go\"", "endwith"), ["event | Nothing hears this: what is sent inside of \"Repeat\" stays in there."]);
-  assert.deepEqual(said("$a = 1", ...on, "do $a", "  emit \"go\"", "enddo"), ["event | Nothing hears this: what is sent inside of a group that knows only some names stays in there."]);
+  assert.deepEqual(said("$a = 1", ...on, "do $a", "  emit \"go\"", "enddo"), ["event | Nothing hears this: what is sent inside of a \"Do group\" that knows only some names stays in there."]);
   assert.deepEqual(said("emit \"go\"", ...on), ["event | Nothing hears this: the steps for \"go\" stand further down, so they are not there yet."]);
   // An event nobody in the script waits for may be meant for somebody else.
   assert.deepEqual(said(...on, "do", "  emit \"go\"", "enddo", "emit \"other\""), []);

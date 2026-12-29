@@ -14,7 +14,12 @@ import { useEditorValue } from "../state/use-editor.ts";
 import { commandOf } from "./canvas/keys.ts";
 import type { CommandId } from "./canvas/keys.ts";
 import { DragRow, DropRow } from "./canvas/DragRow.tsx";
+import { Bad } from "./canvas/Signs.tsx";
+import { NO_SIGNS, useSigns } from "./canvas/signs.ts";
+import type { Signs } from "./canvas/signs.ts";
 import { useListDrag } from "./canvas/use-list-drag.ts";
+import { hitsOf } from "./hits.ts";
+import type { HitStore } from "./hits.ts";
 import { Icon } from "./Icon.tsx";
 import { cutAt, findRows, heightOf, listRows, rowOf, ROW, wordsOf } from "./list-rows.ts";
 import type { Found, ListRow } from "./list-rows.ts";
@@ -30,6 +35,8 @@ const PAD = 6;
 /** A word that is still being composed (Korean, Japanese, Chinese) takes the keys itself. WebKit says so for its last key only with the number 229. */
 export const isComposing = (event: KeyboardEvent): boolean => event.nativeEvent.isComposing || event.keyCode === 229;
 
+const isStep = (row: ListRow): boolean => row.kind === "step" || row.kind === "draft";
+
 const nSteps = (count: number): string => (count === 1 ? "1 step" : `${count} steps`);
 
 export interface StepListProps {
@@ -42,12 +49,14 @@ export interface StepListProps {
   canvas?: HTMLElement | null;
   /** Where the last run went wrong. */
   runMarks?: RunMarks | null;
+  /** Gets what was found, for the canvas. */
+  hits?: HitStore;
 }
 
 /** The commands that need a step and no canvas. */
 const OF_STEPS: ReadonlySet<CommandId> = new Set<CommandId>(["edit", "title", "above", "below", "group", "open", "pasteAbove"]);
 
-export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, runMarks = null }: StepListProps) {
+export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, runMarks = null, hits }: StepListProps) {
   const partId = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
   const cursor = useEditorValue(editor, (state) => state.cursor);
@@ -77,8 +86,12 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, run
     told.current = finding;
     setTyped(finding ?? "");
   }, [finding]);
+  useEffect(() => hits?.set(found && hitsOf(found)), [hits, found]);
   // The marks go with the list.
-  useEffect(() => () => void (told.current !== null && editor.find(null)), [editor]);
+  useEffect(() => () => {
+    if (told.current !== null) editor.find(null);
+    hits?.set(null);
+  }, [editor, hits]);
 
   /* ------------------------------------------------- what is in sight */
 
@@ -136,10 +149,12 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, run
     field.current?.select();
     onSeek?.();
   }, [seek, onSeek]);
-  const isStep = (row: ListRow) => row.kind === "step" || row.kind === "draft";
-  /** In what was found, the arrows go from hit to hit. */
+  /** Which of the hits one is at: "14 of 300". */
+  const hitAt = useMemo(() => (found && cursor !== null ? found.rows.filter(isStep).findIndex((row) => "id" in row && row.id === cursor) : -1), [found, cursor]);
+  /** In what was found, the arrows go from hit to hit. When only headings have the words, to those. */
   const goHit = (by: 1 | -1) => {
-    const hits = rows.filter(isStep) as { id: string }[];
+    const steps = rows.filter(isStep);
+    const hits = (steps.length > 0 ? steps : rows.filter((row) => row.kind === "section")) as { id: string }[];
     if (hits.length === 0) return;
     const at = hits.findIndex((row) => row.id === editor.get().cursor);
     editor.choose(hits[at < 0 ? (by > 0 ? 0 : hits.length - 1) : (at + by + hits.length) % hits.length].id);
@@ -185,6 +200,7 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, run
 
   const fixes = fixesOf(ctx);
   const failed = (id: string) => (runMarks?.step === id ? runMarks.words : runMarks?.around.has(id) ? INSIDE : undefined);
+  const signs = useSigns(editor);
   const on = new Set(chosen);
   return (
     <aside className="wf-list" aria-label="Step list">
@@ -200,7 +216,7 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, run
           onKeyDown={onFieldKey}
           autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
         />
-        {found && <span className="wf-list__count" role="status">{nSteps(found.count)}</span>}
+        {found && <span className="wf-list__count" role="status">{hitAt < 0 ? nSteps(found.count) : `${hitAt + 1} of ${found.count}`}</span>}
         {typed !== "" && <button type="button" className="wf-list__clear" aria-label="Clear the search" title="Clear the search" onClick={clear}><Icon name="X" /></button>}
       </div>
       {found?.name && (
@@ -228,6 +244,7 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, run
           {rows.map((row, index) => (isNear(index) || index === marked) && (
             <Row
               key={row.key} row={row} top={tops.list[index]} ctx={ctx} looked={looked} isOn={!dragging && row.kind !== "words" && row.kind !== "way" && on.has(row.id)}
+              {...(row.kind === "words" || row.kind === "section" ? NO_SIGNS : signs(row.id, row.kind === "way" ? row.folded : row.kind === "step" && row.fold === "folded"))}
               ghost={row.kind !== "words" && ghosts.has(row.kind === "way" ? row.block : row.id)}
               fix={row.kind === "step" ? fixes.get(row.id) : undefined} failed={row.kind === "step" || (row.kind === "way" && row.folded) ? failed(row.id) : undefined} onPress={press} onFold={(id, folded) => (folded ? editor.unfold(id) : editor.fold(id))}
             />
@@ -251,7 +268,7 @@ function Sight({ canvas, rows, tops }: { canvas: HTMLElement; rows: readonly Lis
   return <div className="wf-list__sight" aria-hidden="true" style={{ top: tops[first], height: tops[last] + ROW - tops[first] }} />;
 }
 
-interface RowProps {
+interface RowProps extends Signs {
   row: ListRow;
   top: number;
   ctx: Ctx;
@@ -266,7 +283,7 @@ interface RowProps {
   onFold(id: string, folded: boolean): void;
 }
 
-function Row({ row, top, ctx, looked, isOn, ghost, fix, failed, onPress, onFold }: RowProps) {
+function Row({ row, top, ctx, looked, isOn, ghost, fix, failed, news, unsaved, onPress, onFold }: RowProps) {
   const place = { top, height: heightOf(row) };
   const depth = "depth" in row ? row.depth : 0;
   const indent = Array.from({ length: depth }, (_, index) => <span key={index} className="wf-row__in" />);
@@ -286,16 +303,17 @@ function Row({ row, top, ctx, looked, isOn, ghost, fix, failed, onPress, onFold 
         {indent}
         {isFolded && <Fold folded onPress={() => onFold(row.id, true)} />}
         <span className="wf-row__text">{marks(row.text, looked)}</span>
-        {failed !== undefined && <span className="wf-fail" title={failed}><Icon name="CircleX" size={15} /></span>}
+        {news && <span className="wf-row__news" title={news.tip}><Icon name="Bot" size={15} /></span>}
+        <Bad failed={failed ?? ""} unsaved={unsaved} />
       </div>
     );
   }
   const words = wordsOf(row, ctx);
   const fold = row.kind === "step" ? row.fold : null;
   const use = row.kind === "step" ? row.use : null;
-  // A step that makes the name does not always say it in its sentence.
-  const makes = (use === "made" || use === "both") && words.result ? words.result : null;
-  const said = [row.kind === "step" ? `Step ${row.number}` : "", words.all, words.isOff ? "Turned off" : "", failed ? `In the last run: ${failed}` : "", fix ?? ""].filter(Boolean).join(". ");
+  // A step that makes the name does not always say it in its sentence. One has to see why it was found.
+  const makes = words.result && (use === "made" || use === "both" || (!use && cutAt(words.result, looked).length > 1)) ? words.result : null;
+  const said = [row.kind === "step" ? `Step ${row.number}` : "", words.all, words.isOff ? "Turned off" : "", news?.tip, unsaved, failed ? `In the last run: ${failed}` : "", fix ?? ""].filter(Boolean).join(". ");
   return (
     <div
       id={id} role="treeitem" aria-level={depth + 1} aria-selected={isOn} aria-expanded={fold === null ? undefined : fold === "open"} aria-label={said}
@@ -315,7 +333,8 @@ function Row({ row, top, ctx, looked, isOn, ghost, fix, failed, onPress, onFold 
       </span>
       {makes && <span className="wf-row__makes">{marks(makes, looked)}</span>}
       {fix !== undefined && <span className="wf-row__fix" title={fix}><Icon name="TriangleAlert" size={15} /></span>}
-      {failed !== undefined && <span className="wf-fail" title={failed}><Icon name="CircleX" size={15} /></span>}
+      {news && <span className="wf-row__news" title={news.tip}><Icon name="Bot" size={15} /></span>}
+      <Bad failed={failed ?? ""} unsaved={unsaved} />
     </div>
   );
 }

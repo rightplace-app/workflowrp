@@ -3,6 +3,7 @@ import { useMemo } from "react";
 import type { MissingEnd } from "../model/edit.ts";
 import type { Problem, Script } from "../model/types.ts";
 import type { CanvasEditor } from "../state/editor.ts";
+import { standingWords, whenWords } from "../../lib/when.ts";
 import { Icon } from "./Icon.tsx";
 import { paint } from "./panel/paint.ts";
 import type { CodeLine } from "./panel/paint.ts";
@@ -10,12 +11,12 @@ import type { CodeLine } from "./panel/paint.ts";
 /** The problem that locks the canvas, if there is one. */
 export const lockOf = (script: Script): Problem | undefined => script.problems.find((problem) => problem.locks);
 
-/** Over the canvas, which shows what can be read, faded. `onOpenCode` when nothing else on the screen leads there. */
-export function ProblemNote({ onOpenCode }: { onOpenCode?(): void }) {
+/** Over the canvas, which shows what can be read, faded. `since`: when it began, if one was there. `onOpenCode` when nothing else on the screen leads there. */
+export function ProblemNote({ since, onOpenCode }: { since: number | null; onOpenCode?(): void }) {
   return (
     <div className="wf-note" role="alert">
       <span className="wf-note__icon"><Icon name="Lock" /></span>
-      <span className="wf-note__text"><b>This workflow cannot be read.</b> The picture shows what can, and is locked.</span>
+      <span className="wf-note__text"><b>This workflow cannot be read{since === null ? "" : ` since ${whenWords(since)}`}.</b> The picture shows what can be read, and is locked.</span>
       {onOpenCode && <button type="button" className="wf-link" onClick={onOpenCode}>Open in Code</button>}
     </div>
   );
@@ -61,7 +62,8 @@ export function ProblemPanel({ editor, script, missing, onOpenCode, onClose }: P
   if (!first) return null;
   const isBad = (line: number) => line === next || locks.some((problem) => problem.line === line);
   const least = Math.min(...lines.map((line) => (typeof line === "number" || line.pieces.length === 0 ? Infinity : line.indent)));
-  const canGoBack = editor.canGoBack();
+  // The last moment at which it could be read.
+  const since = editor.brokenSince();
   return (
     <aside className="wf-problem" aria-label="Problem">
       <div className="wf-problem__head">
@@ -92,10 +94,10 @@ export function ProblemPanel({ editor, script, missing, onOpenCode, onClose }: P
             {missing && <button type="button" className="wf-value-button wf-value-button--main" onClick={() => editor.closeBlock()}>{addWords(missing)}</button>}
           </div>
         </section>
-        {canGoBack && (
+        {since !== null && (
           <section className="wf-problem__part">
             <h4 className="wf-problem__heading">Last version that can be read</h4>
-            <div className="wf-problem__back"><span>From before this problem</span><button type="button" className="wf-value-button" onClick={() => editor.goBack()}>Go back to it</button></div>
+            <div className="wf-problem__back"><span>{standingWords(since)}</span><button type="button" className="wf-value-button" onClick={() => editor.goBack()}>Go back to it</button></div>
           </section>
         )}
       </div>

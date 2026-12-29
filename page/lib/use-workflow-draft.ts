@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { isNotFound, messageOf, type Api, type Workflow } from "../api.js";
+import { isFromTab, listenToWindows, willSave } from "./saved-here.ts";
 
 const SAVE_AFTER_MS = 800;
 const FIELDS = ["name", "description", "script"] as const;
@@ -21,6 +22,8 @@ export interface WorkflowDraft {
   conflict: boolean;
   /** Goes up with every script of somebody else that is shown. While it stays, the script comes from this page. */
   revision: number;
+  /** Who wrote the one that came last: this app in another tab, or somebody else. */
+  from: "tab" | "elsewhere";
   /** `seen`: the revision the change was made on. When somebody else's script came in between, the person is asked. */
   edit(edit: Edit, seen?: number): void;
   /** Saves what is waiting now. */
@@ -40,11 +43,13 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
   const [conflict, setConflictState] = useState(false);
-  const [revision, setRevision] = useState(0);
+  const [taking, setTaking] = useState<{ revision: number; from: WorkflowDraft["from"] }>({ revision: 0, from: "elsewhere" });
   const stored = useRef<Workflow | null>(null);
   const pending = useRef<Edit>({});
   const conflicted = useRef(false);
   const taken = useRef(0);
+  /** Only to tell this tab from another one. */
+  const [me] = useState(() => ({}));
   const chain = useRef<Promise<void>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const key = `${ctx.resourceId ?? ""}/${id}`;
@@ -54,7 +59,10 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
     conflicted.current = on;
     setConflictState(on);
   }, []);
-  const takeOver = useCallback(() => setRevision((taken.current += 1)), []);
+  const takeOver = useCallback((script: string) => {
+    taken.current += 1;
+    setTaking({ revision: taken.current, from: isFromTab(key, script, me) ? "tab" : "elsewhere" });
+  }, [key, me]);
 
   const flush = useCallback((): Promise<void> => {
     clearTimeout(timer.current);
@@ -69,6 +77,7 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
       }
       setState("saving");
       try {
+        if (patch.script !== undefined) willSave(key, patch.script, me);
         const saved = await methods.update(id, patch);
         stored.current = saved;
         // The text stays as typed: only what the save decided is taken over.
@@ -83,7 +92,7 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
       }
     });
     return chain.current;
-  }, [methods, id]);
+  }, [methods, id, key, me]);
 
   const edit = useCallback(
     (change: Edit, seen?: number) => {
@@ -100,6 +109,7 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
 
   useEffect(() => {
     let live = true;
+    listenToWindows();
     const read = () => {
       chain.current = chain.current.then(async () => {
         if (!live) return;
@@ -122,7 +132,7 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
           }
           const mine = pending.current;
           if (next.script !== before.script) {
-            if (mine.script === undefined) takeOver();
+            if (mine.script === undefined) takeOver(next.script);
             else if (next.script !== mine.script) setConflict(true);
           }
           setShown((now) => {
@@ -171,10 +181,10 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
     pending.current = rest;
     setConflict(false);
     setShown((now) => now && stored.current && { ...now, script: stored.current.script });
-    takeOver();
+    takeOver(stored.current?.script ?? "");
     setState(hasPending() ? "unsaved" : "saved");
     void flush();
   }, [flush, setConflict, takeOver]);
 
-  return { shown, state, error, missing, conflict, revision, edit, flush, keepMine, useTheirs };
+  return { shown, state, error, missing, conflict, ...taking, edit, flush, keepMine, useTheirs };
 }

@@ -29,7 +29,7 @@ export interface Wrapping {
   values?: Readonly<Record<string, string>>;
 }
 
-const NAMES: Record<WrapKind, string> = { if: "If", for: "For each", count: "Count", while: "Repeat while", repeat: "Repeat", group: "Group", try: "Try", together: "At the same time" };
+const NAMES: Record<WrapKind, string> = { if: "If", for: "For each", count: "Count", while: "Repeat while", repeat: "Repeat", group: "Do group", try: "Try", together: "At the same time" };
 
 /** What holds steps back in a block of this kind (`edit-held.ts`). */
 const HOLDERS: Partial<Record<WrapKind, Holder>> = { repeat: "with", group: "group", try: "try", together: "together" };
@@ -238,7 +238,7 @@ export function addWay(script: Script, stepId: string, kind: NewWay, text?: stri
     if (step.kind !== "if") return refuse("Only an \"If\" can have this way.");
     if (step.ways.some((way) => way.kind === "else")) return refuse("This step has its last way already.");
   } else if (kind === "catch") {
-    if (step.kind !== "group") return refuse(step.kind === "try" ? "This step has this way already." : "Only a \"Group\" can have this way. Put the steps into one first.");
+    if (step.kind !== "group") return refuse(step.kind === "try" ? "This step has this way already." : "Only a \"Do group\" can have this way. Put the steps into one first.");
     const name = asName(text?.trim() || "$error");
     if (!name) return refuse(BAD_NAME);
     const held = heldInside(step.ways[0].list.items, "try", NAMES.try, placeOfStep(script, stepId)!.part, true);

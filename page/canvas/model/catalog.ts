@@ -132,7 +132,7 @@ const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
       values: [value("item", "Number", "name", ITEM, { example: "$i" }), value("from", "From", "number", "The first number", { example: "1" }), value("to", "To", "number", "The last number", { example: "10" }), value("by", "By", "number", "How far it is from one number to the next. Left empty: 1, or -1 when it counts down", { ...maybe, example: "2" })],
     },
     repeat: {
-      name: "Repeat a number of times", icon: "Repeat", sentence: "*Repeat* {times} times/time", help: "Does the same steps several times.", block: true, words: "loop again for", result: "result", returns: "What the last round gives",
+      name: "Repeat a number of times", icon: "Repeat", sentence: "*Repeat* {times} times/time", help: "Does the same steps several times.", block: true, words: "with loop again for", result: "result", returns: "What the last round gives",
       values: [value("times", "Times", "number", "How many times", { example: "3" })],
     },
     while: {
@@ -141,7 +141,7 @@ const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
     },
   }],
   ["Together", {
-    group: { name: "Group", icon: "Box", sentence: "*Group*", help: "Puts steps under one title.", block: true, words: "do block box section", result: "result", returns: "What its last step gives, or what it returns" },
+    group: { name: "Do group", icon: "Box", sentence: "*Do group*", help: "Puts steps under one title.", block: true, words: "block box section", result: "result", returns: "What its last step gives, or what it returns" },
     together: { name: "At the same time", icon: "Layers", sentence: "*At the same time*", help: "Every way inside runs, not only one of them.", block: true, words: "together parallel lanes" },
     try: {
       name: "Try", icon: "Box", sentence: "*Try*", help: "When one of its steps fails, the workflow goes on with \"If it fails\".", block: true, words: "catch error fail exception do", result: "result", returns: "What its last step gives, or what it returns",
@@ -159,7 +159,7 @@ const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
     },
     think: {
       name: "Ask the model", icon: "Sparkles", sentence: "*Ask* the model[ {model}]: {text}", help: "Gives an instruction to the AI model and takes its answer.", words: "think ai llm prompt claude gpt generate summarize write", result: "answer", returns: "The answer of the model",
-      values: [value("text", "Instruction", "text", "What the model should do, in your words", { example: "Write one friendly sentence about the day" }), value("model", "Model", "text", "Left empty: the model that is set for the workflow", { ...maybe, ...fixed, example: "\"fast\"" }), value("memory", "Memory", "text", "The name of a memory the model may use", { ...maybe, ...fixed, example: "\"orders\"" }), value("fallback", "Second model", "text", "The model to take when the first one does not answer", { ...maybe, ...fixed, example: "\"fast\"" })],
+      values: [value("text", "Instruction", "text", "What the model should do, in your words", { example: "Write one friendly sentence about the day" }), value("model", "Model", "text", "Left empty: the model that is set for the workflow", { ...maybe, ...fixed, example: "\"fast\"" }), value("memory", "Memory", "text", "The name of a memory the model may use", { ...maybe, ...fixed, example: "\"orders\"" }), value("fallback", "Second model", "text", "The model to take when the first one does not answer", { ...maybe, ...fixed, example: "\"fast\"" }), value("observe", "Save its thinking as", "name", "A name for how the model came to its answer, when it tells it", { ...maybe, example: "$why" })],
     },
   }],
   ["Messages", {
@@ -340,7 +340,8 @@ function rowOf(step: CatalogStep): Row {
   put(rest, 2, 4);
   const code = step.id.toLowerCase();
   if (code.includes(".")) put([code], 0, 5);
-  put([code.slice(code.search(/[.:]/) + 1)], 2, 5);
+  // The word of the language itself counts as much as the first word of the name: `together`.
+  put([code.slice(code.search(/[.:]/) + 1)], step.module === "core" ? 1 : 2, 5);
   put(step.words.map((word) => word.toLowerCase()), 2, 6);
   // The sentence without its signs: `{0}` and brackets are not words.
   put(cut(step.sentence.replace(/\{[^}]*\}|[*[\]|/]/g, " ")), 4, 6);

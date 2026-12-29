@@ -33,13 +33,15 @@ export function labelOfBox(box: Box, ctx: Ctx, part: Part): string {
 }
 
 /** `row`: the step of a "Set" card that is meant. */
-export function readAloud(box: Box, ctx: Ctx, part: Part, marked: Marked, row?: { id: string; step: Step; fix: string | null }, { failed, inside }: Failure = NO_FAILURE): string {
+export function readAloud(box: Box, ctx: Ctx, part: Part, marked: Marked, row?: { id: string; step: Step; fix: string | null }, { failed, inside, news, unsaved }: Failure = NO_FAILURE): string {
   const parts = [row ? labelOfStep(row.step, ctx) : labelOfBox(box, ctx, part)];
   if (box.kind === "section") return `Heading: ${parts[0]}`;
   if (box.kind === "card" && box.result) parts.push(`gives ${box.result.word.full ?? box.result.word.s}`);
   if (box.kind === "frame" && box.count) parts.push(`${box.count} inside`);
   if (box.kind === "folded") parts.push(`folded, ${box.words.full}`);
   if ("state" in box && box.state) parts.push(STATES[box.state]);
+  if (news) parts.push(news.tip);
+  if (unsaved) parts.push(unsaved.replace(/\.?\n/g, ", ").replace(/\.$/, ""));
   if (failed) parts.push(`failed in the last run: ${failed.replace(/\.$/, "")}`);
   else if (inside) parts.push("a step inside failed in the last run");
   if (marked.made) parts.push(`makes ${names(marked.made)} for the chosen step`);

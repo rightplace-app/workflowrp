@@ -43,6 +43,9 @@ function piecesOf(text: string, stops: Stop[]): { pieces: Piece[]; unseen: numbe
   let at = text.charCodeAt(0) === 0xfeff ? 1 : 0;
   /** `think` was read: from the next line on there are words for a model, up to `endthink`. */
   let armed = false;
+  /** `remember` was read: its lines end at this word. The runner reads them as steps, quote marks and all. */
+  let last = "";
+  let wall = -1;
   const add = (kind: string, from: number, reach = at) => pieces.push({ kind, from, to: at, reach });
   while (at < text.length) {
     const from = at;
@@ -70,13 +73,25 @@ function piecesOf(text: string, stops: Stop[]): { pieces: Piece[]; unseen: numbe
     if (index < 0) continue; // blanks, or a line that goes on in the next one
     const own = found[index];
     if (index === 5) add(own === "&&" ? "and" : own === "||" ? "or" : own, from);
-    else if (index === 4) add("text", from, at - hidden(own));
+    else if (index === 4 && from < wall && at > wall) {
+      // "it's": that mark opens a text which ends at the next one, wherever that is, in another step perhaps.
+      // Told once, at the mark. The lines below are still read as steps, so moving them changes nothing here.
+      at = wall;
+      add("open", from);
+    } else if (index === 4) add("text", from, at - hidden(own));
     else if (index === 8) {
       const word = own.toLowerCase();
       add(word === "true" || word === "false" ? "flag" : word === "define" ? "def" : WORDS.has(word) ? word : "word", from);
       if (word === "think") armed = true;
+      if ((word === "remember" || word === "unremember") && from > wall) last = `end${word}`;
     } else {
       add(KINDS[index], from);
+      if (index === 2 && last !== "") {
+        const end = new RegExp(`^[ \\t\\r]*${last}\\b`, "gim");
+        end.lastIndex = at;
+        wall = end.exec(text)?.index ?? -1;
+        last = "";
+      }
       if (index === 2 && armed) {
         armed = false;
         END_THINK.lastIndex = at;
@@ -270,6 +285,12 @@ export function stopsOf(text: string): Stop[] {
     let last = at;
     let think = false;
     while (pieces[last].kind !== `end${word}` && pieces[last].kind !== "end") think = pieces[last++].kind === "think" || think;
+    let open = -1;
+    if (word !== "think") for (let place = at; place < last && open < 0; place++) if (pieces[place].kind === "open") open = place;
+    if (open >= 0) {
+      const mark = pieces[open].from;
+      stops.push({ from: pieces[from].from, at: mark, why: `The language takes the ${text[mark]} here for the beginning of a text and never finds "end${word}". Put the whole line in quotes.` });
+    }
     const lost = pieces[last].kind === "end" || (from < unseen && last >= unseen);
     const hides = lost && think && word !== "think" && new RegExp(`\\bend${word}\\b`, "i").test(text.slice(pieces[at].from));
     if (hides) stops.push({ from: pieces[from].from, at: pieces[from].from, why: `Behind the word "think" the language takes everything for words to a model, so it never finds "end${word}". Another word has to stand there.` });

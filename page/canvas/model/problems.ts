@@ -216,7 +216,7 @@ function roomOf(script: Script, step: Step): string {
     const { up, list } = place;
     if (up.kind === "repeat" || up.name === "repeat") return "\"Repeat\"";
     if (up.kind === "call") return "steps behind \"with\"";
-    if (isShut(up, listsOf(script).get(list.id)!.way!)) return "a group that knows only some names";
+    if (isShut(up, listsOf(script).get(list.id)!.way!)) return "a \"Do group\" that knows only some names";
     place = placeOfStep(script, up.id);
   }
   return "a function";
