@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { open } from "../state/testing.ts";
-import { idAtLine, linesOfIds, rangeOf, spotAfter, spotOf, valueAtSpot } from "./code-lines.ts";
+import { idAtLine, linesOfIds, mayCloseQuotes, rangeOf, spotAfter, spotOf, typedInto, valueAtSpot } from "./code-lines.ts";
 
 const SCRIPT = `# A note
 log 1
@@ -71,4 +71,41 @@ test("when somebody else changes the script around the cursor, it stays with its
   // Never behind the end of a line that got shorter.
   at.editor.receive("log 1\nif $a\n  log\nendif\n", "elsewhere");
   assert.deepEqual(spotAfter(before, at.editor.get().script, { line: 6, column: 4 }), null, "its step is gone");
+});
+
+test("the cursor stays in its line when a line that begins like it is put above", () => {
+  const at = open('set $a as 1\nlog "one"\nlog "two"\nlog "three"\n');
+  const before = at.editor.get().script;
+  at.editor.receive('set $a as 1\nlog "one"\nlog "new"\nlog "two"\nlog "new 2"\nlog "three"\n', "elsewhere");
+  const after = at.editor.get().script;
+  for (const column of [1, 4, 6, 10]) assert.deepEqual(spotAfter(before, after, { line: 3, column }), { line: 4, column });
+  assert.deepEqual(spotAfter(before, after, { line: 1, column: 3 }), { line: 1, column: 3 });
+  assert.deepEqual(spotAfter(before, after, { line: 4, column: 2 }), { line: 6, column: 2 });
+  assert.deepEqual(spotAfter(before, after, { line: 5, column: 1 }), { line: 7, column: 1 }, "the empty line at the end");
+  // The line itself was changed: before the change the cursor stays, behind it, it moves with the letters.
+  at.editor.receive('set $a as 1\nlog "one"\nlog "new"\nlog "2 or two"\nlog "new 2"\nlog "three"\n', "elsewhere");
+  const own = at.editor.get().script;
+  assert.deepEqual([spotAfter(after, own, { line: 4, column: 3 }), spotAfter(after, own, { line: 4, column: 10 })], [{ line: 4, column: 3 }, { line: 4, column: 15 }]);
+});
+
+test("what is typed in the code changes no line break of the other lines", () => {
+  const text = "set $a as 1\r\nlog 1\r\nlog 2\nlog 3\n";
+  const { script } = open(text).editor.get();
+  const typed = (from: string, to: string) => typedInto(script, "set $a as 1\nlog 1\nlog 2\nlog 3\n".replace(from, to));
+  assert.equal(typed("log 2", "log 22"), text.replace("log 2", "log 22"));
+  assert.equal(typed("log 1\n", ""), text.replace("log 1\r\n", ""));
+  assert.equal(typed("log 3\n", "log 3\nlog 4\n"), `${text}log 4${script.eol}`);
+  assert.equal(typed("", ""), text);
+  assert.equal(typedInto({ text: "log 1\nlog 2", eol: "\n" }, "log 1\r\nlog 3"), "log 1\nlog 3");
+});
+
+test("where a second quote may be put behind the one that is typed", () => {
+  /** `|` is the cursor. */
+  const may = (line: string) => mayCloseQuotes(line.replace("|", ""), line.indexOf("|") + 1);
+  for (const line of ["log |", 'log "a"|', 'log |"a"', "log \"it's\"|", 'log "a # b"|']) assert.equal(may(line), true, line);
+  // The next quote closes the text, or it is a letter of it.
+  for (const line of ['log "|', 'log "a!|', 'log "a" "|', 'log "it\\"s|', "log 'a|", 'log "a|"', "log \"|'"]) assert.equal(may(line), false, line);
+  for (const line of ["# say so it|", "log 1 # say |", "# |"]) assert.equal(may(line), false, line);
+  // The editor has put the second one there itself. With one Backspace both go.
+  for (const line of ['log "|"', "log '|'", 'log ["a", "|"]']) assert.equal(may(line), true, line);
 });

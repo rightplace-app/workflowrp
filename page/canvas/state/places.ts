@@ -65,11 +65,23 @@ export function nextTo(script: Script, ids: readonly string[]): string {
 
 /**
  * A place after a change of the script. It stays between its neighbours, also when both were put into a
- * block; when the whole list is gone, it is where the block was.
+ * block; when the whole list is gone, it is where the block was. `went`: the steps that were moved. What
+ * stood beside one of them does not go with it.
  */
-export function hold(before: Script, place: Place, after: Script): Place {
-  const { list, at } = held(before, place, after);
+export function hold(before: Script, place: Place, after: Script, went: readonly string[] = []): Place {
+  const { list, at } = (went.length > 0 && stayed(before, place, after, new Set(went))) || held(before, place, after);
   return { list, at, ...(place.before === undefined ? {} : { before: place.before }) };
+}
+
+/** Between those of its neighbours that were not moved. `null` when its list is gone. */
+function stayed(before: Script, place: Place, after: Script, went: ReadonlySet<string>): Place | null {
+  const [old, now] = [listsOf(before).get(place.list)?.list, listsOf(after).get(place.list)?.list];
+  if (!old || !now) return null;
+  const stays = (item: Item) => !went.has(item.id);
+  const [above, below] = [old.items.slice(0, place.at).findLast(stays), old.items.slice(place.at).find(stays)];
+  const index = (item: Item) => now.items.findIndex((one) => one.id === item.id);
+  const at = above ? index(above) + 1 : below ? index(below) : 0;
+  return at < 0 || (above && at === 0) ? null : { list: now.id, at };
 }
 
 function held(before: Script, place: Place, after: Script): Place {

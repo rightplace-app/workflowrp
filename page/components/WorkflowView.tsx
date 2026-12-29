@@ -1,4 +1,4 @@
-import { type RefObject } from "react";
+import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
 import { Button } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import type { Api, WorkflowRow } from "../api.js";
@@ -6,6 +6,7 @@ import type { CanvasViews } from "../lib/canvas-views.js";
 import type { ChosenSteps } from "../lib/copy-context.js";
 import type { EditorView } from "../lib/editor-view.js";
 import type { Runner } from "../lib/run/runner.ts";
+import { focusWork } from "../lib/use-focus-back.js";
 import { useWorkflowDraft } from "../lib/use-workflow-draft.js";
 import type { Part } from "../lib/workflow-parts.js";
 import { WorkflowEditor, type NewPart } from "./WorkflowEditor.js";
@@ -32,18 +33,30 @@ export interface WorkflowViewProps {
   runner: Runner;
   newPart: NewPart | null;
   onNewPart: () => void;
+  /** Gives a text to the clipboard. */
+  onCopyText: (text: string) => void;
+  /** Leaves a workflow that is gone. */
+  onClose: () => void;
 }
 
 /** One workflow: what is wrong with saving it, if anything is, and its editor. */
-export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange, part, onPart, onParts, flushRef, onCopyContext, onDetails, runner, newPart, onNewPart }: WorkflowViewProps) {
+export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange, part, onPart, onParts, flushRef, onCopyContext, onDetails, runner, newPart, onNewPart, onCopyText, onClose }: WorkflowViewProps) {
   const draft = useWorkflowDraft(ctx, methods, id);
   const { shown, flush } = draft;
+  const scriptRef = useRef<(() => string) | null>(null);
   // RightPlace's footer says why it was not saved. Where there is none, a line above the editor does.
   const hasFooter = ctx.sdk.workspaces?.setFooter !== undefined;
 
   if (!shown) {
     if (draft.missing) return <p className="page-workflow__message">This workflow is no longer here.</p>;
-    if (draft.error) return <p className="page-workflow__message" role="alert">{draft.error}</p>;
+    if (draft.unread) {
+      return (
+        <div className="page-workflow__message" role="alert">
+          <p>This workflow could not be read: {draft.unread}</p>
+          <Button variant="outline" onClick={draft.again}>Try again</Button>
+        </div>
+      );
+    }
     return <WorkflowSkeleton />;
   }
 
@@ -57,19 +70,24 @@ export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange
         }
       }}
     >
-      {draft.conflict && (
-        <div className="comp-workflow-view__notice" role="alert">
-          <span>This script was changed elsewhere while you were editing it.</span>
-          <Button variant="outline" onClick={draft.useTheirs}>Show the other version</Button>
-          <Button variant="outline" onClick={draft.keepMine}>Keep mine</Button>
-        </div>
-      )}
-      {draft.missing && <div className="comp-workflow-view__notice" role="alert">This workflow was deleted elsewhere.</div>}
-      {draft.state === "failed" && !draft.missing && !hasFooter && (
-        <div className="comp-workflow-view__notice" role="alert">
-          <span>Not saved: {draft.error}</span>
-          <Button variant="outline" onClick={() => void flush()}>Try again</Button>
-        </div>
+      {draft.missing ? (
+        <Notice key="missing" says="This workflow was deleted elsewhere. What you see here is not on the disk any more.">
+          <Button variant="outline" onClick={() => onCopyText(scriptRef.current?.() ?? shown.script)}>Copy the script</Button>
+          <Button variant="outline" onClick={onClose}>Close</Button>
+        </Notice>
+      ) : draft.conflict ? (
+        <Notice key="conflict" says="This script was changed elsewhere while you were editing it.">
+          <Button variant="outline" onClick={() => (draft.useTheirs(), focusWork())}>Show the other version</Button>
+          <Button variant="outline" onClick={() => (draft.keepMine(), focusWork())}>Keep mine</Button>
+        </Notice>
+      ) : draft.unread ? (
+        <Notice key="unread" says={`It was changed elsewhere, and that could not be read yet: ${draft.unread}. Nothing is saved until then.`}>
+          <Button variant="outline" onClick={() => (draft.again(), focusWork())}>Try again</Button>
+        </Notice>
+      ) : draft.state === "failed" && !hasFooter && (
+        <Notice key="failed" says={`Not saved: ${draft.error}`}>
+          <Button variant="outline" onClick={() => (draft.again(), focusWork())}>Try again</Button>
+        </Notice>
       )}
       <div className="comp-workflow-view__editor" onBlur={() => void flush()}>
         <WorkflowEditor
@@ -84,6 +102,7 @@ export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange
           onPart={onPart}
           onParts={onParts}
           flushRef={flushRef}
+          scriptRef={scriptRef}
           onCopyContext={(steps) => onCopyContext(shown, steps)}
           onDetails={() => onDetails(shown)}
           others={rows.filter((row) => row.id !== id)}
@@ -105,4 +124,16 @@ export function WorkflowSkeleton() {
       <span className="comp-workflow-skeleton__bar" style={{ width: "45%" }} />
     </div>
   );
+}
+
+/** The line above the editor. "Try again" only takes it away when the answer is there, and it has the keys until then. */
+function Notice({ says, children }: { says: string; children: ReactNode }) {
+  const line = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = line.current;
+    return () => {
+      if (element?.contains(document.activeElement)) focusWork();
+    };
+  }, []);
+  return <div ref={line} className="comp-workflow-view__notice" role="alert"><span>{says}</span>{children}</div>;
 }

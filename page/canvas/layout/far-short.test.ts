@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { stepsOf } from "../model/read.ts";
-import { SHORT_PAD, shortLetters, shortText, shortWidth, shortWords } from "./far-short.ts";
+import { roomOnScreen, SHORT_PAD, shortLetters, shortText, shortWidth, shortWords } from "./far-short.ts";
 import { ctxOf, draw } from "./layout-testing.ts";
 import { plainMeasure } from "./measure.ts";
 
@@ -81,4 +81,13 @@ test("a card grows with its sentence, but stays in its way", () => {
   assert.ok(width(inWay) <= Math.max(way.room * 0.5 - 2, inWay.w * 0.5));
   assert.ok(width(free) > width(inWay));
   assert.ok(width(inWay, true) >= wide(text) + SHORT_PAD, "the hit one is at is whole");
+});
+
+test("a heading in a way has only the way for its words, one on its own all it needs", () => {
+  const layout = draw("log 0\n\n# Alone\n\nlog 0\nif $a\n  # A heading in a way\n\n  log 1\nelse\n  # And in the other\n\n  log 2\nendif");
+  const [alone, ...inWays] = layout.boxes.filter((box) => box.kind === "section");
+  const frame = layout.boxes.find((box) => box.kind === "frame")!;
+  assert.equal(inWays.length, 2);
+  assert.equal(roomOnScreen(layout, alone, 0.5), Infinity);
+  for (const one of inWays) assert.ok(roomOnScreen(layout, one, 0.5) <= frame.w / 2 / 2, `${roomOnScreen(layout, one, 0.5)} of ${frame.w / 2}`);
 });

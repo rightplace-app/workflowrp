@@ -19,6 +19,8 @@
 .comp-workflow-menu__row--part { padding-left: 18px; }
 .comp-workflow-menu__open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 6px; text-align: left; }
 .comp-workflow-menu__open:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }
+.comp-workflow-menu__sign { flex: none; margin-left: auto; color: var(--chart-3); }
+.comp-workflow-menu__sign--broken { color: var(--destructive); }
 .comp-workflow-menu__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .comp-workflow-skeleton { display: flex; flex-direction: column; gap: 14px; padding: 20px 16px; }

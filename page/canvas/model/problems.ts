@@ -280,3 +280,9 @@ function conditions(step: Step, script: Script): StepProblem[] {
     return found;
   });
 }
+
+/** "2 problems", of those for which the script cannot be read: the same number in the panel and in the footer. */
+export function problemCount({ problems }: Pick<Script, "problems">): string {
+  const count = problems.filter((problem) => problem.locks).length;
+  return count === 1 ? "1 problem" : `${count} problems`;
+}

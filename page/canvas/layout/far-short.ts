@@ -136,6 +136,9 @@ export function shortWidth(layout: Layout, box: Box, text: string, pad: number, 
   return Math.min(room, Math.max(own, need));
 }
 
+/** How much room the way of a thing has on the screen. What stands in no block has nothing beside it. */
+export const roomOnScreen = (layout: Layout, box: Box, zoom: number): number => (box.depth === 0 ? Infinity : (roomsOf(layout).get(`${box.kind} ${box.id}`) ?? box.w) * zoom);
+
 /** What a short card covers of the canvas: it can be wider and higher than the box it stands for. */
 export function shortArea(layout: Layout, box: Box, text: string, zoom: number, measure: Measure): { x: number; y: number; w: number; h: number } {
   const w = shortWidth(layout, box, text, SHORT_PAD, zoom, false, measure) / zoom;

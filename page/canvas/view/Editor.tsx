@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, PointerEvent, Ref, RefObject } from "react";
 import type { RunDesk } from "../../lib/run/desk.ts";
+import { focusWork } from "../../lib/use-focus-back.ts";
 import { SHOW_RUN } from "../../lib/run/words.ts";
 import type { CanvasEditor } from "../state/editor.ts";
 import { notSaved, whyNotSaved } from "../state/editor.ts";
@@ -33,6 +34,7 @@ import { isGoing, leftOutOf, NOT_READ, takeTyped } from "./run-press.ts";
 import { isComposing, StepList } from "./StepList.tsx";
 import { Told } from "./Told.tsx";
 import { useGoAbout } from "./use-go-about.tsx";
+import { partLabel } from "./trail.ts";
 import type { CanvasControls } from "./use-go-about.tsx";
 import { useRunView } from "./use-run-view.ts";
 import "./values.css";
@@ -78,9 +80,6 @@ export interface EditorProps {
 /** Alone they do nothing yet. */
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
 
-/** What a part is called in the header and the footer. */
-export const partLabel = ({ kind, name }: Pick<Part, "kind" | "name">): string => (kind === "on" ? `on ${name}` : name);
-
 export function Editor({ editor, name, onName, saving, mode, onMode, places, onCopyContext, onCursor, begin, controls, run }: EditorProps) {
   const script = useEditorValue(editor, (state) => state.script);
   const partId = useEditorValue(editor, (state) => state.part);
@@ -96,6 +95,14 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
 
   const lock = lockOf(script);
   const isCanvas = mode !== "code";
+  /** Beside the code a script is unreadable with every half of a block that is typed. */
+  const isOnlySteps = useRef(mode === "edit");
+  isOnlySteps.current = mode === "edit";
+  /** How it was opened. Nobody has asked for the code then. */
+  const began = useRef<Mode | null>(mode);
+  useEffect(() => {
+    if (began.current !== mode) began.current = null;
+  }, [mode]);
   const missing = useMemo(() => (lock ? missingEnd(script) : null), [lock, script]);
   // The step was changed or deleted elsewhere while somebody typed. Only the panel can ask what counts, so it comes by itself.
   const isAsking = useEditorValue(editor, (state) => (state.typing?.outside ?? null) !== null);
@@ -108,7 +115,20 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   const wantsPanel = theRun.isOn || (lock ? isCanvas && lock.text !== aside && (mode === "edit" || isPanel) : isPanel || isAsking);
   const root = useRef<HTMLElement>(null);
   const room = useRoom(root);
-  const fit = fits(room, { list: isListOn, panel: wantsPanel, both: mode === "both" });
+  // While somebody goes through the steps in the list, it keeps its place, and with it the keys. What is asked or typed needs the panel.
+  const [isInList, setInList] = useState(false);
+  const isTyping = useEditorValue(editor, (state) => state.typing?.where === "panel");
+  const fit = fits(room, { list: isListOn, panel: wantsPanel, both: mode === "both", inList: isInList && !isTyping && !isAsking && !theRun.isOn && !lock });
+  // It went away all the same, and had the keys.
+  const list = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (!fit.list && list.current?.contains(document.activeElement)) root.current?.querySelector<HTMLElement>(".wf-canvas__view")?.focus({ preventScroll: true });
+  }, [fit.list]);
+  const hadList = useRef(isListOn);
+  useEffect(() => {
+    if (hadList.current && !isListOn) focusWork();
+    hadList.current = isListOn;
+  }, [isListOn]);
 
   // A script that cannot be read: one looks at the part where it goes wrong, unless one is at work in another.
   const lockAt = lock?.span.from;
@@ -125,6 +145,12 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
       if (document.activeElement === null || document.activeElement === document.body) root.current?.querySelector<HTMLElement>(".wf-canvas__view")?.focus({ preventScroll: true });
     };
   }, [isLocked]);
+
+  // What went wrong with the script counts more than a run that is over. One that is still going keeps its place, with its "Stop".
+  const { hide } = theRun;
+  useEffect(() => {
+    if (isLocked && isOnlySteps.current && run && !isGoing(run.get())) hide();
+  }, [isLocked, run, hide]);
 
   const [goTo, setGoTo] = useState<{ line: number } | null>(null);
   const openInCode = useCallback((line: number) => {
@@ -173,6 +199,8 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   };
 
   const togglePanel = () => {
+    // The list keeps its place while one is in it. Whoever asks for the panel goes there.
+    if (isInList && isPanelOn && !fit.panel && wantsPanel) return root.current?.querySelector<HTMLElement>(".wf-canvas__view")?.focus({ preventScroll: true });
     if (theRun.isOn) theRun.hide();
     if (lock) return setAside(wantsPanel ? lock.text : null);
     const isOn = !isPanelOn && !theRun.isOn;
@@ -185,6 +213,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
     // It may be chosen already, and be out of sight.
     editor.choose(null);
     editor.choose(id);
+    ofCanvas.current?.show(id);
   };
 
   const showList = () => {
@@ -278,17 +307,25 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
       />
       <div className="wf-work" onClick={onPress}>
         {/* Aside it is still there, and has what was searched for when it comes back. */}
-        {isListOn && <div className="wf-work__list" hidden={!fit.list}><StepList editor={editor} ctx={ctx} seek={seek} onSeek={sought} canvas={canvas} runMarks={theRun.marks} hits={hits} /></div>}
-        {mode !== "edit" && <div key="code" className={`wf-work__code${mode === "both" ? " wf-work__code--beside" : ""}`}><CodePane editor={editor} missing={missing} runMarks={theRun.marks} goTo={goTo} onThere={there} onCursor={onCursor ?? nothing} /></div>}
+        {isListOn && (
+          <div
+            ref={list} className="wf-work__list" hidden={!fit.list} onFocus={() => setInList(true)}
+            // Another window in front is no going away.
+            onBlur={({ currentTarget, relatedTarget }) => document.hasFocus() && !currentTarget.contains(relatedTarget as Node | null) && setInList(false)}
+          >
+            <StepList editor={editor} ctx={ctx} seek={seek} onSeek={sought} canvas={canvas} runMarks={theRun.marks} hits={hits} onBack={() => ofCanvas.current?.back() ?? false} />
+          </div>
+        )}
+        {mode !== "edit" && <div key="code" className={`wf-work__code${mode === "both" ? " wf-work__code--beside" : ""}`}><CodePane editor={editor} missing={missing} runMarks={theRun.marks} isAsked={began.current !== mode} goTo={goTo} onThere={there} onCursor={onCursor ?? nothing} /></div>}
         {isCanvas && (
           <div key="canvas" ref={setCanvas} className="wf-work__canvas">
             <Canvas key={part.id} editor={editor} ctx={ctx} view={places.of(part)} onView={onView} onCode={openInCode} controls={ofCanvas} onTold={tell} offers={offers} runMarks={theRun.marks} hits={hits} under={isEmpty && begin && <Begin {...begin} onCopyContext={copyWhole} />} />
             {about.back && !lock && <BackTo script={script} to={about.back} onGo={about.back.go} />}
-            {lock && <ProblemNote since={editor.brokenSince()} onOpenCode={fit.panel ? undefined : () => openInCode(lock.line)} />}
+            {lock && <ProblemNote since={editor.brokenSince()} onOpenCode={fit.panel && !(run && theRun.isOn) ? undefined : () => openInCode(lock.line)} />}
           </div>
         )}
         {fit.panel && (run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} />
-          : lock ? <ProblemPanel editor={editor} script={script} missing={missing} onOpenCode={openInCode} onClose={() => setAside(lock.text)} />
+          : lock ? <ProblemPanel editor={editor} script={script} missing={missing} onOpenCode={openInCode} onClose={() => setAside(lock.text)} onCopyContext={copyWhole} />
           : <Panel editor={editor} ctx={ctx} onOpenCode={openInCode} above={failedHere} offers={offers} />)}
       </div>
       <Told editor={editor} also={also} />

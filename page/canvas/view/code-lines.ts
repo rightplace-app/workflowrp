@@ -6,6 +6,7 @@ import { childrenOf } from "../model/edit-condition.ts";
 import { thingsOf } from "../model/identity.ts";
 import { findStep, lineAt } from "../model/read.ts";
 import type { Expr, Script, Span } from "../model/types.ts";
+import { between } from "../state/history.ts";
 
 export interface Lines { from: number; to: number }
 /** The first column is 1. */
@@ -48,17 +49,76 @@ export function spotOf(script: Script, position: number): Spot {
   return { line: lineAt(script, position), column: position - script.text.lastIndexOf("\n", position - 1) };
 }
 
+/** The code editor knows one kind of line break only. For it, and for what is compared with it, all are alike. */
+export const flat = (text: string): string => text.replace(/\r\n?/g, "\n");
+
 /**
- * Where the cursor belongs after somebody else changed the script around it: with its step, on the same line
- * of it. In a block that got more steps, that is counted from the end it is closer to. `null` when the step is gone.
+ * The script after something was typed in the code, where all line breaks are alike. Only what was typed is
+ * put into the script. The other lines keep the line breaks they have, so nobody changes a line by typing in another.
+ */
+export function typedInto(script: Pick<Script, "text" | "eol">, typed: string): string {
+  const { text, eol } = script;
+  const now = flat(typed);
+  const before = flat(text);
+  if (before === text && eol === "\n") return now;
+  const { start, end } = between(before, now);
+  const words = now.slice(start, now.length - end).replace(/\n/g, eol);
+  /** Where a place of the text with equal line breaks is in the script. */
+  const placeOf = (wanted: number): number => {
+    let at = 0;
+    for (let count = 0; count < wanted; count++) at += text[at] === "\r" && text[at + 1] === "\n" ? 2 : 1;
+    return at;
+  };
+  return text.slice(0, placeOf(start)) + words + text.slice(placeOf(before.length - end));
+}
+
+/**
+ * Where the cursor belongs after somebody else changed the script around it: with its line. A line that is
+ * still there takes it along, also when lines like it were put above it. A line that was changed itself is
+ * the same line of its step; in a block that got more steps, that is counted from the end it is closer to.
+ * `null` when the step is gone.
  */
 export function spotAfter(before: Script, after: Script, { line, column }: Spot): Spot | null {
+  const [was, now] = [flat(before.text).split("\n"), flat(after.text).split("\n")];
+  let above = 0;
+  while (above < Math.min(was.length, now.length) && was[above] === now[above]) above++;
+  if (line <= above) return { line, column };
+  let below = 0;
+  while (below < Math.min(was.length, now.length) - above && was[was.length - 1 - below] === now[now.length - 1 - below]) below++;
+  if (line > was.length - below) return { line: line + now.length - was.length, column };
+  const own = was[line - 1];
+  const next = lineAfter(before, after, line) ?? (now.length === was.length ? line : null);
+  if (next === null) return null;
+  // The letters before the change stay where they are, those behind it move with it.
+  const { start } = between(own, now[next - 1]);
+  const at = column - 1 <= start ? column : column + now[next - 1].length - own.length;
+  return { line: next, column: Math.max(1, Math.min(at, now[next - 1].length + 1)) };
+}
+
+/** The line of its step a line has become; `null` when it belongs to none, or the step is gone. */
+function lineAfter(before: Script, after: Script, line: number): number | null {
   const id = idAtLine(before, line);
   if (id === null) return null;
   const [[was], [now]] = [linesOfIds(before, [id]), linesOfIds(after, [id])];
   if (!was || !now) return null;
-  const next = line - was.from <= was.to - line ? Math.min(now.from + line - was.from, now.to) : Math.max(now.to - (was.to - line), now.from);
-  return { line: next, column: Math.min(column, after.text.split("\n")[next - 1].length + 1) };
+  return line - was.from <= was.to - line ? Math.min(now.from + line - was.from, now.to) : Math.max(now.to - (was.to - line), now.from);
+}
+
+/**
+ * Whether the code editor may put a second quote behind the one that is typed here. Not in a comment, and not
+ * in a text that is begun before the cursor: there the next quote closes it. Between two quotes with nothing
+ * in them it may: the second one can be its own, and Backspace takes both away only as long as it may.
+ */
+export function mayCloseQuotes(line: string, column: number): boolean {
+  let from = -1;
+  for (let at = 0; at < column - 1; at++) {
+    if (from < 0) {
+      if (line[at] === "#") return false;
+      if (/["'`]/.test(line[at])) from = at;
+    } else if (line[at] === "\\") at++;
+    else if (line[at] === line[from]) from = -1;
+  }
+  return from < 0 || (from === column - 2 && line[column - 1] === line[from]);
 }
 
 /** Where a value stands, for a frame around it; `null` when it goes over several lines, where no frame can be. */

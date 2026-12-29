@@ -20,3 +20,11 @@ test("beside code and canvas there is always some canvas left", () => {
   assert.equal(at(1000, true), "list");
   assert.equal(at(900, true), "");
 });
+
+test("whoever goes through the steps in the list keeps it, and the panel waits", () => {
+  const inList = (width: number, both = false) => fits(roomIn(width), { list: true, panel: true, both, inList: true });
+  assert.deepEqual(inList(1070), { list: true, panel: false });
+  assert.deepEqual(inList(1100), { list: true, panel: true });
+  assert.deepEqual(inList(1050, true), { list: true, panel: false });
+  assert.deepEqual(fits(roomIn(1070), { list: false, panel: true, both: false, inList: true }), { list: false, panel: true });
+});

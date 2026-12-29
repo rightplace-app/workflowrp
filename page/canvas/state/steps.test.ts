@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lines } from "../model/edit-testing.ts";
 import { setValue } from "../model/edit.ts";
+import type { Step } from "../model/types.ts";
 import { countChosen, orderOf } from "./places.ts";
 import { check, open, said } from "./testing.ts";
 import type { Opened } from "./testing.ts";
@@ -349,4 +350,46 @@ test("a block that is not finished goes with its steps, takes one in, and lets o
   editor.move([page.id("log 3")], { list: "main", at: 4 });
   assert.deepEqual([page.text(), inside()], [lines("log 2", "log 4", "log 1", "log 3"), ["log 2", "log 4"]]);
   check(editor);
+});
+
+/** The steps of the first list with those that are not finished among them, from top to bottom. */
+const standing = ({ editor }: Opened, list = editor.get().script.parts[0].list): string[] => {
+  const { unfinished } = editor.get();
+  const drafts = (at: number) => unfinished.filter((one) => one.place.list === list.id && one.place.at === at).map((one) => said(editor, one.id));
+  return [...list.items.flatMap((item, at) => [...drafts(at), said(editor, item.id)]), ...drafts(list.items.length)];
+};
+
+test("only the step that is moved changes its place: what is not finished beside it stays between the others", () => {
+  const four = ["log 1", "log 2", "log 3", "log 4"];
+  const moves: [string, (page: Opened, main: string) => void, string[]][] = [
+    ["to the top", ({ editor, id }, main) => editor.move([id("log 2")], { list: main, at: 0 }), ["log 2", "log 1", "? log", "log 3", "log 4"]],
+    ["to the end", ({ editor, id }, main) => editor.move([id("log 2")], { list: main, at: 4 }), ["log 1", "? log", "log 3", "log 4", "log 2"]],
+    ["the one below it", ({ editor, id }, main) => editor.move([id("log 3")], { list: main, at: 0 }), ["log 3", "log 1", "log 2", "? log", "log 4"]],
+    ["one line up", ({ editor, id }) => (editor.choose(id("log 2")), editor.nudge(-1)), ["log 2", "log 1", "? log", "log 3", "log 4"]],
+    ["one line down", ({ editor, id }) => (editor.choose(id("log 2")), editor.nudge(1)), ["log 1", "? log", "log 2", "log 3", "log 4"]],
+    ["two of them", ({ editor, id }, main) => editor.move([id("log 2"), id("log 3")], { list: main, at: 4 }), ["log 1", "? log", "log 4", "log 2", "log 3"]],
+  ];
+  for (const [name, move, expected] of moves) {
+    const page = open(four);
+    const { editor } = page;
+    const main = editor.get().script.parts[0].list.id;
+    editor.openAdd({ list: main, at: 2 });
+    editor.pick("log");
+    editor.leave();
+    move(page, main);
+    assert.deepEqual(standing(page), expected, name);
+    editor.undo();
+    assert.deepEqual(standing(page), ["log 1", "log 2", "? log", "log 3", "log 4"], `${name}, taken back`);
+  }
+});
+
+test("the only step of a loop goes out of it, and what is not finished stays inside", () => {
+  const page = open(["for $x in $list", "  log $x", "endfor"]);
+  const { editor, id } = page;
+  const loop = () => editor.get().script.parts[0].list.items.find((item) => item.type === "step" && item.kind === "for") as Step;
+  editor.openAdd({ list: loop().ways[0].list.id, at: 1 });
+  editor.pick("log");
+  editor.leave();
+  editor.move([id("log $x")], { list: editor.get().script.parts[0].list.id, at: 0 });
+  assert.deepEqual([standing(page), standing(page, loop().ways[0].list)], [["log $x", "for $x in $list"], ["? log"]]);
 });

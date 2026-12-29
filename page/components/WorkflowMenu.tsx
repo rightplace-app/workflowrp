@@ -1,21 +1,25 @@
 import { useState, type MouseEvent } from "react";
 import { Button } from "@rightplace/ui";
 import type { SidebarHostMenuItem } from "@rightplace/applet-sdk/v2";
-import { Ellipsis, House, Plus, SquareFunction, Workflow as WorkflowIcon, Zap, type LucideIcon } from "lucide-react";
+import { Ellipsis, House, Plus, SquareFunction, TriangleAlert, Workflow as WorkflowIcon, Zap, type LucideIcon } from "lucide-react";
 import type { WorkflowRow } from "../api.js";
 import { Menu, type MenuState } from "../canvas/view/canvas/Menu.tsx";
 import type { MenuItem } from "../canvas/view/canvas/menu.ts";
+import { CANNOT_BE_READ, NOT_SAVED } from "../lib/workflow-host-sidebar.js";
 import type { Part } from "../lib/workflow-parts.js";
 
 const ICONS: Record<Part["kind"], LucideIcon> = { main: House, function: SquareFunction, event: Zap };
 
 /** The same menu inside the page, only where RightPlace has no left sidebar for it. The open workflow shows its parts. */
-export function WorkflowMenu({ rows, openId, openPart, parts, resourceId, onOpen, onNew, menuOf }: {
+export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, resourceId, onOpen, onNew, menuOf }: {
   rows: WorkflowRow[];
   openId: string | null;
   openPart: string;
   /** The parts of the open workflow. */
   parts: Part[];
+  /** Those whose script cannot be read, and those with something that is not saved. */
+  broken: ReadonlySet<string>;
+  unsaved: ReadonlySet<string>;
   resourceId?: string;
   onOpen: (id: string, part?: string) => void;
   onNew: () => void;
@@ -44,6 +48,8 @@ export function WorkflowMenu({ rows, openId, openPart, parts, resourceId, onOpen
             <button type="button" className="comp-workflow-menu__open" aria-current={row.id === openId} onClick={() => onOpen(row.id)}>
               <WorkflowIcon size={14} />
               <span className="comp-workflow-menu__label">{row.name}</span>
+              {broken.has(row.id) && <TriangleAlert className="comp-workflow-menu__sign comp-workflow-menu__sign--broken" size={14} role="img" aria-label={CANNOT_BE_READ}><title>{CANNOT_BE_READ}</title></TriangleAlert>}
+              {unsaved.has(row.id) && <TriangleAlert className="comp-workflow-menu__sign" size={14} role="img" aria-label={NOT_SAVED}><title>{NOT_SAVED}</title></TriangleAlert>}
             </button>
             <Button
               variant="ghost" size="icon" title="More" aria-label={`More for ${row.name}`} aria-haspopup="menu"

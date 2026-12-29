@@ -16,7 +16,7 @@ import { CloseIt, whyNow } from "./ValueList.tsx";
 import { KindButton } from "./KindButton.tsx";
 import { KIND_NAMES, kindOf, kindOfTyped, markIn } from "./kinds.ts";
 import { Message } from "./Message.tsx";
-import { isRefused } from "./RenamePlaces.tsx";
+import { isRefused } from "./renaming.ts";
 import { inputIn, letterAt, spotName, typingAt, unsavedAt } from "./spots.ts";
 import { ValueInput } from "./ValueInput.tsx";
 import { TypedText, ValueText } from "./ValueText.tsx";

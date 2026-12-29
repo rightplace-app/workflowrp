@@ -16,7 +16,7 @@ import type { CanvasEditor } from "../state/editor.ts";
 import { between } from "../state/history.ts";
 import { useEditorValue } from "../state/use-editor.ts";
 import { commandOf } from "./canvas/keys.ts";
-import { idAtLine, linesOfIds, rangeOf, spotAfter, spotOf, valueAtSpot } from "./code-lines.ts";
+import { flat, idAtLine, linesOfIds, mayCloseQuotes, rangeOf, spotAfter, spotOf, typedInto, valueAtSpot } from "./code-lines.ts";
 import { LOOK, markIndents, markLines, markValue, ruler, widerSpaces } from "./code-view.ts";
 import type { FullCodeView, Mark } from "./code-view.ts";
 import { Icon } from "./Icon.tsx";
@@ -34,6 +34,8 @@ export interface CodePaneProps {
   missing: MissingEnd | null;
   /** Where the last run went wrong. */
   runMarks?: RunMarks | null;
+  /** Somebody has just changed over to the code: when nothing else has the keys, it gets them. */
+  isAsked: boolean;
   /** A line to go to; `onThere` says that the cursor is in it. */
   goTo: { line: number } | null;
   onThere(): void;
@@ -43,10 +45,8 @@ export interface CodePaneProps {
 
 const TELL_AFTER_MS = 200;
 const THEME = "wf-code";
-/** The code editor writes all line breaks alike. That alone is no change a person made. */
-const flat = (text: string): string => text.replace(/\r\n?/g, "\n");
 
-export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCursor }: CodePaneProps) {
+export function CodePane({ editor, missing, runMarks = null, isAsked, goTo, onThere, onCursor }: CodePaneProps) {
   const script = useEditorValue(editor, (state) => state.script);
   const part = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
@@ -60,14 +60,19 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
   const writing = useRef(false);
   /** The person did it here, so the cursor goes to what changed. */
   const isMine = useRef(false);
+  /** What changed is in sight already, so the step that is chosen with it does not have to be brought there. */
+  const isShown = useRef(false);
   const root = useRef<HTMLDivElement>(null);
   /** The step the cursor has just chosen: the text does not have to move to it. */
   const fromCode = useRef<string | null>(null);
+  const asked = useRef(isAsked);
   const tell = useRef(onCursor);
   tell.current = onCursor;
 
   const changed = useCallback((text: string) => {
-    if (flat(text) !== flat(editor.get().script.text)) editor.receive(text, "code");
+    const { script: now } = editor.get();
+    // The code editor writes all line breaks alike. That alone is no change a person made.
+    if (flat(text) !== flat(now.text)) editor.receive(typedInto(now, text), "code");
   }, [editor]);
 
   /** The value one is at: the one that is written in a field, or else the one with the cursor. */
@@ -91,7 +96,14 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
       const at = code.getPosition();
       tell.current(at && { line: at.lineNumber, column: at.column });
     };
+    // The copied editor puts a second quote behind every quote, also behind an apostrophe and before a word.
+    let quotes = "";
+    const setQuotes = (line: number, column: number) => {
+      const wanted = mayCloseQuotes(code.getModel()?.getLineContent(line) ?? "", column) ? "beforeWhitespace" : "never";
+      if (wanted !== quotes) code.updateOptions({ autoClosingQuotes: (quotes = wanted) });
+    };
     code.onDidChangeCursorPosition(({ position }) => {
+      setQuotes(position.lineNumber, position.column);
       clearTimeout(timer);
       timer = setTimeout(say, TELL_AFTER_MS);
       // Only a person moves the cursor to choose. A change from the canvas moves it, too.
@@ -116,8 +128,11 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
     code.onDidFocusEditorText(() => showsValue.current());
     code.onDidBlurEditorText(() => showsValue.current());
     code.updateOptions(LOOK(code));
+    const begins = code.getPosition();
+    if (begins) setQuotes(begins.lineNumber, begins.column);
     say();
     setView(code);
+    if (asked.current && (document.activeElement === null || document.activeElement === document.body)) code.focus();
   }, [editor]);
 
   useCodeTheme(view);
@@ -146,24 +161,28 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
     const now = model.getValue();
     const mine = isMine.current;
     isMine.current = false;
+    isShown.current = mine;
     writing.current = true;
     try {
       if (flat(now) !== flat(script.text)) {
-        const { start, end } = between(now, script.text);
+        const text = flat(script.text);
+        const { start, end } = between(now, text);
         const [from, to] = [model.getPositionAt(start), model.getPositionAt(now.length - end)];
-        // Two changes in one: what lies between them is written again, and the cursor in it would be anywhere.
+        // The letters that differ are not always those that were written: a line put before one that begins like it.
         const at = view.getPosition();
-        const isAmong = at !== null && at.lineNumber >= from.lineNumber && at.lineNumber <= to.lineNumber && from.lineNumber < to.lineNumber;
-        const stays = isAmong ? spotAfter(shown.current, script, { line: at.lineNumber, column: at.column }) : null;
+        const stays = at && spotAfter(shown.current, script, { line: at.lineNumber, column: at.column });
         view.pushUndoStop();
-        view.executeEdits("canvas", [{ range: { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column }, text: script.text.slice(start, script.text.length - end) }]);
+        view.executeEdits("canvas", [{ range: { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column }, text: text.slice(start, text.length - end) }]);
         view.pushUndoStop();
         if (mine) {
-          const spot = model.getPositionAt(endOfChange(script.text, start, script.text.length - end));
+          const spot = model.getPositionAt(endOfChange(text, start, text.length - end));
           view.setPosition(spot);
           view.revealLinesInCenterIfOutsideViewport(spot.lineNumber, spot.lineNumber);
           view.focus();
-        } else if (stays) view.setPosition({ lineNumber: stays.line, column: stays.column });
+        } else if (stays) {
+          const is = view.getPosition();
+          if (is?.lineNumber !== stays.line || is.column !== stays.column) view.setPosition({ lineNumber: stays.line, column: stays.column });
+        }
       }
     } finally {
       writing.current = false;
@@ -196,13 +215,14 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
     const [first] = linesOfIds(latest.current, chosen.length > 0 ? chosen : [part]);
     const isOwn = chosen.length === 1 && chosen[0] === fromCode.current;
     fromCode.current = null;
-    if (!view || !first || isOwn) return;
+    if (!view || !first || isOwn || isShown.current) return;
     // The cursor goes along while nobody writes here: that is where one goes on, and where the footer says one is.
     const step = view.hasTextFocus() ? null : findStep(latest.current, chosen[0] ?? "");
     const spot = step && spotOf(latest.current, step.text.from);
     if (spot) view.setPosition({ lineNumber: spot.line, column: spot.column });
     view.revealLinesInCenterIfOutsideViewport(first.from, first.to);
   }, [view, chosen, part]);
+  useEffect(() => void (isShown.current = false), [script]);
 
   useEffect(() => {
     if (!view || !goTo) return;
@@ -231,7 +251,7 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
   return (
     <div ref={root} className="wf-code" role="group" aria-label="Code" onKeyDownCapture={onKeyDownFirst}>
       <Suspense fallback={null}>
-        <CodeEditor value={script.text} onChange={changed} onReady={ready} height="100%" />
+        <CodeEditor value={flat(script.text)} onChange={changed} onReady={ready} height="100%" />
       </Suspense>
       {lock ? createPortal(<ProblemTip problem={lock} missing={missing} onAdd={() => here(editor.closeBlock)} />, tip)
         : runMarks && createPortal(<div className="wf-tip wf-tip--bad"><Icon name="CircleX" /><span>{runMarks.words}</span></div>, tip)}

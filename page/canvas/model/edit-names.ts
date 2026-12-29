@@ -244,6 +244,24 @@ function isFrom(script: Script, { step, ways, stays }: Source, home: Part, reade
   return false;
 }
 
+type Placed = Spot & { part: string };
+const placedIn = (script: Script): Placed[] => namesOf(script).map((spot) => ({ ...spot, part: partIdOf(spot.thing) }));
+
+/** The part in which another name is in the way of a new one for this name: two values would become one. `null` when none is. */
+export function inTheWay(script: Script, partId: string, from: string, to: string): Part | null {
+  const part = script.parts.find((one) => one.id === partId);
+  if (!part) return null;
+  const spots = placedIn(script);
+  const scope = scopeOf(script, part, from);
+  const own = part.kind === "def" && madeBy(part).has(from);
+  return script.parts.find((one) => {
+    if (own && one !== part) return false;
+    if (!spots.some((spot) => spot.name === to && spot.part === one.id)) return false;
+    // A function with a name of its own like that is not in the way, as long as it does not read this one, too.
+    return !(one.kind === "def" && !own && madeBy(one).has(to) && !(scope.has(one.id) && spots.some((spot) => spot.name === from && spot.part === one.id)));
+  }) ?? null;
+}
+
 /** Said below the canvas, which has room for 48 letters. */
 const renamed = (old: string, next: string, steps = 1): string => `Renamed ${old} to ${next}${steps < 2 ? "" : ` in ${steps} steps`}`;
 
@@ -256,8 +274,7 @@ export function renameName(script: Script, partId: string, from: string, to: str
   if (old === next) return unchanged(script, renamed(old, next));
 
   const scope = scopeOf(script, part, old);
-  const spots = namesOf(script).map((spot) => ({ ...spot, part: partIdOf(spot.thing) }));
-  const found = spots.filter((spot) => spot.name === old && scope.has(spot.part));
+  const found = placedIn(script).filter((spot) => spot.name === old && scope.has(spot.part));
   if (found.length === 0) return refuse(`${old} is not used here.`);
   const inside = script.parts.filter((one) => scope.has(one.id));
   // What is not understood may make the name, so it gets the benefit of the doubt.
@@ -265,13 +282,7 @@ export function renameName(script: Script, partId: string, from: string, to: str
     return refuse(`No step makes ${old}. It comes from outside the script, so its name can not be changed here.`);
   }
   const own = part.kind === "def" && madeBy(part).has(old);
-  const clash = script.parts.some((one) => {
-    if (own && one !== part) return false;
-    if (!spots.some((spot) => spot.name === next && spot.part === one.id)) return false;
-    // A function with a name of its own like that is not in the way, as long as it does not read this one, too.
-    return !(one.kind === "def" && !own && madeBy(one).has(next) && !(scope.has(one.id) && found.some((spot) => spot.part === one.id)));
-  });
-  if (clash) return refuse(`The name ${next} is used already. Two values would become one. Nothing was changed.`);
+  if (inTheWay(script, partId, old, next)) return refuse(`The name ${next} is used already. Two values would become one. Nothing was changed.`);
 
   const splices: Splice[] = found.map(({ span }) => ({ span, text: next }));
   // `f($n=5)` and `f n=5` say the name of what the function gets.

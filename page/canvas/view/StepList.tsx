@@ -38,6 +38,8 @@ export const isComposing = (event: KeyboardEvent): boolean => event.nativeEvent.
 const isStep = (row: ListRow): boolean => row.kind === "step" || row.kind === "draft";
 
 const nSteps = (count: number): string => (count === 1 ? "1 step" : `${count} steps`);
+/** Of what was found. Headings are only counted when no step was found. */
+const countOf = ({ count, headings }: Found): string => (count > 0 || headings === 0 ? nSteps(count) : headings === 1 ? "1 heading" : `${headings} headings`);
 
 export interface StepListProps {
   editor: CanvasEditor;
@@ -49,6 +51,8 @@ export interface StepListProps {
   canvas?: HTMLElement | null;
   /** Where the last run went wrong. */
   runMarks?: RunMarks | null;
+  /** Nothing is left to clear here: Escape leads back from the picture of the whole part. False when there is nothing to go back from. */
+  onBack?(): boolean;
   /** Gets what was found, for the canvas. */
   hits?: HitStore;
 }
@@ -56,7 +60,7 @@ export interface StepListProps {
 /** The commands that need a step and no canvas. */
 const OF_STEPS: ReadonlySet<CommandId> = new Set<CommandId>(["edit", "title", "above", "below", "group", "open", "pasteAbove"]);
 
-export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, runMarks = null, hits }: StepListProps) {
+export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, runMarks = null, onBack, hits }: StepListProps) {
   const partId = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
   const cursor = useEditorValue(editor, (state) => state.cursor);
@@ -170,7 +174,7 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, run
     if (event.key === "Enter") goHit(event.shiftKey ? -1 : 1);
     else if (event.key === "ArrowDown") goHit(1);
     else if (event.key === "ArrowUp") goHit(-1);
-    else if (event.key === "Escape") clear();
+    else if (event.key === "Escape") typed === "" && onBack?.() ? undefined : clear();
     else return;
     event.preventDefault();
     event.stopPropagation();
@@ -190,7 +194,8 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, run
     if (isComposing(event) || event.defaultPrevented) return;
     const isPlain = !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
     const run = found && isPlain && (event.key === "ArrowDown" || event.key === "ArrowUp") ? () => goHit(event.key === "ArrowDown" ? 1 : -1)
-      : found && isPlain && event.key === "Escape" ? clear
+      : isPlain && event.key === "Escape" && typed !== "" ? clear
+      : isPlain && event.key === "Escape" && onBack?.() ? () => undefined
       : stepKey(editor, event) ?? commandKey(event);
     if (!run) return;
     event.preventDefault();
@@ -216,7 +221,7 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, run
           onKeyDown={onFieldKey}
           autoComplete="off" autoCorrect="off" autoCapitalize="off" spellCheck={false}
         />
-        {found && <span className="wf-list__count" role="status">{hitAt < 0 ? nSteps(found.count) : `${hitAt + 1} of ${found.count}`}</span>}
+        {found && <span className="wf-list__count" role="status">{hitAt < 0 ? countOf(found) : `${hitAt + 1} of ${found.count}`}</span>}
         {typed !== "" && <button type="button" className="wf-list__clear" aria-label="Clear the search" title="Clear the search" onClick={clear}><Icon name="X" /></button>}
       </div>
       {found?.name && (

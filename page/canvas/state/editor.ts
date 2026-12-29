@@ -19,15 +19,16 @@ import {
 } from "../model/edit.ts";
 import type { NewWay } from "../model/edit.ts";
 import type { Ctx } from "../model/sentence.ts";
+import { findStep } from "../model/read.ts";
 import type { Place, Script } from "../model/types.ts";
 import { addingActions, newId } from "./adding.ts";
 import type { AddingActions } from "./adding.ts";
 import { createCore } from "./core.ts";
-import type { CoreOptions, From } from "./core.ts";
+import type { CoreOptions, From, LastGood } from "./core.ts";
 import { keep, unpack } from "./kept.ts";
 import type { Kept } from "./kept.ts";
 import { looked, markedIn } from "./outside.ts";
-import { partOf } from "./places.ts";
+import { nextTo, partOf } from "./places.ts";
 import type { PutKind } from "./statement.ts";
 import { stepActions } from "./steps.ts";
 import type { Clipboard, StepActions } from "./steps.ts";
@@ -66,7 +67,8 @@ export interface CanvasEditor extends
    * Left out, the editor has to guess which of the two it is. `code`: the person changed it in the code view;
    * it is handed on to `onChange` from here.
    */
-  receive(text: string, from?: From): void;
+  /** `over`: the script on which somebody else made it, when that is not the one that is there. */
+  receive(text: string, from?: From, over?: string | null): void;
   undo(): boolean;
   redo(): boolean;
   /** Takes back what somebody else did last. It asks nothing: whoever presses it has read what it is. */
@@ -119,8 +121,8 @@ export interface CanvasEditor extends
   closeBlock(): boolean;
   /** Since when the script can not be read, in milliseconds; `null` when it can, or when it was like this from the start. */
   brokenSince(): number | null;
-  /** Whether there was a script that could be read before this one, which can not. */
-  canGoBack(): boolean;
+  /** The version before the script could not be read any more; `null` when there was none. */
+  versionBefore(): LastGood | null;
   goBack(): boolean;
 
   addPart(kind: "def" | "on", name: string, params?: readonly string[]): boolean;
@@ -133,6 +135,8 @@ export interface CanvasEditor extends
   setList(open: boolean): void;
   /** Marks every step that makes or reads a name; `null` for none. */
   find(name: string | null): void;
+  /** Closes the field or the card for a new step that is open, as choosing something else does. What was typed is not lost. */
+  putAside(): void;
   /** Puts words into the footer, for something that could not be done. */
   say(text: string): void;
   /** Takes the words out of the footer. */
@@ -196,8 +200,8 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     ctx: core.ctx,
     setCatalog: one(core.setCatalog),
 
-    receive: one((text: string, from?: From) => {
-      core.receive(text, from);
+    receive: one((text: string, from?: From, over?: string | null) => {
+      core.receive(text, from, undefined, over);
       if (waiting !== null) restore(waiting);
     }),
     // What is just being typed is the last thing done: it is brought to an end, and taken back.
@@ -236,6 +240,7 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     openName: one(typing.openName),
     take: one((what?: string | number, then?: Then, seen?: ValueAt | null) => (state().adding ? adding.pick(what) : typing.take(what, then, seen))),
     leave: one(typing.leave),
+    putAside: one(typing.depart),
     keepTyped: one(typing.keepTyped),
     useNew: one(typing.useNew),
     cancel: one(() => typing.cancel() || adding.closeAdd()),
@@ -277,7 +282,18 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     setDescription: one((id: string, text: string | null) => put(id, "desc", text)),
     setMark: editStep((script, id, name: string, args: string | null) => setMark(script, id, name, args)),
 
-    unwrap: editStep(unwrap),
+    unwrap: one((id: string, options?: { way?: number; lose?: boolean }) => {
+      typing.depart();
+      const step = core.idNow(id);
+      const { script: before } = state();
+      const inside = (findStep(before, step)?.ways ?? []).flatMap((way) => way.list.items.map((item) => item.id));
+      // One had the block in hand, and goes on with what was in it.
+      const also = (after: Script) => {
+        const left = inside.filter((one) => findStep(after, one) !== null);
+        return { chosen: left.length > 0 ? left : [nextTo(before, [step])] };
+      };
+      return core.write((script) => unwrap(script, step, options), { also });
+    }),
     addWay: one((id: string, kind: NewWay, text?: string) => {
       const draft = state().unfinished.find((one) => one.id === id);
       if (draft) {
@@ -324,7 +340,7 @@ export function createEditor(options: EditorOptions): CanvasEditor {
       return true;
     }),
     brokenSince: () => core.lastGood()?.until ?? null,
-    canGoBack: () => core.lastGood() !== null,
+    versionBefore: core.lastGood,
     goBack: one(() => {
       const last = core.lastGood();
       if (last === null) return false;

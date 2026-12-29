@@ -164,7 +164,7 @@ function Part({ editor, ctx, step, field, label }: ValueFieldProps & { label: st
       <div className="wf-value-many__head">
         <KindButton editor={editor} ctx={ctx} at={at} kind={kindOf(field.text)}><Icon name={KIND_ICONS[whole.type]} size={14} />{whole.type === "list" ? "List" : "Object"}, {countOf(whole)}</KindButton>
         <span className="wf-value-space" />
-        <button type="button" className="wf-value-link" disabled={waits(state, step.id, field.key)} onClick={() => editor.startTyping(at, "panel")}>Edit as text</button>
+        <button type="button" className="wf-value-link" aria-disabled={waits(state, step.id, field.key) || undefined} onClick={() => waits(state, step.id, field.key) || editor.startTyping(at, "panel")}>Edit as text</button>
       </div>
       <Rows editor={editor} ctx={ctx} step={step.id} field={field.key} whole={field.text} path={[]} label={label} />
     </div>

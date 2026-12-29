@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { findStep } from "../model/read.ts";
 import { open } from "../state/testing.ts";
 import type { Opened } from "../state/testing.ts";
 import { stepKey } from "./step-keys.ts";
@@ -83,4 +84,18 @@ test("Home goes to the first step, past the first card and the heading above it"
   const empty = open("");
   press(empty, "Home");
   assert.deepEqual(empty.chosen(), ["main"]);
+});
+
+test("→ goes into a block, also into one in which nothing stands yet", () => {
+  const at = open("log 1\nif $a > 0\nendif\nlog 2\n");
+  at.editor.choose(at.id("if $a"));
+  press(at, "ArrowRight");
+  const { ways } = findStep(at.editor.get().script, at.id("if $a"))!;
+  assert.deepEqual(at.editor.get().adding?.place, { list: ways[0].list.id, at: 0 });
+  assert.equal(at.editor.get().notice, null);
+  // Where one way has a step, that is what one goes to.
+  const other = open("if $a > 0\nelse\n  log 1\nendif\n");
+  other.editor.choose(other.id("if $a"));
+  press(other, "ArrowRight");
+  assert.deepEqual(other.chosen(), ["log 1"]);
 });

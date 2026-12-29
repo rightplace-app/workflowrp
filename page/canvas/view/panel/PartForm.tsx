@@ -2,7 +2,7 @@
 import { useState } from "react";
 import { usesOfPart } from "../../model/edit.ts";
 import { inputsOf } from "../../model/names.ts";
-import { countSteps } from "../../model/read.ts";
+import { countSteps, walk } from "../../model/read.ts";
 import { problemsOfPart } from "../../model/problems.ts";
 import type { Ctx } from "../../model/sentence.ts";
 import type { Part } from "../../model/types.ts";
@@ -18,14 +18,13 @@ import { WAITS } from "../values/whole.ts";
 import { WordsField } from "../values/WordsField.tsx";
 import { CalledFrom } from "./Names.tsx";
 import { OtherMarks } from "./Notes.tsx";
-import { Pill, Section } from "./Section.tsx";
+import { GoRow, Pill, Section } from "./Section.tsx";
 import { nSteps } from "./shown.ts";
 
 const NONE: ReadonlySet<string> = new Set();
 
 export function PartForm({ editor, ctx, part }: { editor: CanvasEditor; ctx: Ctx; part: Part }) {
   const at = (key: string) => ({ step: part.id, key });
-  const isEmpty = countSteps(part) === 0;
   // Nothing in a script tells the two apart but that one of them comes first.
   const [first, second] = part.list.items;
   const next = part.kind === "main" && first?.type === "section" && second?.type === "section" ? second.text.split("\n")[0] : null;
@@ -39,7 +38,8 @@ export function PartForm({ editor, ctx, part }: { editor: CanvasEditor; ctx: Ctx
         {part.kind === "on" && <Sent ctx={ctx} part={part} />}
       </Section>
       {part.kind === "main" ? <Belongs editor={editor} ctx={ctx} /> : <CalledFrom editor={editor} ctx={ctx} part={part} />}
-      {part.kind === "def" && isEmpty && <Section><div className="wf-value-quiet">A function knows only what it gets, not the names of main.</div></Section>}
+      {part.kind === "def" && <GivesBack editor={editor} ctx={ctx} part={part} />}
+      {part.kind === "def" && <Section><div className="wf-value-quiet">A function knows only what it gets, not the names of main.</div></Section>}
       <OtherMarks marks={part.marks} known={NONE} />
     </>
   );
@@ -101,6 +101,22 @@ function Sent({ ctx, part }: { ctx: Ctx; part: Part }) {
       <Label text="What it gets" />
       <div className="wf-panel__given">{names.map((name) => <Pill key={name} name={name} />)}<span className="wf-value-quiet">{names.length === 1 ? "the value that is sent along" : "the values that are sent along"}</span></div>
     </div>
+  );
+}
+
+/** So many ends of a function are named, the others are counted. */
+const ENDS = 4;
+
+/** The steps with which it ends early or at its last line, and what the step that calls it gets there. */
+function GivesBack({ editor, ctx, part }: { editor: CanvasEditor; ctx: Ctx; part: Part }) {
+  const ends: string[] = [];
+  walk(part, (step) => void (step.kind === "return" && ends.push(step.id)));
+  if (ends.length === 0) return null;
+  return (
+    <Section title="Gives back">
+      {ends.slice(0, ENDS).map((id) => <GoRow key={id} editor={editor} ctx={ctx} id={id} />)}
+      {ends.length > ENDS && <div className="wf-panel__rest">and {nSteps(ends.length - ENDS)} more</div>}
+    </Section>
   );
 }
 

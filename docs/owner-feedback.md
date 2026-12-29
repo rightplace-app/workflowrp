@@ -51,4 +51,4 @@ a screenshot of nodes, they speak of the editor before. What is different now:
 | The Delete key in a function's own view took the whole function out of the script | done: only steps inside it |
 | `outline` miscounted text for a model with a bracket, an apostrophe or a `;` in it, and `with $a, $b` | done, four scripts added to the fixtures |
 | A backslash typed in Add Node is not escaped (`C:\new` gets a line break), and `$5 off` typed in a Log is read as code | left |
-| Steps in `while`, after `catch` in a `do`, and in a `with` block are not counted | left: `@robinpath/core` 0.40.0 leaves them out of its tree, so the nodes do not show them either; `outline` counts the same |
+| Steps in `while`, after `catch` in a `do`, and in a `with` block are not counted | done: the page reads the script itself now (`page/canvas/model/read.ts`) and shows these steps; `outline` has the same rules and counts them, too |

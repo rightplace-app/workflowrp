@@ -29,7 +29,7 @@ Two workflows can have the same name. Go on with the `id`, never with the name.
 
 1. `@rightplace/workflow.outline` with `{ "resourceId", "id" }` gives its parts without the script: `main` with the number of steps of the
    whole script, then each function and event with `kind`, `name`, `line` and `steps`. It is short: ask it first when the
-   question is what a workflow is made of. It reads line by line and does not say whether the script is right.
+   question is what a workflow is made of. It counts the steps as the page shows them, and does not say whether the script is right.
 2. `@rightplace/workflow.get` with `{ "resourceId", "id" }` gives the whole record with `script`. A script can be up to 1 MiB.
 
 Tell the person the workflow's name, what it is made of, and the lines that answer the question, with their line numbers.

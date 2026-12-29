@@ -6,6 +6,7 @@
 import { readingOrder } from "../layout/order.ts";
 import { findStep, placeOfStep, stepsOf } from "../model/read.ts";
 import type { StepPlace } from "../model/read.ts";
+import { placeNext } from "../state/drafts.ts";
 import type { CanvasEditor } from "../state/editor.ts";
 import { isMac, stepKeyOf } from "./canvas/keys.ts";
 import type { Pressed } from "./canvas/keys.ts";
@@ -47,7 +48,11 @@ export function stepKey(editor: CanvasEditor, event: Pressed, mac = isMac): (() 
         const next = at && inNextWay(at, folds);
         return () => void (next && editor.choose(next));
       }
-      return () => (folds.has(cursor) ? editor.unfold(cursor) : editor.chooseNext());
+      if (folds.has(cursor)) return () => editor.unfold(cursor);
+      // In a block with nothing in it there is only the place for its first step.
+      const place = placeNext(script, state.unfinished, cursor, folds);
+      const isInside = place !== null && at.step.ways[0].list.id === place.list && at.step.ways.every((way) => stepsOf(way.list).length === 0);
+      return () => void (isInside ? editor.openAdd(place) : editor.chooseNext());
     }
     case "all": return () => editor.chooseAll();
     case "copy": return () => void editor.copy();

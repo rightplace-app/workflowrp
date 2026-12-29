@@ -9,11 +9,11 @@ import type { CatalogStep } from "../model/catalog.ts";
 import { insert, purposeOf } from "../model/edit.ts";
 import { rootsOf } from "../model/edit-lines.ts";
 import { placeAfter, placeBefore } from "../model/identity.ts";
-import { findStep, listsOf } from "../model/read.ts";
+import { listsOf } from "../model/read.ts";
 import type { Place, Script } from "../model/types.ts";
 import { filled, resultFor, valuesFor } from "./beginning.ts";
 import type { Core } from "./core.ts";
-import { draftsAt, partedBy, placeBelow, putAmong } from "./drafts.ts";
+import { draftsAt, partedBy, placeNext, putAmong } from "./drafts.ts";
 import { nextGap } from "./fields.ts";
 import { exists, hold } from "./places.ts";
 import type { AddRow } from "./rows.ts";
@@ -22,7 +22,7 @@ import type { PutKind } from "./statement.ts";
 import type { EditorState, Unfinished, Unsaved } from "./types.ts";
 import type { Drafts, TypingActions } from "./typing.ts";
 import { editOf, heldAt, isSame, SAID, shown, statementOf } from "./values.ts";
-import { stoodOf, waitingId } from "./waiting.ts";
+import { LOCKED, stoodOf, waitingId } from "./waiting.ts";
 
 let last = 0;
 /** Never the id of a step: those begin with "s" and "n". */
@@ -60,8 +60,8 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
   };
   const others = (id: string): Unfinished[] => core.state().unfinished.filter((one) => one.id !== id);
 
-  /** The state when a step came into the script: it takes the place of the unfinished one everywhere. */
-  const arrived = (draft: Unfinished, key: string, after: Script, id: string | undefined): Partial<EditorState> => {
+  /** The state when a step came into the script: it takes the place of the unfinished one everywhere. `was`: all that were not finished before it came. */
+  const arrived = (draft: Unfinished, key: string, was: readonly Unfinished[], after: Script, id: string | undefined): Partial<EditorState> => {
     const { unfinished, unsaved, chosen, part } = core.state();
     const index = unfinished.findIndex((one) => one.id === draft.id);
     const rest = unfinished.filter((one) => one.id !== draft.id);
@@ -69,17 +69,17 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
     if (index >= 0) core.turn(draft.id, id);
     // The first words of a script are on the first card, so that is what one sees chosen.
     if (purposeOf(after)?.id === id) return { unfinished: rest, chosen: [after.parts[0].id] };
-    // Those that stood below it at the same place stand below it now, too. Of a block round steps they all stand above.
-    const next = index >= 0 ? unfinished[index + 1]?.id : draft.place.before;
-    const below = next === undefined || draft.around.length > 0 ? [] : unfinished.slice(unfinished.findIndex((one) => one.id === next));
-    const [here, behind] = [draftsAt(unfinished, placeBefore(after, id)!), placeAfter(after, id)!];
+    // Those that stood above it at the same place stand above it still, and those below it below. Of a block round steps they all stand above.
+    const here = draftsAt(was, draft.place);
+    const next = index >= 0 ? here[here.findIndex((one) => one.id === draft.id) + 1]?.id : draft.place.before;
+    const place: Place = { list: draft.place.list, at: draft.place.at, ...(next === undefined || draft.around.length > 0 ? {} : { before: next }) };
     const isPart = after.parts.some((one) => one.id === id);
     const opened = isPart ? after.parts.find((one) => one.id === id && id !== part) : undefined;
     if (opened) earlier = [id];
     // What waits in another field of it belongs to the statement that is there now, and that nobody else wrote.
     const desk = { ctx: core.ctx(), unfinished: rest };
     return {
-      unfinished: rest.map((one) => (here.includes(one) && below.includes(one) ? { ...one, place: behind } : one)),
+      unfinished: partedBy([id], after, place, was, rest),
       unsaved: unsaved.flatMap((one) => {
         if (one.at.step !== draft.id) return [one];
         const at = { ...one.at, step: id };
@@ -96,10 +96,11 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
   const finish = (draft: Unfinished, key = ""): string | null => {
     const edit = finishEdit(core.ctx(), draft);
     if (!edit.ok) return edit.why;
+    const was = core.state().unfinished;
     core.write(edit, {
       at: { step: draft.id, key },
       // Of steps that went into a function one still sees the step that calls it, and stays there.
-      also: (after, made) => arrived(draft, key, after, draft.around.length > 0 ? (made.find((id) => !after.parts.some((part) => part.id === id)) ?? made[0]) : made[0]),
+      also: (after, made) => arrived(draft, key, was, after, draft.around.length > 0 ? (made.find((id) => !after.parts.some((part) => part.id === id)) ?? made[0]) : made[0]),
     });
     // What was said about it stands above the step, so the step comes first. It is one thing to take back all the same.
     for (const about of SAID) {
@@ -124,7 +125,7 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
       }, { at: { step: id, key } });
       return null;
     }
-    if (core.isLocked()) return "The script can not be read right now. When it is repaired, press Enter here again.";
+    if (core.isLocked()) return LOCKED;
     const { ready, aside } = withoutRefused(entry, next, key);
     const { unsaved } = core.state();
     if (aside.length > 0) core.set({ unsaved: [...unsaved.filter((one) => !aside.some((other) => isSame(one.at, other.at))), ...aside] });
@@ -171,7 +172,7 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
     } else core.note(`Added “${entry.name}”`, { unfinished: putAmong(core.state().unfinished, [draft], place.before), chosen: [draft.id] });
     const [id] = core.state().chosen;
     if (then === "more") {
-      const next = placeBelow(core.state().script, core.state().unfinished, id);
+      const next = placeNext(core.state().script, core.state().unfinished, id);
       if (next) return openAdd(next);
     } else startGap(id);
     return true;
@@ -218,8 +219,7 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
 
   const openBelow = (id: string): boolean => {
     const { script, unfinished } = core.state();
-    const [way] = findStep(script, id)?.ways ?? [];
-    const place = way && way.list.items.length === 0 ? { list: way.list.id, at: 0 } : placeBelow(script, unfinished, id);
+    const place = placeNext(script, unfinished, id);
     return place !== null && openAdd(place);
   };
 
@@ -253,7 +253,7 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
       const { place } = adding;
       const was = core.state().unfinished;
       const done = core.write((script) => insert(script, place, row.text), { also: (after, made) => ({ unfinished: partedBy(made, after, place, was, core.state().unfinished), chosen: made }) });
-      const next = then === "more" && done ? placeBelow(core.state().script, core.state().unfinished, core.state().chosen.at(-1) ?? "") : null;
+      const next = then === "more" && done ? placeNext(core.state().script, core.state().unfinished, core.state().chosen.at(-1) ?? "") : null;
       return next ? openAdd(next) : done;
     },
 

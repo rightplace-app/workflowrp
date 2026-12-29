@@ -217,7 +217,7 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
       const all = held.every((one, index) => one === parted[index]) ? parted : held;
       return { unfinished: drafts.length === 0 ? all : putAmong(all, drafts.map((one) => ({ ...one, place: placeOf(after)(one) })), place.before), chosen: [...now] };
     };
-    return core.write((now) => move(now, steps, place), { also });
+    return core.write((now) => move(now, steps, place), { also, went: steps });
   };
 
   interface Taken { steps: string[]; text: string; left: number; chosen: readonly string[] }

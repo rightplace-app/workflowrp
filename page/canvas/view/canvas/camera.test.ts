@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bandOf, bringIn, firstView, goTo, isSeen, keepNear, keptView, nextZoom, resized, wholeView, withoutHole, zoomAt } from "./camera.ts";
+import { bandOf, bringIn, firstView, goTo, isSeen, keepNear, keptView, nextZoom, noFurther, READABLE, resized, stillReadable, wholeView, withoutHole, zoomAt } from "./camera.ts";
 
 const window = { w: 1000, h: 800 };
 /** So wide that nothing is in sight when its middle is. */
@@ -100,4 +100,32 @@ test("after Undo there is no empty half: neither above the first card nor below 
   assert.deepEqual([to(414), to(40), to(-500)], [40, 40, -500]);
   assert.equal(to(-3800), window.h - 50 - 4000);
   assert.deepEqual([to(-80, small), to(100, small)], [40, 100]);
+});
+
+test("below the note over a script that cannot be read the first card still has its room", () => {
+  const paper = { w: 660, h: 4000 };
+  assert.equal(withoutHole(at(0, 414), paper, window, 64).y, 104);
+  assert.equal(withoutHole(at(0, -500), paper, window, 64).y, -500);
+});
+
+test("the wheel leads to the first card and the last step and no further, and never makes a jump", () => {
+  const paper = { w: 660, h: 4000 };
+  const end = window.h - 50 - 4000;
+  const turn = (from: number, to: number) => noFurther(at(0, from), at(0, to), paper, window).y;
+  assert.deepEqual([turn(0, 30), turn(0, 300), turn(-3000, -3100), turn(-3000, -9999)], [30, 40, -3100, end]);
+  // One had gone to the last step, and it stands high in the window.
+  const low = end - 200;
+  assert.deepEqual([turn(low, low - 80), turn(low, low + 80), turn(low, low + 400)], [low, low + 80, low + 400]);
+  assert.deepEqual([turn(300, 380), turn(300, 200)], [300, 200]);
+  const nearer = zoomAt(at(0, 300), 1.5, 100, 100);
+  assert.deepEqual(noFurther(at(0, 300), nearer, paper, window), nearer, "larger and smaller: the point under the pointer stays");
+});
+
+test("while one writes the canvas gets no smaller than one can read, around the same point", () => {
+  const from = at(100, -300);
+  assert.deepEqual(stillReadable(from, zoomAt(from, 0.85, 200, 400)), zoomAt(from, 0.85, 200, 400));
+  const end = stillReadable(from, zoomAt(from, 0.5, 200, 400));
+  const wanted = zoomAt(from, READABLE, 200, 400);
+  assert.ok(end.zoom === READABLE && Math.abs(end.x - wanted.x) < 0.01 && Math.abs(end.y - wanted.y) < 0.01);
+  assert.deepEqual(stillReadable(end, zoomAt(end, 0.4, 0, 0)), end);
 });

@@ -127,8 +127,9 @@ export function joined(old: Elsewhere | null, before: Ctx, after: Ctx, who: Who,
     else steps.set(id, { ...one, at, who: bothOf(one.who, who) });
   }
   const next = { ...touched(old, who, at), steps };
-  // The same steps in the same words: a comment or an empty line, or something that was taken back.
-  return old && old.steps.size > 0 && steps.size === 0 ? null : next;
+  // The same steps in the same words: a comment or an empty line, or something that was taken back, or repaired.
+  const isBack = (old !== null && old.steps.size > 0) || before.script.text === after.script.text;
+  return isBack && steps.size === 0 ? null : next;
 }
 
 /** After something was done here. Without a mark there is nothing left to look at, and one goes on working. */

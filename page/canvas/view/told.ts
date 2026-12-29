@@ -37,6 +37,8 @@ export function toldOf(before: EditorState, now: EditorState): string | null {
     const isMove = now.notice.text.startsWith("Moved ") && now.script !== before.script;
     return (isMove && moved(before, now)) || now.notice.text;
   }
+  // The drag is over, in whatever way. "Esc puts it back" is not true any more.
+  if (!now.notice && before.notice?.text.startsWith("Moving ")) return "";
   if (now.part !== before.part) {
     const part = now.script.parts.find((one) => one.id === now.part);
     return part ? `${part.kind === "main" ? "The workflow itself" : part.name}, ${nSteps(countSteps(part))}` : null;

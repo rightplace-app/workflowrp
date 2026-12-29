@@ -25,8 +25,8 @@ import { sumOf } from "./sum.ts";
 import type { Begun, EditorState, Notice, Typing, Unfinished, Unsaved, ValueAt } from "./types.ts";
 import { heldAt, isSame, shown, statementOf } from "./values.ts";
 import type { Desk } from "./values.ts";
-import { carried, goneWords, isGone, lostWords, nameOf, stoodOf, told } from "./waiting.ts";
-import type { Moves } from "./waiting.ts";
+import { carried, goneWords, isCertain, isGone, lostWords, nameOf, stoodOf, told } from "./waiting.ts";
+import type { Carried, Moves } from "./waiting.ts";
 
 export interface CoreOptions {
   script: string;
@@ -63,6 +63,8 @@ export interface Writing {
   joined?: boolean;
   /** Which values get another place. Left out, it is told by what stands beside them. */
   moves?: Moves;
+  /** The steps that are moved. What stood beside them stays where it is. */
+  went?: readonly string[];
   /** One value that was typed or chosen: when nothing else comes of it, there is nothing to say below. */
   seen?: boolean;
 }
@@ -96,9 +98,10 @@ export interface Core {
   pin(place: Place): Pin;
   /** Takes in what was kept the last time. */
   adopt(kept: Pick<EditorState, "folds" | "unfinished" | "unsaved" | "begun">): void;
-  receive(text: string, from?: From, label?: string): void;
-  /** The last script that could be read, while the one that is there can not. */
-  lastGood(): { text: string; until: number } | null;
+  /** `over`: the script on which somebody else made this one, when that is not the one that is there. */
+  receive(text: string, from?: From, label?: string, over?: string | null): void;
+  /** What one can go back to while the script can not be read. */
+  lastGood(): LastGood | null;
   /** `sure`: a change that was made elsewhere is taken back without asking first. */
   undo(sure?: boolean): boolean;
   redo(): boolean;
@@ -112,6 +115,9 @@ export interface Core {
   setPanel(open: boolean): void;
   setCatalog(catalog: Catalog): void;
 }
+
+/** A script that could be read. `until`: when it stopped being the one that is there. `others`: somebody else has changed the script since, and that would go, too. */
+export interface LastGood { text: string; until: number; others: boolean }
 
 /** So long after another one took its place a script may still come back from the disk. */
 const LATE = 10_000;
@@ -247,36 +253,43 @@ export function createCore(options: CoreOptions): Core {
     ...(good ? { waits: { memo: memoOf(good.script), part: good.part, at: good.until } } : {}),
   });
   const labels = (): Partial<EditorState> => ({ undo: history.past.at(-1)?.label ?? null, redo: history.future[0]?.label ?? null });
-  const record = (label: string, by: Entry["by"], before: Moment): void => {
-    history = added(history, { label, by, before, after: momentOf() });
+  const record = (label: string, by: Entry["by"], before: Moment, isAlone = false): void => {
+    history = added(history, { label, by, before, after: momentOf(), ...(isAlone ? { isAlone } : {}) });
     // "Undo" beside the words about an older thing would now mean this one.
     set({ ...labels(), notice: null, ...(by === "elsewhere" ? {} : { elsewhere: settled(state.elsewhere, readable()) }) });
   };
 
   /* -------------------------------------------- holding on to the steps */
 
+  /** Whether somebody else wrote into the step what waits here to be written. Then there is nothing to choose between. */
+  const isWritten = (there: Desk, { one, is }: Pick<Carried<Typing | Unsaved>, "one" | "is">): boolean => {
+    const held = is === "changed" && isCertain(one) ? heldAt(there, one.at) : null;
+    return held !== null && one.text !== "" && shown(held) === one.text;
+  };
+
   /** The value that is being typed, for a new script. What is typed stays; whether it may be written is another matter. */
   const typingFor = (typing: Typing | null, was: Desk | null, there: Desk, moves?: Moves): Typing | null => {
     if (!typing) return null;
     const { one, is } = carried(typing, was, there, moves);
+    if (!typing.fresh && isWritten(there, { one, is })) return { ...one, statement: statementOf(there, one.at)!, was: heldAt(there, one.at)!.text, stood: stoodOf(there, one.at), outside: null };
     if (!typing.fresh) return { ...one, outside: is === "right" ? null : is === "gone" ? "gone" : "changed" };
     const [held, statement] = is === "gone" ? [null, null] : [heldAt(there, one.at), statementOf(there, one.at)];
     return held && statement !== null ? { ...one, statement, was: held.text, text: shown(held), stood: stoodOf(there, one.at) } : null;
   };
 
-  const draftFor = (before: Script, after: Script) => (one: Unfinished): Unfinished => {
+  const draftFor = (before: Script, after: Script, went?: readonly string[]) => (one: Unfinished): Unfinished => {
     const around = one.around.length === 0 ? one.around : heldBetween(before, after, one.around);
-    const place = (around.length > 0 && placeBefore(after, around[0])) || hold(before, one.place, after);
+    const place = (around.length > 0 && placeBefore(after, around[0])) || hold(before, one.place, after, went);
     return isEqual(around, one.around) && place.list === one.place.list && place.at === one.place.at ? one : { ...one, place, around };
   };
 
   const pins = new Set<{ place: Place }>();
   /** The places that wait for something: an answer of the clipboard, or that one goes on writing. */
-  const carryPlaces = (before: Script, after: Script): void => {
-    for (const pin of pins) pin.place = hold(before, pin.place, after);
+  const carryPlaces = (before: Script, after: Script, went?: readonly string[]): void => {
+    for (const pin of pins) pin.place = hold(before, pin.place, after, went);
     set({
-      ...(state.adding ? { adding: { ...state.adding, place: hold(before, state.adding.place, after) } } : {}),
-      ...(state.begun.length > 0 ? { begun: state.begun.map((one): Begun => ({ ...one, place: hold(before, one.place, after) })) } : {}),
+      ...(state.adding ? { adding: { ...state.adding, place: hold(before, state.adding.place, after, went) } } : {}),
+      ...(state.begun.length > 0 ? { begun: state.begun.map((one): Begun => ({ ...one, place: hold(before, one.place, after, went) })) } : {}),
     });
   };
 
@@ -285,19 +298,21 @@ export function createCore(options: CoreOptions): Core {
    * already; `was` is what there was before. A text that loses its step goes with it when the person did that
    * here. When somebody else did, it stays, and `gone` tells of it.
    */
-  const carry = (was: Desk, isHere: boolean, drops = false, moves?: Moves): Unsaved[] => {
+  const carry = (was: Desk, isHere: boolean, drops = false, moves?: Moves, went?: readonly string[]): Unsaved[] => {
     const { script: before } = was.ctx;
     const after = state.script;
     const lists = listsOf(after);
     const kept = drops ? state.unfinished.filter((one) => lists.has(one.place.list)) : state.unfinished;
-    set({ unfinished: inOrder(inOrder(kept).map(draftFor(before, after))), ...(after.parts.some((part) => part.id === state.part) ? {} : { part: after.parts[0].id }) });
-    carryPlaces(before, after);
+    set({ unfinished: inOrder(inOrder(kept).map(draftFor(before, after, went))), ...(after.parts.some((part) => part.id === state.part) ? {} : { part: after.parts[0].id }) });
+    carryPlaces(before, after, went);
     const there = desk();
     const gone: Unsaved[] = [];
     const unsaved = state.unsaved.flatMap((one): Unsaved[] => {
       const next = carried(one, isHere ? was : null, there, moves);
       const isNew = next.is === "gone" && !isGone(was, one);
       if (isNew) gone.push(one);
+      // Somebody else wrote the very same there: nothing is left to save.
+      if (!isHere && isWritten(there, next)) return [];
       return isNew && isHere ? [] : [told(next)];
     });
     set({ chosen: state.chosen.filter((id) => exists(after, state.unfinished, id)), unsaved, typing: typingFor(state.typing, isHere ? was : null, there, moves) });
@@ -323,7 +338,7 @@ export function createCore(options: CoreOptions): Core {
     return lock !== null;
   };
 
-  const write: Core["write"] = (what, { also, drops, label, at, moves, joined, seen = false } = {}) => {
+  const write: Core["write"] = (what, { also, drops, label, at, moves, went, joined, seen = false } = {}) => {
     if (isLocked()) return false;
     const edit = typeof what === "function" ? what(state.script) : what;
     if (!edit.ok) {
@@ -336,7 +351,7 @@ export function createCore(options: CoreOptions): Core {
     if (at) set({ unsaved: state.unsaved.filter((one) => !isSame(one.at, at)) });
     if (edit.text !== old.text) set({ script: follow(old, readScript(edit.text), edit) });
     // Two values that say the same can change places, too: only what waits there to be saved shows it.
-    if (edit.text !== old.text || moves) carry(was, true, drops, moves);
+    if (edit.text !== old.text || moves) carry(was, true, drops, moves, went);
     const things = thingsOf(state.script);
     const made = edit.made.flatMap((from) => things.find((thing) => thing.lines.from === from)?.id ?? []);
     set(also?.(state.script, made) ?? {});
@@ -375,7 +390,7 @@ export function createCore(options: CoreOptions): Core {
 
   /* ------------------------------------------------ from the page */
 
-  const receive = (text: string, from: From = "page", label?: string): void => {
+  const receive = (text: string, from: From = "page", label?: string, over: string | null = null): void => {
     if (text === state.script.text) {
       if (from === "code") return;
       answered = Math.max(answered, known.get(keyOf(text))?.order ?? 0);
@@ -387,9 +402,12 @@ export function createCore(options: CoreOptions): Core {
       const before = momentOf();
       const old = good ?? { script: state.script, part: state.part, until: now() };
       const { elsewhere } = state;
-      const ctxBefore = deskOf(old.script, state.unfinished).ctx;
       const was = deskOf(old.script, state.unfinished);
-      const read = follow(old.script, readScript(text));
+      // What the person had changed since is not the work of whoever wrote this one: it is compared with the script it was made on.
+      const made = over === null ? null : readScript(over);
+      const ground = made && lockOf(made) === null ? follow(old.script, made) : old.script;
+      const ctxBefore = deskOf(ground, state.unfinished).ctx;
+      const read = follow(ground, readScript(text));
       let gone: Unsaved[] = [];
       if (lockOf(read) !== null) {
         // Half of a block is typed in the code, or somebody left it broken. Nothing lets go of its step meanwhile.
@@ -407,7 +425,7 @@ export function createCore(options: CoreOptions): Core {
         const isKnown = lockOf(old.script) === null && good === null;
         set({ elsewhere: isKnown ? joined(elsewhere, ctxBefore, ctxNow(), who, now()) : touched(elsewhere, who, now()) });
       }
-      record(label ?? (from === "code" ? "Change in the code" : "Change made elsewhere"), from === "code" ? "code" : "elsewhere", before);
+      record(label ?? (from === "code" ? "Change in the code" : "Change made elsewhere"), from === "code" ? "code" : "elsewhere", before, label !== undefined);
       if (gone.length > 0) say(goneWords(gone.map(({ text: typed, at }) => ({ text: typed, isStep: !exists(state.script, state.unfinished, at.step) }))));
       if (from !== "code") handed = text;
     });
@@ -477,13 +495,23 @@ export function createCore(options: CoreOptions): Core {
     return true;
   };
 
+  const lastGood = (): LastGood | null => {
+    if (!good) return null;
+    // Where it stopped to be readable: from there on every moment waits on the last good one.
+    const at = history.past.findLastIndex(({ before }) => before.waits === undefined);
+    const entry = history.past[at] as Entry | undefined;
+    // While a line is typed in the code it can be read for a moment again and again, half as it is. One goes back to where it was not begun.
+    const text = entry?.by === "code" ? entry.before.memo.text : good.script.text;
+    return { text, until: good.until, others: at >= 0 && history.past.slice(at).some(({ by }) => by === "elsewhere") };
+  };
+
   return {
     state: () => state,
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    act, set, ctx: ctxNow, desk, say, isLocked, lastGood: () => (good ? { text: good.script.text, until: good.until } : null), readable, write, note, forget, receive, undo, redo, takeBack, lastDone: () => history.past.at(-1) ?? null,
+    act, set, ctx: ctxNow, desk, say, isLocked, lastGood, readable, write, note, forget, receive, undo, redo, takeBack, lastDone: () => history.past.at(-1) ?? null,
     pin(place) {
       const pin = { place };
       pins.add(pin);

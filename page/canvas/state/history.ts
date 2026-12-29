@@ -32,6 +32,8 @@ export interface Entry {
   by: "canvas" | "code" | "elsewhere";
   before: Moment;
   after: Moment;
+  /** One press did it in the code. It is no typing, and does not go together with the letters before it. */
+  isAlone?: boolean;
 }
 
 export interface History { past: readonly Entry[]; future: readonly Entry[] }
@@ -84,7 +86,7 @@ export function added({ past }: History, entry: Entry): History {
   const last = past.at(-1);
   // Typing in the code comes letter by letter, and an agent writes many times. As long as the one goes on
   // at one place, and nobody here did anything while the other was at work, it is one thing.
-  if (last && last.by === entry.by && isSameWaiting(last.after, entry.before) && (entry.by === "elsewhere" || (entry.by === "code" && last.after.memo.text === entry.before.memo.text && touches(last, entry)))) {
+  if (last && last.by === entry.by && !last.isAlone && !entry.isAlone && isSameWaiting(last.after, entry.before) && (entry.by === "elsewhere" || (entry.by === "code" && last.after.memo.text === entry.before.memo.text && touches(last, entry)))) {
     const both = { ...entry, before: last.before };
     // Letters that were typed and taken away again: there is nothing to go back to.
     const isNothing = both.before.memo.text === both.after.memo.text && isSameWaiting(both.before, both.after);

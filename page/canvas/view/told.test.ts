@@ -45,3 +45,11 @@ test("folding, choosing several and another part are said, one other step that i
   assert.equal(said(() => editor.setList(true)), "Step list opened");
   assert.equal(said(() => editor.find("$a")), null);
 });
+
+test("what was said while something was dragged is not true any more when the drag is over", () => {
+  const { editor, said } = opened("log 1\nlog 2\n");
+  editor.say("Moving step 2. Esc puts it back");
+  assert.equal(said(() => editor.hush()), "");
+  editor.say("Nothing to undo");
+  assert.equal(said(() => editor.hush()), null);
+});

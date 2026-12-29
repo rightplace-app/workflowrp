@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { Button, useConfirm, useToast } from "@rightplace/ui";
 import {
   getAppletUiState, setAppletUiState, useAppletQuery, useSidebarHost, type AppletCtx, type SidebarAction, type SidebarHostMenuItem,
@@ -13,8 +13,10 @@ import { setParts, setWorkflows, type CanvasViews } from "./lib/canvas-views.js"
 import { useCanvasViews } from "./lib/use-canvas-views.js";
 import { copyWorkflowContext, placeOf, type ChosenSteps } from "./lib/copy-context.js";
 import { CopyContextIcon } from "./lib/CopyContextIcon.js";
+import { isHeld, onHeld } from "./lib/draft.ts";
 import { useEditorView } from "./lib/use-editor-view.js";
 import { useRunner } from "./lib/use-runner.js";
+import { draftKey } from "./lib/use-workflow-draft.js";
 import { readScript } from "./canvas/model/read.ts";
 import { buildWorkflowSidebarModel, LIST_BLOCK, NEW_WORKFLOW, readRowId } from "./lib/workflow-host-sidebar.js";
 import { MAIN, partsOf, type Part } from "./lib/workflow-parts.js";
@@ -33,19 +35,22 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
   const [openId, keepOpenId] = useOpenWorkflow(ctx);
   const [view, keepView] = useEditorView(ctx);
   const views = useCanvasViews(ctx);
-  const runner = useRunner(ctx, rows);
+  const runner = useRunner(ctx, rows, openId ?? null);
   const [naming, setNaming] = useState<"new" | WorkflowRow | null>(null);
   /** The part of the open workflow that is shown. */
   const [part, setPart] = useState(MAIN.id);
   /** A function or event the menu of a workflow asked for. The editor of that workflow makes it, as soon as it is there. */
   const [newPart, setNewPart] = useState<{ workflow: string; kind: NewPart } | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const { parts, keepParts } = useParts(methods, rows, expanded, openId ?? null, views);
+  const { parts, broken, keepParts } = useParts(methods, rows, expanded, openId ?? null, views);
   /** A click on a workflow's row also turns it open or closed; the one that opened it leaves it open. */
   const justOpened = useRef<{ id: string; at: number } | null>(null);
   const flushOpen = useRef<(() => Promise<void>) | null>(null);
   /** Made here and not in the list yet. */
   const justMade = useRef<string | null>(null);
+  /** The open workflow, once it was in the list. */
+  const wasThere = useRef<string | null>(null);
+  const unsaved = useHeld(ctx, rows);
 
   const setOpenId = useCallback((id: string | null, next: string = MAIN.id) => {
     keepOpenId(id);
@@ -66,12 +71,14 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
     views.change(setWorkflows(new Set([...rows.map((row) => row.id), ...(justMade.current ? [justMade.current] : [])])), { stored: true });
   }, [views, rows]);
 
-  // Keep something open: the kept workflow, else the newest one.
+  // Keep something open: the kept workflow, else the newest one. One that was deleted elsewhere while somebody
+  // was at work in it stays: it says so itself, and gives back what was typed.
   useEffect(() => {
     if (openId === undefined || !rows) return;
     const listed = rows.some((row) => row.id === openId);
     if (listed && justMade.current === openId) justMade.current = null;
-    if (listed || (openId !== null && openId === justMade.current)) return;
+    if (listed) wasThere.current = openId;
+    if (listed || (openId !== null && openId === wasThere.current) || (openId !== null && openId === justMade.current)) return;
     const next = rows[0]?.id ?? null;
     if (next !== openId) setOpenId(next);
   }, [rows, openId, setOpenId]);
@@ -99,7 +106,9 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
   };
   const change = async (row: WorkflowRow, details: Details) => {
     if (row.id === openId) await flushOpen.current?.();
-    if (details.name !== row.name || details.description !== row.description) await methods.update(row.id, details);
+    // Only what was changed: somebody else may have written the other one while the window was open.
+    const changed = { ...(details.name === row.name ? {} : { name: details.name }), ...(details.description === row.description ? {} : { description: details.description }) };
+    if (Object.keys(changed).length > 0) await methods.update(row.id, changed);
     setNaming(null);
   };
   const remove = async (row: WorkflowRow) => {
@@ -129,6 +138,15 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
       toast({ title: "Not copied", message: messageOf(failed), severity: "error" });
     }
   };
+  const copyText = async (text: string) => {
+    try {
+      if (!ctx.sdk.clipboard) throw new Error("This page cannot use the clipboard.");
+      await ctx.sdk.clipboard.write(text);
+      toast({ title: "Script copied", message: "Paste it into a new workflow, or keep it in a file.", severity: "success" });
+    } catch (failed) {
+      toast({ title: "Not copied", message: messageOf(failed), severity: "error" });
+    }
+  };
   const menuOf = (row: WorkflowRow): SidebarHostMenuItem[] => [
     { label: "New function", icon: SquareFunction, onAction: () => begin(row, "function") },
     { label: "New event", icon: Zap, onAction: () => begin(row, "event") },
@@ -142,8 +160,8 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
 
   const features = ctx.sdk.workspaces?.capabilities?.sidebarFeatures ?? NO_FEATURES;
   const model = useMemo(
-    () => buildWorkflowSidebarModel({ rows, failed: Boolean(error), openId: openId ?? null, openPart: part, parts, expanded, place, features }),
-    [rows, error, openId, part, parts, expanded, place, features],
+    () => buildWorkflowSidebarModel({ rows, failed: Boolean(error), openId: openId ?? null, openPart: part, parts, broken, unsaved, expanded, place, features }),
+    [rows, error, openId, part, parts, broken, unsaved, expanded, place, features],
   );
   const { hostSidebar } = useSidebarHost({
     ctx,
@@ -176,6 +194,8 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
           openId={openId ?? null}
           openPart={part}
           parts={parts[openId ?? ""] ?? [MAIN]}
+          broken={broken}
+          unsaved={unsaved}
           resourceId={ctx.resourceId}
           onOpen={open}
           onNew={() => setNaming("new")}
@@ -202,6 +222,8 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
             runner={runner}
             newPart={newPart?.workflow === openId ? newPart.kind : null}
             onNewPart={() => setNewPart(null)}
+            onCopyText={(text) => void copyText(text)}
+            onClose={() => setOpenId(rows[0]?.id ?? null)}
           />
         ) : !rows && error ? (
           <p className="page-workflow__message" role="alert">The workflows could not be read: {messageOf(error)}</p>
@@ -246,6 +268,8 @@ function useOpenWorkflow(ctx: AppletCtx): [string | null | undefined, (id: strin
 /** The parts of the workflows whose rows are turned open. The open workflow's come from its editor. */
 function useParts(methods: Api, rows: WorkflowRow[] | undefined, expanded: ReadonlySet<string>, openId: string | null, views: CanvasViews | undefined) {
   const [parts, setAll] = useState<Readonly<Record<string, Part[]>>>({});
+  /** The workflows whose script cannot be read, as far as this page looked into them. */
+  const [broken, setBroken] = useState<ReadonlySet<string>>(new Set());
   const read = useRef(new Map<string, number>());
   const known = useRef<Record<string, Part[]>>({});
   const keepParts = useCallback((id: string, found: Part[], readable = true) => {
@@ -254,6 +278,7 @@ function useParts(methods: Api, rows: WorkflowRow[] | undefined, expanded: Reado
       known.current[id] = found;
     }
     setAll((now) => ({ ...now, [id]: found }));
+    setBroken((now) => (now.has(id) !== readable ? now : new Set(readable ? [...now].filter((other) => other !== id) : [...now, id])));
   }, [views]);
   useEffect(() => {
     if (!views) return;
@@ -269,7 +294,13 @@ function useParts(methods: Api, rows: WorkflowRow[] | undefined, expanded: Reado
       );
     }
   }, [methods, rows, expanded, openId, views, keepParts]);
-  return { parts, keepParts };
+  return { parts, broken, keepParts };
+}
+
+/** The workflows with something that could not be saved when they were left. It waits until they are opened again. */
+function useHeld(ctx: AppletCtx, rows: WorkflowRow[] | undefined): ReadonlySet<string> {
+  const held = useSyncExternalStore(onHeld, () => (rows ?? []).filter((row) => isHeld(draftKey(ctx, row.id))).map((row) => row.id).join(" "));
+  return useMemo(() => new Set(held.split(" ").filter(Boolean)), [held]);
 }
 
 function useOwnMenu(hostSidebar: boolean, possible: boolean): boolean {

@@ -766,10 +766,10 @@ test("the missing end of a block is added with one press, and what waited for it
   const step = id("log 1");
   editor.choose(step);
   editor.receive(lines("if $a > 1", "  log 1", "log 2"), "elsewhere");
-  assert.equal(editor.canGoBack(), true);
+  assert.notEqual(editor.versionBefore(), null);
   assert.equal(editor.closeBlock(), true);
   assert.equal(text(), lines("if $a > 1", "  log 1", "endif", "log 2"));
-  assert.deepEqual([editor.get().chosen, out.length, editor.canGoBack(), editor.closeBlock()], [[step], 1, false, false]);
+  assert.deepEqual([editor.get().chosen, out.length, editor.versionBefore(), editor.closeBlock()], [[step], 1, null, false]);
   editor.undo();
   assert.equal(text(), lines("if $a > 1", "  log 1", "log 2"), "and it can be taken back");
 });
@@ -781,7 +781,35 @@ test("back to the last script that could be read, but only when there was one", 
   assert.equal(editor.goBack(), true);
   assert.equal(text(), lines("if $a > 1", "  log 1", "endif"));
   assert.equal(editor.goBack(), false);
-  assert.equal(open(["if $a > 1", "  log 1"]).editor.canGoBack(), false);
+  assert.equal(open(["if $a > 1", "  log 1"]).editor.versionBefore(), null);
+});
+
+test("back to the version from before the line that is typed now, and it says when somebody else's change goes, too", () => {
+  const { editor, text } = open(["log 1", "log 2"]);
+  const typed = "if $a == 0";
+  for (let at = 1; at <= typed.length; at++) editor.receive(lines("log 1", typed.slice(0, at), "log 2"), "code");
+  assert.deepEqual([editor.versionBefore()?.text, editor.versionBefore()?.others], [lines("log 1", "log 2"), false]);
+  editor.goBack();
+  assert.equal(text(), lines("log 1", "log 2"));
+  editor.undo();
+  assert.equal(text(), lines("log 1", typed, "log 2"), "the half line comes back");
+  editor.receive(lines("log 1", typed, "log 3"), "elsewhere");
+  assert.equal(editor.versionBefore()?.others, true);
+  // What somebody else broke goes back to what it was before that.
+  const other = open(["log 1"]).editor;
+  other.receive(lines("log 2"), "elsewhere");
+  other.receive(lines("if $a", "  log 2"), "elsewhere");
+  assert.deepEqual([other.versionBefore()?.text, other.versionBefore()?.others], [lines("log 2"), true]);
+});
+
+test("the steps that are taken out of a block are chosen, so that one goes on with them", () => {
+  const { editor, id, chosen } = open(["log 1", "if $a > 1", "  log 2", "  log 3", "endif", "log 4"]);
+  editor.choose(id("if $a"));
+  assert.ok(editor.unwrap(id("if $a")));
+  assert.deepEqual(chosen(), ["log 2", "log 3"]);
+  const empty = open(["do", "enddo", "log 4"]);
+  assert.ok(empty.editor.unwrap(empty.id("do")));
+  assert.deepEqual(empty.chosen(), ["log 4"]);
 });
 
 /* ------------------------------------------- one value inside of another */

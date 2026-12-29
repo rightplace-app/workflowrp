@@ -2,6 +2,7 @@
 // comes first, and can be pressed; what only tells something stands behind it.
 import { fixesOf } from "../canvas/layout/fixes.ts";
 import { inPart, numbersOf } from "../canvas/model/names.ts";
+import { problemCount } from "../canvas/model/problems.ts";
 import type { Ctx } from "../canvas/model/sentence.ts";
 import { notFinished, notSaved, whyNotSaved } from "../canvas/state/editor.ts";
 import { markedIn, outsideWords } from "../canvas/state/outside.ts";
@@ -67,7 +68,7 @@ export function footerItems(state: EditorState, ctx: Ctx, cursor: { line: number
   const items: FooterItem[] = [];
   if (failed !== null) items.push(item(failed || "The workflow could not be saved", { tone: "attention", icon: "TriangleAlert" }), item("Try again", { id: "retry" }));
   const lock = script.problems.find((problem) => problem.locks);
-  if (lock) items.push(item(`1 problem, line ${lock.line}: the script cannot be read`, { id: "problem", tone: "attention", icon: "TriangleAlert", title: lock.text }));
+  if (lock) items.push(item(`${problemCount(script)}, line ${lock.line}: the script cannot be read`, { id: "problem", tone: "attention", icon: "TriangleAlert", title: lock.text }));
   const unsaved = notSaved(state);
   if (unsaved) items.push(item(unsaved, { id: "unsaved", tone: "attention", icon: "TriangleAlert", title: whyNotSaved(state) }));
   const unfinished = notFinished(state);

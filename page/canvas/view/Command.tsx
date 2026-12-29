@@ -165,11 +165,11 @@ function Shown({ row, ctx, part }: { row: Row; ctx: Ctx; part: string }): ReactN
       </>
     );
     case "do": {
-      const { icon: Picture, words, about, keys } = row.command;
+      const { icon: Picture, words, about, why, keys } = row.command;
       return (
         <>
           {Picture ? <Picture className="wf-icon" size={16} strokeWidth={1.75} aria-hidden="true" /> : <span className="wf-command__no-icon" />}
-          <span className="wf-command__words">{words}</span>
+          <span className="wf-command__words">{words}{why && <span className="wf-command__why">{why}</span>}</span>
           {about && <span className="wf-command__quiet">{about}</span>}
           {keys && <span className="wf-command__quiet wf-command__key">{keys}</span>}
         </>

@@ -68,6 +68,19 @@ export function mapMarks(layout: Layout, scale: MapScale, ids: Iterable<string>)
   return path;
 }
 
+/** How wide the strip at the left edge is in which a mark stands for what somebody else changed. */
+const TICK = 4;
+
+/** A mark at the left edge for each of these, at its height. The card itself keeps its colour: a change by others is nothing that is wrong. */
+export function mapTicks(layout: Layout, { sy }: MapScale, ids: Iterable<string>): string {
+  let path = "";
+  for (const id of ids) {
+    const box = layout.boxOf(id);
+    if (box) path += rect({ x: 1, y: PAD + (box.y + (box.kind === "set" ? box.rows.find((one) => one.id === id)?.y ?? 0 : 0)) * sy, w: TICK, h: 3 });
+  }
+  return path;
+}
+
 /** The boxes in which something is left to do. A folded block says it for what is in it. */
 export const mapToDo = (layout: Layout): string[] => layout.boxes.flatMap((box) => {
   if (box.kind === "set") return box.rows.flatMap((row) => (row.fix ? [row.id] : []));

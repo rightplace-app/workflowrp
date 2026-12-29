@@ -277,8 +277,18 @@ function match(r: Reading): void {
   }
   while (stack.length > 0) cutOff(rows.length);
   wrong.sort((a, b) => a.row - b.row);
-  wrong.forEach((block, index) => unclosed(r, block, index < 5));
+  // From the inside out, and no block is named twice: when two are open, one missing end can not be the reason for both.
+  const named = new Set<Block>();
+  const guilty = wrong.map((block) => block);
+  for (let index = Math.min(wrong.length, SEARCHED) - 1; index >= 0; index--) {
+    guilty[index] = guiltyOf(r, wrong[index], named);
+    named.add(guilty[index]);
+  }
+  wrong.forEach((block, index) => unclosed(r, block, guilty[index]));
 }
+
+/** For so many blocks without an end one looks which of them is meant. The others are named as they are. */
+const SEARCHED = 5;
 
 /** `repeat 3 with …`, the loop. */
 const isLoop = (tokens: Token[], block: Block | undefined): boolean => block?.word === "with" && tokens[block.at].word === "repeat";
@@ -304,8 +314,7 @@ function stray(r: Reading, row: number, why: string): void {
   report(r, token.from, token.to, (line) => `The "${token.word}" of line ${line} ${why}.`);
 }
 
-function unclosed(r: Reading, block: Block, search: boolean): void {
-  const guilty = search ? guiltyOf(r, block) : block;
+function unclosed(r: Reading, block: Block, guilty: Block): void {
   const row = r.rows[guilty.row];
   const token = r.tokens[guilty.at];
   const end = CLOSERS.get(block.word)!;
@@ -323,10 +332,10 @@ function unclosed(r: Reading, block: Block, search: boolean): void {
  * An `endif` always closes the last `if`. So when the end of an inner block is missing, the outer one is
  * left over. Where the end words stand tells which one was meant.
  */
-function guiltyOf(r: Reading, block: Block): Block {
+function guiltyOf(r: Reading, block: Block, named: ReadonlySet<Block>): Block {
   let guilty = block;
   for (const inner of r.blocks.values()) {
-    if (inner.word !== block.word || !inner.closed || inner.row <= guilty.row || inner.end > block.end) continue;
+    if (inner.word !== block.word || !inner.closed || named.has(inner) || inner.row <= guilty.row || inner.end > block.end) continue;
     const own = r.rows[inner.row].indent;
     if (own !== r.rows[guilty.row].indent && r.rows[inner.end].indent === r.rows[guilty.row].indent) guilty = inner;
   }

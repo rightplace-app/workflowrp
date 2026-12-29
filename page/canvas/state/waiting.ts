@@ -26,6 +26,9 @@ export const CHANGED = "The step was changed elsewhere while this was typed.";
 export const GONE = "The step or the value it was typed for is gone.";
 export const UNSURE = "The values of this step have changed. If this belongs here, press Enter.";
 export const NOT_YET = "It was not written yet.";
+/** True only as long as it is so: afterwards the text says that it can be written. */
+export const LOCKED = "The script cannot be read right now. When it is repaired, press Enter here again.";
+const CAN_NOW = "It was not written while the script could not be read. Press Enter to write it.";
 
 /* ---------------------------------------------------- what an action moves */
 
@@ -242,6 +245,7 @@ export function carried<T extends Waiting>(one: T, before: Desk | null, after: D
 export function told({ one, is }: Carried<Unsaved>): Unsaved {
   if (is === "unsure") return { ...one, why: UNSURE, ask: true };
   if (is === "gone") return one.why === GONE ? one : { ...one, why: GONE };
+  if (one.why.startsWith(LOCKED)) return { ...one, why: is === "changed" ? CHANGED : CAN_NOW };
   return one.why === GONE ? { ...one, why: is === "changed" ? CHANGED : NOT_YET } : one;
 }
 

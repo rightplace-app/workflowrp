@@ -6,6 +6,7 @@ import type { CodeCursor } from "../canvas/view/Editor.tsx";
 import { stepOfRun, useClock, useRun } from "../canvas/view/use-run.ts";
 import { footerItems, leftToDo, runItem, type FooterAction } from "../lib/footer-items.js";
 import type { RunDesk } from "../lib/run/desk.ts";
+import { focusWork } from "../lib/use-focus-back.js";
 import { useFooter } from "../lib/use-footer.js";
 import { MAIN, rowFor } from "../lib/workflow-parts.js";
 
@@ -80,6 +81,10 @@ export function WorkflowFooter({ ctx, editor, name, cursor, failed, run: desk, o
   };
   const row = rowFor(script, part);
   const label = [name.trim(), ...(row.id === MAIN.id ? [] : [row.label])].filter(Boolean).join(" › ");
-  useFooter(ctx, label, footerItems(state, editor.ctx(), cursor, failed, run && runItem(run, state, desk.isOwn(run), now), editor.canUndoElsewhere()), (id) => act(id as FooterAction));
+  useFooter(ctx, label, footerItems(state, editor.ctx(), cursor, failed, run && runItem(run, state, desk.isOwn(run), now), editor.canUndoElsewhere()), (id) => {
+    act(id as FooterAction);
+    // The button is not there any more, and one goes on with the keys.
+    focusWork();
+  });
   return null;
 }

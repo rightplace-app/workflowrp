@@ -222,3 +222,13 @@ test("ways change places with everything in them", () => {
   assert.equal(swapped.text, lines("together", "  log 1", "", "  do", "    log 1", "  enddo", "endtogether"));
   assert.deepEqual([idOf(swapped, "log 1", 0), idOf(swapped, "log 1", 1)], [idOf(lanes, "log 1", 1), idOf(lanes, "log 1", 0)]);
 });
+
+test("a loop whose steps leave it or go on with it is not taken away from around them", () => {
+  const inner = read("for $a in $all", "  for $b in $a", "    if $b", "      break", "    endif", "  endfor", "endfor");
+  assert.match(whyOf(unwrap(inner, idOf(inner, "for $b"))), /^The "break" inside belongs to "For each" now/);
+  const alone = read("while $a", "  log 1", "  continue", "endwhile");
+  assert.match(whyOf(unwrap(alone, idOf(alone, "while"))), /^The "continue" inside belongs to /);
+  // One that belongs to a loop further in stays with that.
+  const outer = read("for $a in $all", "  for $b in $a", "    break", "  endfor", "endfor");
+  assert.equal(take(outer, unwrap(outer, idOf(outer, "for $a"))).text, "for $b in $a\n  break\nendfor\n");
+});

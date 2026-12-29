@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { draw } from "./layout-testing.ts";
-import { hasMap, MAP, mapGoTo, mapMarks, mapPaths, mapScale, mapWindow } from "./map.ts";
+import { hasMap, MAP, mapGoTo, mapMarks, mapPaths, mapScale, mapTicks, mapWindow } from "./map.ts";
 
 const script = (count: number): string => Array.from({ length: count }, (_, at) => `log ${at}\nfor $x in $list\n  log $x\nendfor`).join("\n");
 
@@ -25,6 +25,21 @@ test("each step that is marked has its place, also a row of a card with several"
   const tops = set.rows.map((row) => numbers(mapMarks(layout, scale, [row.id]))[0][1]);
   assert.ok(tops[0] < tops[1] && tops[1] < tops[2]);
   assert.equal(mapMarks(layout, scale, ["gone"]), "");
+});
+
+test("a tick stands beside the step it is for, left of all steps", () => {
+  const layout = draw(`set $a as 1\nset $b as 2\nset $c as 3\nlog $a`);
+  const scale = mapScale({ w: layout.width, h: layout.height }, 900);
+  const [set, log] = [layout.boxes.find((box) => box.kind === "set"), layout.boxes.find((box) => box.kind === "card" && box.shape !== "start")];
+  assert.ok(set?.kind === "set" && log);
+  const ids = [...set.rows.map((row) => row.id), log.id];
+  const ticks = ids.map((id) => numbers(mapTicks(layout, scale, [id]))[0]);
+  ids.forEach((id, index) => {
+    const [x, y] = numbers(mapMarks(layout, scale, [id]))[0];
+    assert.ok(ticks[index][0] + ticks[index][2] < x, "they cover no step");
+    assert.ok(Math.abs(ticks[index][1] - y) < 3, `${id}: ${ticks[index][1]} ${y}`);
+  });
+  assert.equal(mapTicks(layout, scale, ["gone"]), "");
 });
 
 test("a press brings the middle of the window there", () => {

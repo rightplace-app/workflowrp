@@ -156,3 +156,43 @@ test("whoever keeps what was typed has read what the other one wrote", () => {
   assert.equal(text(), lines("math.multiply $a 3 into $b", 'log "d"'));
   assert.deepEqual([marks(opened), editor.canUndoElsewhere()], [['changed: log "d"'], false]);
 });
+
+test("what the person changed is not told as the work of somebody else, who had an older script", () => {
+  const opened = open(['log "a"', 'log "b"', 'log "c"']);
+  const { editor, id } = opened;
+  editor.startTyping({ step: id('log "b"'), key: "arg:0" });
+  editor.take('"mine"');
+  // The other version was made on the script from before that, and changed only the first step.
+  editor.receive(lines('log "A"', 'log "b"', 'log "c"'), "elsewhere", lines('log "a"', 'log "b"', 'log "c"'));
+  assert.deepEqual([words(opened), marks(opened)], ["An agent changed 1 step", ['changed: log "A"']]);
+  editor.undo();
+  editor.undo();
+  assert.equal(opened.text(), lines('log "a"', 'log "mine"', 'log "c"'), "and one can go back to one's own");
+});
+
+test("a script that is broken and repaired to the same words leaves nothing to be told", () => {
+  const opened = open(FIVE);
+  change(opened, ...FIVE.slice(0, 4), ...FIVE.slice(5));
+  assert.equal(words(opened), "An agent changed the script");
+  change(opened, ...FIVE);
+  assert.equal(opened.editor.get().elsewhere, null);
+});
+
+test("somebody else writes the same value: there is nothing to choose between, and nothing left to save", () => {
+  const opened = open(['log "a"', "log 1"]);
+  const { editor, id } = opened;
+  editor.startTyping({ step: id("log 1"), key: "arg:0" });
+  editor.type("5");
+  change(opened, 'log "a"', "log 5");
+  assert.equal(editor.get().typing?.outside, null);
+  editor.leave();
+  assert.deepEqual([opened.text(), editor.get().unsaved], [lines('log "a"', "log 5"), []]);
+
+  editor.startTyping({ step: id("log 5"), key: "arg:0" });
+  editor.type("6");
+  change(opened, 'log "a"', "log 7");
+  editor.choose(id('log "a"'));
+  assert.equal(editor.get().unsaved.length, 1);
+  change(opened, 'log "a"', "log 6");
+  assert.deepEqual(editor.get().unsaved, []);
+});

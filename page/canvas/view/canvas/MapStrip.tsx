@@ -5,7 +5,7 @@
  */
 import { useLayoutEffect, useMemo, useRef } from "react";
 import type { PointerEvent, WheelEvent } from "react";
-import { MAP, mapGoTo, mapMarks, mapPaths, mapScale, mapWindow } from "../../layout/map.ts";
+import { MAP, mapGoTo, mapMarks, mapPaths, mapScale, mapTicks, mapWindow } from "../../layout/map.ts";
 import type { Layout } from "../../layout/types.ts";
 import type { Camera, Size } from "./camera.ts";
 import type { CameraStore } from "./camera-store.ts";
@@ -18,11 +18,14 @@ export interface MapStripProps {
   chosen: readonly string[];
   hits: readonly string[];
   toDo: readonly string[];
-  failed: string | null;
+  /** What is wrong: the last run failed there, a value is not saved, or the script cannot be read there. */
+  bad: readonly string[];
+  /** What somebody else changed. */
+  news: readonly string[];
   onGo(camera: Camera): void;
 }
 
-export function MapStrip({ layout, camera, window, chosen, hits, toDo, failed, onGo }: MapStripProps) {
+export function MapStrip({ layout, camera, window, chosen, hits, toDo, bad, news, onGo }: MapStripProps) {
   const strip = useRef<HTMLDivElement>(null);
   const frame = useRef<HTMLDivElement>(null);
   /** How far below the middle of the frame it was taken. */
@@ -75,8 +78,9 @@ export function MapStrip({ layout, camera, window, chosen, hits, toDo, failed, o
         <path className="wf-map__cards" d={cards} />
         <path className="wf-map__hits" d={marks(hits)} />
         <path className="wf-map__todo" d={marks(toDo)} />
-        {failed !== null && <path className="wf-map__failed" d={marks([failed])} />}
         <path className="wf-map__chosen" d={marks(chosen)} />
+        <path className="wf-map__failed" d={marks(bad)} />
+        <path className="wf-map__news" d={mapTicks(layout, scale, news)} />
       </svg>
       <div ref={frame} className="wf-map__window" />
     </div>

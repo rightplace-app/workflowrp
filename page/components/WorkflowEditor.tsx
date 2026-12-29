@@ -3,13 +3,15 @@ import { useToast } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { messageOf, type Workflow } from "../api.js";
 import type { CanvasEditor } from "../canvas/state/editor.ts";
-import { Editor, partLabel, type CodeCursor, type EditorControls, type Mode, type Places, type Saving } from "../canvas/view/Editor.tsx";
+import { Editor, type CodeCursor, type EditorControls, type Mode, type Places, type Saving } from "../canvas/view/Editor.tsx";
+import { partLabel } from "../canvas/view/trail.ts";
 import { setView, type CanvasViews } from "../lib/canvas-views.js";
 import { chosenSteps } from "../lib/chosen-steps.js";
 import type { ChosenSteps } from "../lib/copy-context.js";
 import { firstMode, type EditorView } from "../lib/editor-view.js";
 import { deskOf } from "../lib/run/desk.ts";
 import type { Runner } from "../lib/run/runner.ts";
+import { withTyped } from "../lib/typed-with.ts";
 import type { WorkflowDraft } from "../lib/use-workflow-draft.js";
 import { useWorkflowEditor } from "../lib/use-workflow-editor.js";
 import { savedWords } from "../lib/when.ts";
@@ -29,6 +31,8 @@ export interface WorkflowEditorProps {
   onParts(id: string, parts: Part[], readable: boolean): void;
   /** Lets the page around save what is typed here, also the word in an open field. */
   flushRef: RefObject<(() => Promise<void>) | null>;
+  /** Gives the script with all that was typed, for a workflow that is gone. */
+  scriptRef: RefObject<(() => string) | null>;
   /** Hands these steps to an agent, or without any the whole workflow. */
   onCopyContext(steps?: ChosenSteps): void;
   onDetails(): void;
@@ -44,11 +48,11 @@ export interface WorkflowEditorProps {
 export type NewPart = "function" | "event";
 
 /** The one place where the editor meets the page: the workflow's name and saving above it, its footer below it. */
-export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, onCopyContext, onDetails, others, readScript, runner, newPart, onNewPart }: WorkflowEditorProps) {
+export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, scriptRef, onCopyContext, onDetails, others, readScript, runner, newPart, onNewPart }: WorkflowEditorProps) {
   const toast = useToast();
   const { edit, flush } = draft;
   const onScript = useCallback((script: string, seen: number) => edit({ script }, seen), [edit]);
-  const editor = useWorkflowEditor({ ctx, id, script: shown.script, revision: draft.revision, from: draft.from, onScript, part, onPart, onParts, view, onView: onViewChange, views });
+  const editor = useWorkflowEditor({ ctx, id, script: shown.script, revision: draft.revision, from: draft.from, over: draft.over, onScript, part, onPart, onParts, view, onView: onViewChange, views });
 
   const [mode, setMode] = useState<Mode>(() => firstMode(view));
   const changeMode = useCallback((next: Mode) => {
@@ -71,6 +75,10 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
       if (flushRef.current === leaveAndSave) flushRef.current = null;
     };
   }, [leaveAndSave, flushRef]);
+  useEffect(() => {
+    scriptRef.current = () => (editor.leave(), withTyped(editor.get()));
+    return () => void (scriptRef.current = null);
+  }, [editor, scriptRef]);
 
   const places = useMemo<Places>(() => ({
     of: (one) => views.of(id)?.views[rowOfPart(editor, one.id)],
@@ -84,9 +92,9 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
   /* ------------------------------------------- how it was saved, and an empty one */
 
   const saving: Saving = draft.missing ? { text: "Not saved", isBad: true, title: "This workflow was deleted elsewhere." }
-    : draft.state === "failed" ? { text: "Not saved", isBad: true, title: draft.error }
     // Nothing is written while the page asks which of two versions counts.
     : draft.conflict ? { text: "Not saved", isBad: true, title: "This script was changed elsewhere while you were editing it." }
+    : draft.state === "failed" ? { text: "Not saved", isBad: true, title: draft.error }
     : draft.state === "saving" || draft.state === "unsaved" ? { text: "Saving…", isBad: false }
     : { text: "Saved", isBad: false, ...(shown.updatedAt ? { title: () => savedWords(shown.updatedAt) } : {}) };
 
@@ -155,7 +163,7 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
         controls={controls}
         run={run}
       />
-      <WorkflowFooter ctx={ctx} editor={editor} name={shown.name} cursor={mode === "edit" ? null : cursor} failed={draft.state === "failed" && !draft.missing ? draft.error : null} run={run} onRetry={() => void flush()} onRun={() => controls.current?.showRun()} onSteps={showSteps} onLine={(line) => controls.current?.openInCode(line)} />
+      <WorkflowFooter ctx={ctx} editor={editor} name={shown.name} cursor={mode === "edit" ? null : cursor} failed={draft.state === "failed" && !draft.missing && !draft.conflict ? draft.error : null} run={run} onRetry={draft.again} onRun={() => controls.current?.showRun()} onSteps={showSteps} onLine={(line) => controls.current?.openInCode(line)} />
     </>
   );
 }

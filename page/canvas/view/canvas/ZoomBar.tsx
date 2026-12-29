@@ -1,6 +1,7 @@
 /** The row at the lower right: smaller, how large it is now, larger, and all of it. */
 import { useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "../Icon.tsx";
+import { KEEP_FOCUS } from "../values/ValueInput.tsx";
 import { useZoom } from "./camera-store.ts";
 import type { CameraStore } from "./camera-store.ts";
 import { keysOf } from "./keys.ts";
@@ -26,13 +27,14 @@ export function ZoomBar({ camera, far, beside, onZoom }: ZoomBarProps) {
   return (
     <div
       className={isBeside ? "wf-zoom wf-zoom--beside" : "wf-zoom"} role="group" aria-label="Zoom"
+      {...KEEP_FOCUS}
       onPointerEnter={() => void (isOver.current = true)}
       onPointerLeave={() => {
         isOver.current = false;
         setBeside(beside);
       }}
     >
-      <button type="button" className="wf-zoom__button" title="Smaller" aria-label="Smaller" disabled={far} onClick={() => onZoom(-1)}><Icon name="Minus" size={15} /></button>
+      <button type="button" className="wf-zoom__button" title="Smaller" aria-label="Smaller" aria-disabled={far || undefined} onClick={() => far || onZoom(-1)}><Icon name="Minus" size={15} /></button>
       <button type="button" className="wf-zoom__button wf-zoom__button--now" title={far ? "All of it. Press for 100%" : "Zoom. Press for 100%"} aria-label={`${far ? "All of it" : `Zoom ${zoom}%`}. Press for 100%`} onClick={() => onZoom("full")}>{far ? "All" : `${zoom}%`}</button>
       <button type="button" className="wf-zoom__button" title="Larger" aria-label="Larger" onClick={() => onZoom(1)}><Icon name="Plus" size={15} /></button>
       <span className="wf-zoom__edge" />

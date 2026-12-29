@@ -127,6 +127,8 @@ export interface Found {
   rows: ListRow[];
   /** How many steps, headings not counted. */
   count: number;
+  /** How many headings have the words themselves. */
+  headings: number;
   /** The one name that is looked for, and how many steps do what with it. The three add up to `count`. */
   name: { name: string; made: number; read: number; both: number } | null;
 }
@@ -181,19 +183,22 @@ export function findRows(ctx: Ctx, part: Part, unfinished: readonly Unfinished[]
   const rows: ListRow[] = [];
   let heading: ListRow | null = null;
   const counts = { made: 0, read: 0, both: 0 };
-  let count = 0;
+  let [count, headings] = [0, 0];
   for (const row of all) {
     const hit = test(row);
     if (row.kind === "section") heading = row;
     if (!hit) continue;
     if (heading && rows.findLast((other) => other.kind === "section") !== heading) rows.push(heading);
-    if (hit.kind === "section") continue;
+    if (hit.kind === "section") {
+      headings++;
+      continue;
+    }
     // What is found stands in one line below its heading, however deep it is in the script.
     rows.push({ ...hit, depth: 0, ...(hit.kind === "step" && hit.fold ? { fold: "open" } : {}) } as ListRow);
     count++;
     if (hit.kind === "step" && hit.use) counts[hit.use]++;
   }
-  return { rows, count, name: one === null ? null : { name: one, ...counts } };
+  return { rows, count, headings, name: one === null ? null : { name: one, ...counts } };
 }
 
 /** Cuts a text at the places that were looked for, to mark them: every second piece is a hit. */

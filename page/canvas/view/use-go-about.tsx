@@ -25,7 +25,13 @@ import { followTrail, makerOf, nameAt, nameOfStep } from "./trail.ts";
 import type { Left, Trail } from "./trail.ts";
 
 /** What the canvas does for somebody who is not on it. */
-export interface CanvasControls { desk(): MenuDesk }
+export interface CanvasControls {
+  desk(): MenuDesk;
+  /** From the picture of the whole part back to where one was. False when one does not see it. */
+  back(): boolean;
+  /** Out of that picture, to this step. */
+  show(id: string): void;
+}
 
 export interface GoAboutDesk {
   editor: CanvasEditor;
@@ -128,14 +134,13 @@ export function useGoAbout(desk: GoAboutDesk) {
   });
 
   // With the code goes the cursor in it. Without a place for the focus the next key would not be heard.
-  const isByKey = useRef(false);
+  const shown = useRef(mode);
   useEffect(() => {
-    if (!isByKey.current) return;
-    isByKey.current = false;
-    if (!root.current?.contains(document.activeElement)) focus(CANVAS);
+    if (shown.current === mode) return;
+    shown.current = mode;
+    if (document.activeElement === null || document.activeElement === document.body) focus(CANVAS);
   }, [mode]);
   const showCode = () => {
-    isByKey.current = true;
     onMode(mode === "edit" ? "both" : "edit");
     desk.onTold(mode === "edit" ? "Code shown" : "Code hidden");
   };

@@ -1,10 +1,16 @@
 /** The script cannot be read: what is wrong, where, and the way out of it. */
-import { useMemo } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { MouseEvent } from "react";
+import { CopyContextIcon } from "../../lib/CopyContextIcon.js";
 import type { MissingEnd } from "../model/edit.ts";
+import { problemCount } from "../model/problems.ts";
 import type { Problem, Script } from "../model/types.ts";
 import type { CanvasEditor } from "../state/editor.ts";
 import { standingWords, whenWords } from "../../lib/when.ts";
-import { Icon } from "./Icon.tsx";
+import { Menu } from "./canvas/Menu.tsx";
+import type { MenuState } from "./canvas/Menu.tsx";
+import { keysOf } from "./canvas/keys.ts";
+import { Icon, iconOf } from "./Icon.tsx";
 import { paint } from "./panel/paint.ts";
 import type { CodeLine } from "./panel/paint.ts";
 
@@ -51,25 +57,46 @@ export interface ProblemPanelProps {
   missing: MissingEnd | null;
   onOpenCode(line: number): void;
   onClose(): void;
+  onCopyContext(): void;
 }
 
+/** So many of the other problems are told, the rest is counted. */
+const OTHERS = 5;
+
 /** In the place of the panel: a step cannot be edited while its script cannot be read. */
-export function ProblemPanel({ editor, script, missing, onOpenCode, onClose }: ProblemPanelProps) {
+export function ProblemPanel({ editor, script, missing, onOpenCode, onClose, onCopyContext }: ProblemPanelProps) {
   const locks = script.problems.filter((problem) => problem.locks);
   const [first] = locks;
   const next = missing?.next ?? null;
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const root = useRef<HTMLElement>(null);
   const lines = useMemo(() => (first ? linesFor(script, next === null ? [first.line] : [first.line, next]) : []), [script, first, next]);
   if (!first) return null;
   const isBad = (line: number) => line === next || locks.some((problem) => problem.line === line);
   const least = Math.min(...lines.map((line) => (typeof line === "number" || line.pieces.length === 0 ? Infinity : line.indent)));
-  // The last moment at which it could be read.
-  const since = editor.brokenSince();
+  const before = editor.versionBefore();
+  const { undo } = editor.get();
+  const openMenu = ({ currentTarget }: MouseEvent<HTMLButtonElement>) => {
+    const { right, bottom } = currentTarget.getBoundingClientRect();
+    setMenu({
+      x: right - 246, y: bottom + 4,
+      items: [
+        { label: "Open in Code", icon: iconOf("Code"), onAction: () => onOpenCode(first.line) },
+        ...(missing ? [{ label: addWords(missing), icon: iconOf("Plus"), onAction: () => void editor.closeBlock() }] : []),
+        ...(before ? [{ label: "Go back to the last version", icon: iconOf("Clock"), onAction: () => void editor.goBack() }] : []),
+        ...(undo === null ? [] : [{ label: `Undo: ${undo}`, icon: iconOf("Undo2"), shortcut: keysOf("undo"), onAction: () => void editor.undo() }]),
+        { label: "", separator: true, onAction: () => undefined },
+        { label: "Copy context", icon: CopyContextIcon, onAction: onCopyContext },
+      ],
+    });
+  };
   return (
-    <aside className="wf-problem" aria-label="Problem">
+    <aside ref={root} className="wf-problem" aria-label="Problem" tabIndex={-1}>
       <div className="wf-problem__head">
         <Icon name="TriangleAlert" />
-        <b className="wf-problem__title">{locks.length === 1 ? "1 problem" : `${locks.length} problems`}</b>
+        <b className="wf-problem__title">{problemCount(script)}</b>
         <span className="wf-problem__where">line {first.line}</span>
+        <button type="button" className="wf-head__button" aria-label="More" title="More" aria-haspopup="menu" onClick={openMenu}><Icon name="Ellipsis" /></button>
         <button type="button" className="wf-head__button" aria-label="Close the panel" title="Close the panel" onClick={onClose}><Icon name="X" /></button>
       </div>
       <div className="wf-problem__body">
@@ -88,19 +115,26 @@ export function ProblemPanel({ editor, script, missing, onOpenCode, onClose }: P
               </div>
             ))}
           </div>
-          {locks.length > 1 && <ul className="wf-problem__more">{locks.slice(1, 6).map((problem) => <li key={problem.span.from}>{problem.text}</li>)}</ul>}
+          {locks.length > 1 && (
+            <ul className="wf-problem__more">
+              {locks.slice(1, 1 + OTHERS).map((problem, index) => <li key={index}>{problem.text}</li>)}
+              {locks.length > 1 + OTHERS && <li>and {locks.length - 1 - OTHERS} more</li>}
+            </ul>
+          )}
           <div className="wf-problem__foot">
             <button type="button" className="wf-link" onClick={() => onOpenCode(first.line)}>Open in Code</button>
             {missing && <button type="button" className="wf-value-button wf-value-button--main" onClick={() => editor.closeBlock()}>{addWords(missing)}</button>}
           </div>
         </section>
-        {since !== null && (
+        {before && (
           <section className="wf-problem__part">
             <h4 className="wf-problem__heading">Last version that can be read</h4>
-            <div className="wf-problem__back"><span>{standingWords(since)}</span><button type="button" className="wf-value-button" onClick={() => editor.goBack()}>Go back to it</button></div>
+            <div className="wf-problem__back"><span>{standingWords(before.until)}</span><button type="button" className="wf-value-button" onClick={() => editor.goBack()}>Go back to it</button></div>
+            {before.others && <div className="wf-problem__why">Somebody else has changed the script since then. That goes away with it. “Undo” brings it back.</div>}
           </section>
         )}
       </div>
+      <Menu state={menu} onClose={() => setMenu(null)} returnFocusTo={root.current} />
     </aside>
   );
 }
@@ -118,14 +152,22 @@ export function ProblemTip({ problem, missing, onAdd }: { problem: Problem; miss
   );
 }
 
-/**
- * Round the wrong step on the canvas: a red frame, and in one word what it lacks. `seen`: how much of a
- * wide block is in sight beside its left edge. The word stands in that, and not at an end nobody sees.
- */
-export function WrongPlace({ area: { x, y, w, h }, isBlock, seen, problem }: { area: { x: number; y: number; w: number; h: number }; isBlock: boolean; seen: number; problem: Problem }) {
+export interface WrongPlaceProps {
+  area: { x: number; y: number; w: number; h: number };
+  isBlock: boolean;
+  /** A loop ends with "Next $order" where the word would stand. Then it stands below the block, as it does with a step. */
+  hasFoot: boolean;
+  /** How much of a wide block is in sight beside its left edge. The word stands in that, and not at an end nobody sees. */
+  seen: number;
+  problem: Problem;
+}
+
+/** Round the wrong step on the canvas: a red frame, and in one word what it lacks. */
+export function WrongPlace({ area: { x, y, w, h }, isBlock, hasFoot, seen, problem }: WrongPlaceProps) {
+  const isIn = isBlock && !hasFoot;
   return (
-    <div className={`wf-wrong${isBlock ? " wf-wrong--block" : ""}`} style={{ left: x, top: y, width: w, height: h }}>
-      <div className="wf-tip" style={isBlock ? { right: Math.max(0, w - seen) + 12 } : undefined}><Icon name="TriangleAlert" />{problem.end ? `“${problem.end}” is missing here` : "This cannot be read"}</div>
+    <div className={`wf-wrong${isBlock ? " wf-wrong--block" : ""}${isIn ? " wf-wrong--in" : ""}`} style={{ left: x, top: y, width: w, height: h }}>
+      <div className="wf-tip" style={isBlock ? { right: Math.max(0, w - seen) + (isIn ? 12 : 0) } : undefined}><Icon name="TriangleAlert" />{problem.end ? `“${problem.end}” is missing here` : "This cannot be read"}</div>
     </div>
   );
 }

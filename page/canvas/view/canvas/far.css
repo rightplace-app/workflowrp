@@ -52,6 +52,7 @@
 .wf-map__hits { fill: var(--ring); }
 .wf-map__todo { fill: var(--chart-3); }
 .wf-map__failed { fill: var(--destructive); stroke: var(--destructive); }
+.wf-map__news { fill: var(--foreground); }
 .wf-map__chosen { fill: var(--foreground); stroke: var(--ring); stroke-width: 2.5; paint-order: stroke; }
 .wf-map__window { position: absolute; left: 3px; right: 3px; border: 1.5px solid var(--ring); border-radius: 4px; background: color-mix(in oklab, var(--ring) 10%, transparent); pointer-events: none; }
 /* The steps have so much less room, and so has what stands at the lower edge. */
@@ -61,6 +62,8 @@
 /* ------------------------------------------------------------- all of it */
 
 .wf-far { position: absolute; inset: 0; overflow: auto; scrollbar-width: thin; }
+/* Below the note that says why it is locked. */
+.wf-canvas--locked .wf-far { top: 64px; }
 .wf-far__paper { position: relative; min-width: 100%; }
 .wf-canvas .wf-far__section { position: absolute; display: flex; align-items: flex-start; gap: 8px; padding: 7px 11px; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in oklab, var(--foreground) var(--wf-step), var(--background)); }
 .wf-canvas .wf-far__section--bars { gap: 7px; padding: 5px 8px; border-radius: 9px; }
@@ -77,6 +80,8 @@
 .wf-far__row { gap: 7px; padding: 0 7px; }
 .wf-far__row--head { border-radius: 6px; font-weight: 600; }
 .wf-far__row--head:hover { background: var(--wf-hover); }
+/* The script goes wrong here. */
+.wf-far__row--wrong { outline: 2px solid var(--destructive); outline-offset: -1px; }
 .wf-far__row--head.wf-card--chosen { outline: 2px solid var(--ring); outline-offset: -1px; background: var(--wf-sel); }
 
 .wf-far__frames { fill: color-mix(in oklab, var(--foreground) 5%, var(--background)); stroke: var(--border); stroke-width: 1; }
@@ -87,15 +92,19 @@
 .wf-far__bar--read { fill: color-mix(in oklab, var(--ring) 20%, var(--card)); stroke: var(--ring); stroke-width: 1.25; }
 .wf-far__bar--fix { fill: var(--chart-3); }
 .wf-far__bar--failed { fill: var(--destructive); }
+.wf-far__wrong { fill: none; stroke: var(--destructive); stroke-width: 2; }
+/* Somebody else changed it: a mark at the edge of the bar, which keeps its colour. */
+.wf-far__bar--news { fill: var(--foreground); stroke: var(--background); stroke-width: 1; paint-order: stroke; }
 .wf-far__over { fill: none; stroke: var(--foreground); stroke-width: 1.25; }
 .wf-far__chosen { fill: none; stroke: var(--ring); stroke-width: 2; }
 .wf-far__chosen--found { stroke: var(--foreground); }
 .wf-far__spoken { position: absolute; pointer-events: none; }
 .wf-far__said { position: absolute; z-index: 4; pointer-events: none; }
-.wf-far__said > span { overflow: hidden; text-overflow: ellipsis; }
+.wf-far__said.wf-tip { flex-direction: column; align-items: flex-start; gap: 2px; }
+.wf-far__said > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 
-.wf-zoom__button:disabled { opacity: 0.7; }
-.wf-zoom__button:disabled:hover { background: transparent; }
+.wf-zoom__button[aria-disabled="true"] { opacity: 0.7; }
+.wf-zoom__button[aria-disabled="true"]:hover { background: transparent; }
 .wf-zoom__button--on { background: var(--wf-chip); }
 
 /* ------------------------------------------------------ back to where one was */

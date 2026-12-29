@@ -475,6 +475,9 @@ test("what is not closed or not opened is named with its line", () => {
   assert.deepEqual(problems("log 1\nfor $a in $b\n  log 1"), [`The "for" of line 2 is never closed: endfor is missing.`]);
   assert.deepEqual(problems("log 1\nendif"), [`The "endif" of line 2 closes nothing: no "if" is open there.`]);
   assert.deepEqual(problems("else"), [`The "else" of line 1 belongs to nothing: no "if" is open there.`]);
+  // Two are open and one end is there: each of them is named once, with its own line.
+  assert.deepEqual(readScript("log 1\n  if $a > 100\n  if $b > 100\n      if 1\n  endif\n").problems.map(({ line }) => line).sort(), [2, 4]);
+  assert.deepEqual(readScript("if $a\n  if $b\n    if $c\n  endif\n").problems.map(({ line }) => line), [1, 3]);
   assert.deepEqual(problems(`log 1\nlog "it is\nlog 2`), [`The text that begins in line 2 is never closed: its last " is missing.`]);
   assert.deepEqual(problems("log (1 + 2\nif $a\nendif"), [`The bracket "(" of line 1 is never closed: ")" is missing.`]);
   assert.deepEqual(problems("---\nlog 1"), [`The "---" of line 1 is never closed: a line with "---" is missing.`]);

@@ -4,8 +4,11 @@
  */
 import { callersOf, makersOf, makesOf, readsOf } from "../model/names.ts";
 import { findStep, placeOfStep, walk } from "../model/read.ts";
-import type { Script } from "../model/types.ts";
+import type { Part, Script } from "../model/types.ts";
 import type { CanvasEditor } from "../state/editor.ts";
+
+/** What a part is called: in the header, the footer and the picture of all of it. */
+export const partLabel = ({ kind, name }: Pick<Part, "kind" | "name">): string => (kind === "on" ? `on ${name}` : name);
 
 /**
  * From a step to the function or event it is about. The first card is chosen there: so the panel stays, and

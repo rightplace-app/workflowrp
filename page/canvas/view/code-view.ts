@@ -3,7 +3,7 @@ import type { CodeView } from "../../vendor/robinpath-react/entry.js";
 import type { Lines, Range } from "./code-lines.ts";
 
 interface Position { lineNumber: number; column: number }
-interface Text { getValue(): string; getPositionAt(offset: number): Position }
+interface Text { getValue(): string; getLineContent(line: number): string; getPositionAt(offset: number): Position }
 export interface Layout { contentWidth: number; verticalScrollbarWidth: number }
 
 /** More of Monaco's editor than the page used so far. */

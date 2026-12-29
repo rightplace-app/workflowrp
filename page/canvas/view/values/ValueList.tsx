@@ -23,7 +23,8 @@ import { closing } from "./kinds.ts";
 import { rowIcon } from "./icons.ts";
 import { placeList, TALLEST } from "./place.ts";
 import type { Box, Size } from "./place.ts";
-import { renaming, RenameFoot, RenamePlaces } from "./RenamePlaces.tsx";
+import { RenameFoot, RenamePlaces } from "./RenamePlaces.tsx";
+import { renaming } from "./renaming.ts";
 import { entryOfSpot, KEEP, unsavedAt } from "./spots.ts";
 import { hasLines, KEEP_FOCUS } from "./ValueInput.tsx";
 
@@ -196,7 +197,7 @@ function Row({ editor, ctx, row, index, isMarked, heading, isOff }: RowProps) {
   return (
     <>
       {heading !== "" && <div className="wf-value-list__group" role="presentation">{heading}</div>}
-      <div id={`wf-value-row-${index}`} role="option" aria-selected={isMarked} aria-disabled={isOff || undefined} className={classes.filter(Boolean).join(" ")} onClick={() => editor.take(index)}>{inside}</div>
+      <div id={`wf-value-row-${index}`} role="option" aria-selected={isMarked} aria-disabled={isOff || undefined} className={classes.filter(Boolean).join(" ")} onClick={() => isOff || editor.take(index)}>{inside}</div>
     </>
   );
 }

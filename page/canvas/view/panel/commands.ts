@@ -6,7 +6,7 @@
 import { blocksIn, findStep } from "../../model/read.ts";
 import { functionOf } from "../../model/sentence.ts";
 import type { Part, Place } from "../../model/types.ts";
-import { placeAbove, placeBelow } from "../../state/drafts.ts";
+import { placeAbove, placeNext } from "../../state/drafts.ts";
 import type { CanvasEditor } from "../../state/editor.ts";
 import { fieldsOf } from "../../model/fields.ts";
 import type { CommandId } from "../canvas/keys.ts";
@@ -21,10 +21,10 @@ function topOf({ kind, list }: Part): Place {
 }
 
 function placeBeside(editor: CanvasEditor, id: string, above: boolean): Place | null {
-  const { script, unfinished } = editor.get();
+  const { script, unfinished, folds } = editor.get();
   const part = script.parts.find((one) => one.id === id);
   if (part) return topOf(part);
-  return above ? placeAbove(script, unfinished, id) : placeBelow(script, unfinished, id);
+  return above ? placeAbove(script, unfinished, id) : placeNext(script, unfinished, id, folds);
 }
 
 export function runHere(editor: CanvasEditor, command: CommandId): void {

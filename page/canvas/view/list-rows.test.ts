@@ -69,7 +69,8 @@ test("words find a step by what it says and by its line, below its heading, also
   assert.deepEqual(show(at, find(at, "json text").rows), ["# Load the orders", "2 Read $text as JSON"]);
   assert.deepEqual(show(at, find(at, "math.").rows), ["# Make them", "5 Multiply $order.total by $rate"]);
   assert.equal(find(at, "no such thing").count, 0);
-  assert.deepEqual(show(at, find(at, "load the").rows), ["# Load the orders"]);
+  const heading = find(at, "load the");
+  assert.deepEqual([show(at, heading.rows), heading.count, heading.headings], [["# Load the orders"], 0, 1]);
 });
 
 test("a name finds who makes it and who reads it, and the three numbers add up", () => {

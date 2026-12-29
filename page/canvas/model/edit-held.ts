@@ -14,6 +14,9 @@ export type Holder = "group" | "try" | "catch" | "together" | "with";
 
 const HELD: Record<Holder, readonly Held[]> = { group: ["return", "forget"], together: ["return", "forget"], try: ["return", "forget", "break"], catch: ["forget"], with: ["return", "emit"] };
 
+/** Where "break" and "continue" have their loop. */
+const LOOPS: ReadonlySet<Step["kind"]> = new Set(["for", "count", "while"]);
+
 const is = (step: Step, held: Held): boolean =>
   held === "break" ? step.kind === "break" || step.kind === "continue" : held === "forget" ? step.kind === "call" && step.name === "forget" : step.kind === held;
 
@@ -27,7 +30,7 @@ export function holderOf(step: Step, way: Way): Holder | null {
 
 /** Whether such a step in this way is held back already, or, for "break", has its loop there. */
 function isHeld(step: Step, way: Way, held: Held): boolean {
-  if (held === "break" && (step.kind === "for" || step.kind === "count" || step.kind === "while")) return true;
+  if (held === "break" && LOOPS.has(step.kind)) return true;
   const holder = holderOf(step, way);
   return holder !== null && HELD[holder].includes(held);
 }
@@ -66,6 +69,8 @@ export function heldInside(items: readonly Item[], holder: Holder, name: string,
 /** Why the steps of this way would mean something else without their block; `null` when they would not. */
 export function heldOutside(step: Step, way: Way, name: string, part: Part): string | null {
   const holder = holderOf(step, way);
+  const leaves = LOOPS.has(step.kind) ? find(way.list.items, "break") : null;
+  if (leaves) return `The "${leaves.name}" inside belongs to "${name}" now. Without it, it would count for the loop around it, or stop the workflow when there is none. ${NOTHING}`;
   for (const held of holder ? HELD[holder] : []) {
     if (!find(way.list.items, held)) continue;
     if (held === "return") return `A "return" inside ends only "${name}" now. Without it, it would end ${WHOLE[part.kind]}. ${NOTHING}`;

@@ -19,8 +19,11 @@ function makeRunner(ctx: () => AppletCtx): Runner {
   });
 }
 
-/** `rows`: all workflows of the page. The run of one that is deleted ends, wherever it was deleted. */
-export function useRunner(ctx: AppletCtx, rows: readonly { id: string }[] | undefined): Runner {
+/**
+ * `rows`: all workflows of the page. The run of one that is deleted ends, wherever it was deleted. While it is
+ * still open (`openId`) one sees the run and can stop it, so there it stays until another one is opened.
+ */
+export function useRunner(ctx: AppletCtx, rows: readonly { id: string }[] | undefined, openId: string | null): Runner {
   const now = useRef(ctx);
   now.current = ctx;
   const [runner] = useState(() => makeRunner(() => now.current));
@@ -29,9 +32,10 @@ export function useRunner(ctx: AppletCtx, rows: readonly { id: string }[] | unde
   useEffect(() => {
     if (!rows) return;
     const ids = new Set(rows.map((row) => row.id));
+    if (openId !== null && known.current.has(openId)) ids.add(openId);
     for (const id of known.current) if (!ids.has(id)) runner.forget(id);
     known.current = ids;
-  }, [runner, rows]);
+  }, [runner, rows, openId]);
 
   const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => {

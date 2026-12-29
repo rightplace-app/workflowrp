@@ -215,10 +215,10 @@
 .wf-canvas--locked .wf-canvas__pan { pointer-events: none; }
 .wf-wrong { position: absolute; border-radius: 8px; outline: 2px solid var(--destructive); outline-offset: -1px; }
 .wf-wrong--block { border-radius: 10px; }
-.wf-wrong > .wf-tip { position: absolute; top: calc(100% + 6px); right: 0; }
-.wf-wrong--block > .wf-tip { top: auto; right: 12px; bottom: 15px; }
+.wf-wrong > .wf-tip { position: absolute; z-index: 2; top: calc(100% + 6px); right: 0; }
+.wf-wrong--in > .wf-tip { top: auto; right: 12px; bottom: 15px; }
 .wf-canvas--locked .wf-card, .wf-canvas--locked .wf-way { background: var(--background); color: var(--muted-foreground); }
-.wf-canvas--locked .wf-fold, .wf-canvas--locked .wf-way__arrow, .wf-canvas--locked .wf-add { visibility: hidden; }
+.wf-canvas--locked .wf-fold, .wf-canvas--locked .wf-short__fold, .wf-canvas--locked .wf-way__arrow, .wf-canvas--locked .wf-add { visibility: hidden; }
 .wf-canvas--locked .wf-frame__head, .wf-canvas--locked .wf-section { color: var(--muted-foreground); }
 
 /* ------------------------------------------- the steps one can add here */

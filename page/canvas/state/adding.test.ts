@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lines } from "../model/edit-testing.ts";
+import { findStep } from "../model/read.ts";
 import { whyApart } from "./statement.ts";
 import { open } from "./testing.ts";
 
@@ -55,6 +56,7 @@ test("the last value of a step while the script can not be read: nothing is prom
   assert.match(why, /press Enter here again/);
   page.editor.receive(lines("log 1", "log 2"));
   assert.equal(page.text(), lines("log 1", "log 2"));
+  assert.match(page.editor.get().unsaved[0].why, /Press Enter to write it/, "that it can not be read is no longer true");
   if (!page.editor.get().typing) page.editor.startTyping({ step: id, key: "arg:0" });
   assert.equal(page.editor.take(), true);
   assert.equal(page.text(), lines("log 1", "math.add 7 5 into $sum", "log 2"));
@@ -286,4 +288,61 @@ test("what is said about steps that can not be a function does not speak of a na
   page.editor.wrap("def", [page.id("if")]);
   assert.match(page.editor.get().notice!.text, /^The function can not/);
   assert.doesNotMatch(page.editor.get().notice!.text, /theseSteps/);
+});
+
+test("the steps that are not finished keep the order one saw, whichever of them is finished first", () => {
+  const orders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
+  for (const [text, at] of [[["log 8", "log 9"], 0], [["log 8", "log 9"], 1], [["log 8", "log 9"], 2], [[], 0]] as [string[], number][]) {
+    for (const order of orders) {
+      const { editor } = open(text);
+      const list = editor.get().script.parts[0].list.id;
+      const ids = [0, 1, 2].map(() => {
+        editor.openAdd({ list, at });
+        editor.pick("log");
+        editor.leave();
+        return editor.get().unfinished.at(-1)!.id;
+      });
+      for (const which of order) {
+        editor.startTyping({ step: ids[which], key: "arg:0" });
+        editor.take(String(which + 1));
+        editor.cancel();
+      }
+      assert.equal(editor.get().script.text, lines(...text.slice(0, at), "log 1", "log 2", "log 3", ...text.slice(at)), `at ${at}, in the order ${order}`);
+    }
+  }
+});
+
+test("a step that comes complete at a place among unfinished ones stands where its card stood", () => {
+  for (const before of [0, 1, 2]) {
+    const { editor } = open(["log 9"]);
+    const list = editor.get().script.parts[0].list.id;
+    for (let count = 0; count < 2; count++) {
+      editor.openAdd({ list, at: 0 });
+      editor.pick("log");
+      editor.leave();
+    }
+    const ids = editor.get().unfinished.map((one) => one.id);
+    editor.openAdd({ list, at: 0, ...(ids[before] ? { before: ids[before] } : {}) });
+    editor.pick("group");
+    for (const [index, id] of ids.entries()) {
+      editor.startTyping({ step: id, key: "arg:0" });
+      editor.take(String(index + 1));
+      editor.cancel();
+    }
+    const expected = ["log 1", "log 2"];
+    expected.splice(before, 0, "do\n\nenddo");
+    assert.equal(editor.get().script.text, lines(...expected, "log 9"), `above number ${before}`);
+  }
+});
+
+test("one goes on in a block that was just added, and behind it when there is a step in it", () => {
+  const { editor, id, text } = open("log 1\nlog 2\n");
+  editor.openAdd({ list: "main", at: 1 });
+  editor.pick("group", "more");
+  const { ways } = findStep(editor.get().script, id("do"))!;
+  assert.deepEqual(editor.get().adding?.place, { list: ways[0].list.id, at: 0 });
+  editor.typeAdd("log 3");
+  editor.pick(undefined, "more");
+  assert.match(text(), /^log 1\ndo\n\s*log 3\nenddo\nlog 2\n$/);
+  assert.equal(editor.get().adding?.place.at, 1, "still in the block, below its first step");
 });

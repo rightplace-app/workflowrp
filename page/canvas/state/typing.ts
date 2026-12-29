@@ -19,7 +19,7 @@ import { addRows, firstRow, partOfStep, valueRows } from "./rows.ts";
 import type { AddRow, ValueRow } from "./rows.ts";
 import { editOf, emptied, heldAt, isNamePlace, isNothing, isSame, nameFrom, readings, shown, statementOf, whyNoNameFrom, whyNotInside, wholeWith } from "./values.ts";
 import type { Held } from "./values.ts";
-import { CHANGED, GONE, isCertain, keyAfter, stoodOf, takenOut, UNSURE, waitingId } from "./waiting.ts";
+import { CHANGED, GONE, isCertain, keyAfter, LOCKED, stoodOf, takenOut, UNSURE, waitingId } from "./waiting.ts";
 import type { Moves } from "./waiting.ts";
 
 /** Where one goes after a value was taken: nowhere, to the next value, to the one before, or to the next one that is empty. */
@@ -151,7 +151,7 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       return next === null ? whyNotInside(text) : drafts.fill(at.step, at.key, next);
     }
     const lock = core.state().script.problems.find((problem) => problem.locks);
-    if (lock) return `The script can not be read right now: ${lock.text}`;
+    if (lock) return `${LOCKED} ${lock.text}`;
     const edit = editFor(at, held, { text, how });
     if (!edit.ok) return edit.why;
     // Another name for what a function gets is changed in all its steps, however it was chosen.

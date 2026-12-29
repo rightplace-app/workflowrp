@@ -27,6 +27,16 @@ export function placeBelow(script: Script, unfinished: readonly Unfinished[], id
   return place && above(place, draftsAt(unfinished, place)[0]);
 }
 
+/**
+ * Where one goes on after a step: below it, and for a block whose first way has nothing in it yet, in there.
+ * That is what a block was added for. `folds`: into a folded block nothing is added that nobody sees.
+ */
+export function placeNext(script: Script, unfinished: readonly Unfinished[], id: string, folds: ReadonlySet<string> = new Set()): Place | null {
+  const way = placeOfStep(script, id)?.step.ways[0];
+  const isBlank = way !== undefined && way.list.items.length === 0 && !unfinished.some((one) => one.place.list === way.list.id);
+  return isBlank && !folds.has(id) && !folds.has(way.id) ? { list: way.list.id, at: 0 } : placeBelow(script, unfinished, id);
+}
+
 /** The place directly above it. */
 export function placeAbove(script: Script, unfinished: readonly Unfinished[], id: string): Place | null {
   const draft = unfinished.find((one) => one.id === id);

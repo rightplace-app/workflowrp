@@ -10,8 +10,9 @@
 import { memo } from "react";
 import type { CSSProperties } from "react";
 import { INSIDE } from "../../../lib/run/words.ts";
-import { SHORT_PAD, SHORT_SIGN, shortDraft, shortLetters, shortText, shortWidth, shortWords } from "../../layout/far-short.ts";
+import { roomOnScreen, SHORT_PAD, SHORT_SIGN, shortDraft, shortLetters, shortText, shortWidth, shortWords } from "../../layout/far-short.ts";
 import type { ShortWords } from "../../layout/far-short.ts";
+import { cutText } from "../../layout/wrap.ts";
 import type { Box, FoldedBox, FootBox, Layout, SetBox, WayBox } from "../../layout/types.ts";
 import { partSentence, say } from "../../model/sentence.ts";
 import type { Ctx } from "../../model/sentence.ts";
@@ -20,6 +21,8 @@ import type { Unfinished } from "../../state/types.ts";
 import { foundInside, hitsInside } from "../hits.ts";
 import type { Hits, HitUse } from "../hits.ts";
 import { Icon } from "../Icon.tsx";
+import { WrongPlace } from "../Problem.tsx";
+import type { WrongPlaceProps } from "../Problem.tsx";
 import { useZoom } from "./camera-store.ts";
 import type { CameraStore } from "./camera-store.ts";
 import { useDesk } from "./context.ts";
@@ -70,6 +73,13 @@ export function ShortFrames({ boxes, camera, isLit }: { boxes: readonly Box[]; c
       style={{ ...placeOf(box, zoom), "--wf-depth": box.depth + 1 } as CSSProperties} data-step={box.id} aria-hidden="true"
     />
   ));
+}
+
+/** Where the script goes wrong. The words keep their size, as all words do here. In a block that got smaller they would cover its last step, so they always stand below it. */
+export function ShortWrong({ area, camera, ...wrong }: WrongPlaceProps & { camera: CameraStore }) {
+  const zoom = useZoom(camera);
+  const { left, top, width, height } = placeOf(area, zoom);
+  return <WrongPlace {...wrong} hasFoot area={{ x: left, y: top, w: width, h: height }} />;
 }
 
 export function Short({ boxes, layout, ctx, part, unfinished, camera, hits, stateOf, failureOf }: ShortProps) {
@@ -133,8 +143,14 @@ export function Short({ boxes, layout, ctx, part, unfinished, camera, hits, stat
       }
       case "section": {
         const { chosen, aloud } = stateOf(box);
-        const [middle, width] = [(box.x + box.w / 2) * zoom, Math.ceil(measure(box.full ?? box.text, true)) + 8];
-        return <Section key={key} box={{ ...box, text: box.full ?? box.text, x: Math.round(middle - width / 2), y: Math.round((box.y + box.h / 2) * zoom) - 11, w: width }} chosen={chosen} aloud={aloud} />;
+        const all = box.full ?? box.text;
+        // Nothing stands beside a heading in no block. It is as long as at 100%, where all of it is in sight.
+        const most = box.depth === 0 ? box.text : all;
+        // As at 100% it ends where its way ends. There the next way has a heading, too.
+        const room = Math.max(24, roomOnScreen(layout, box, zoom) - 20);
+        const text = measure(most, true) > room ? cutText(all, room, true, measure) : most;
+        const [middle, width] = [(box.x + box.w / 2) * zoom, Math.ceil(measure(text, true)) + 8];
+        return <Section key={key} box={{ ...box, text, full: all, x: Math.round(middle - width / 2), y: Math.round((box.y + box.h / 2) * zoom) - 11, w: width }} chosen={chosen} aloud={aloud} />;
       }
       case "add": {
         const { left, top, width, height } = placeOf(box, zoom);

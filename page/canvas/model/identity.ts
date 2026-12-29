@@ -221,12 +221,19 @@ export function holdPlace(before: Script, place: Place, after: Script): Place | 
     return found && { list: found.list, at: found.at + 1 };
   };
   const near = old.items.map((_, far): [Place | undefined, Place | undefined] => [behind(at - 1 - far), at + far < old.items.length ? places.get(old.items[at + far].id) : undefined]);
+  const now = listsOf(after).get(place.list)?.list;
+  /** How many of the others are still on the side on which they were. One that was moved is not a reason to go with it. */
+  const kept = (to: Place): number => old.items.filter((item, index) => {
+    const is = places.get(item.id);
+    return is?.list === to.list && (index < at ? is.at < to.at : is.at >= to.at);
+  }).length;
   for (const [above, below] of near) {
-    if (above && above.list === below?.list) return above;
+    if (above && above.list === below?.list) return kept(below) > kept(above) ? below : above;
     const here = [above, below].find((one) => one?.list === old.id);
     if (here) return here;
   }
+  // All that stood beside it went away, and its block is empty now.
+  if (now?.items.length === 0) return { list: now.id, at: 0 };
   for (const [above, below] of near) if (above || below) return above ?? below!;
-  const now = listsOf(after).get(place.list)?.list;
   return now ? { list: now.id, at: Math.min(at, now.items.length) } : null;
 }

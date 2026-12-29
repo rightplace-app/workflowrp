@@ -19,9 +19,11 @@ The parts of a script (main, its functions and events) are rows under their work
 
 Where a person left each part's canvas, which blocks are folded, and what is not finished or not saved yet is in Applet
 State, not in the workflow's files (`page/lib/canvas-views.ts`).
-`backend/src/parts.rs` names the parts of a script for agents, line by line and without the language's parser. After a
-change of it or of `page/lib/workflow-parts.ts`, add a script to `backend/src/outline-fixtures.json` and write the page's
-answer with `OUTLINE_WRITE=1 pnpm test`.
+`outline` names the parts of a script for agents and counts their steps as the page does. For that, `backend/src/parts.rs`,
+`blocks.rs`, `pieces.rs` and `values.rs` have the rules of the page's reader (`page/canvas/model/read.ts`) once more, in
+Rust. A change of the reader is made there, too. Then add a script to `backend/src/outline-fixtures.json` and write the
+page's answers with `node --experimental-strip-types page/lib/workflow-outline-cases.ts`. `pnpm test` and `cargo test`
+both check against that file.
 
 ## Running
 

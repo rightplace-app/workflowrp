@@ -28,7 +28,7 @@ import type { CanvasEditor } from "../state/editor.ts";
 import { aroundIt } from "../state/places.ts";
 import type { ValueAt } from "../state/types.ts";
 import { useEditorValue } from "../state/use-editor.ts";
-import { bandOf, bringIn, firstView, goTo, isSeen, keepNear, keptView, nextZoom, READABLE, resized, wholeView, withoutHole, zoomAt } from "./canvas/camera.ts";
+import { bandOf, bringIn, firstView, goTo, isSeen, keepNear, keptView, nextZoom, noFurther, READABLE, resized, stillReadable, wholeView, withoutHole, zoomAt } from "./canvas/camera.ts";
 import type { Area, Camera, Size } from "./canvas/camera.ts";
 import { heightOf } from "./canvas/AddList.tsx";
 import { createCameraStore } from "./canvas/camera-store.ts";
@@ -59,7 +59,7 @@ import { areaOf, firstValue, placeBeside } from "./canvas/places.ts";
 import { isField, isOwn, stepAt, valueAt, wayAt } from "./canvas/press.ts";
 import { SetCard } from "./canvas/SetCard.tsx";
 import { SeveralBar, underBar } from "./canvas/SeveralBar.tsx";
-import { Short, ShortFrames } from "./canvas/Short.tsx";
+import { Short, ShortFrames, ShortWrong } from "./canvas/Short.tsx";
 import type { ShortState } from "./canvas/Short.tsx";
 import { useSigns } from "./canvas/signs.ts";
 import { Add, Gap, LinesBetween, Section } from "./canvas/Small.tsx";
@@ -71,9 +71,9 @@ import { ZoomBar } from "./canvas/ZoomBar.tsx";
 import { idAtLine } from "./code-lines.ts";
 import { useHits } from "./hits.ts";
 import type { HitStore } from "./hits.ts";
-import { lockOf, WrongPlace } from "./Problem.tsx";
+import { lockOf, WrongPlace, type WrongPlaceProps } from "./Problem.tsx";
 import { stepKey } from "./step-keys.ts";
-import { goToPart } from "./trail.ts";
+import { goToPart, partLabel } from "./trail.ts";
 import type { CanvasControls } from "./use-go-about.tsx";
 import "./canvas.css";
 import "./canvas/far.css";
@@ -105,6 +105,8 @@ export interface CanvasProps {
 let handedOn: { pointed: boolean } | null = null;
 
 const NOTHING: readonly string[] = [];
+/** The note over a script that cannot be read, with its distance from the top. */
+const NOTE = 64;
 
 /** The window of the canvas on the page. */
 interface Window extends Size { left: number }
@@ -129,6 +131,9 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   const locked = lock !== undefined;
   /** The step that is wrong. */
   const wrong = useMemo(() => (lock ? idAtLine(script, lock.line) : null), [script, lock]);
+
+  /** So much at the top is covered by the note that says that the script cannot be read. */
+  const note = locked ? NOTE : 0;
 
   const root = useRef<HTMLDivElement>(null);
   const tree = useRef<HTMLDivElement>(null);
@@ -160,8 +165,10 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   /** Where one wants to be when the canvas comes back: a step or a heading, and how far down in the window. */
   const wanted = useRef<{ id: string | null; at: number } | null>(null);
 
-  const now = useRef({ layout, size, chosen });
-  now.current = { layout, size, chosen };
+  /** One writes on a card. That card stays there, and large enough to write on it. */
+  const isWriting = typingAt !== null || adding !== null;
+  const now = useRef({ layout, size, chosen, wrong, isWriting });
+  now.current = { layout, size, chosen, wrong, isWriting };
   /** These were chosen where one looks already, with the pointer or all at once: the canvas does not go to them. */
   const seen = useRef<readonly string[] | null>(null);
   /** These were chosen by a press on the canvas. */
@@ -174,9 +181,9 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
 
   /** Everything that moves the canvas goes through here. */
   const look = useCallback((next: Camera, kept = true) => {
-    const { layout, size } = now.current;
+    const { layout, size, isWriting } = now.current;
     if (!layout || !size) return;
-    const { x, y, zoom } = keepNear(next, paperOf(layout), size);
+    const { x, y, zoom } = keepNear(isWriting ? stillReadable(camera.get(), next) : next, paperOf(layout), size);
     // At its normal size every line and letter stands on whole pixels, or it gets blurred.
     camera.set(zoom === 1 ? { x: Math.round(x), y: Math.round(y), zoom } : { x, y, zoom });
     const wanted = bandOf(camera.get(), size);
@@ -227,7 +234,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
     setWhole(sizeNow());
     const stopFont = watchFont(root.current!, (next) => setMeasure(() => next));
     const watcher = new ResizeObserver(() => {
-      const { layout, size, chosen } = now.current;
+      const { layout, size, chosen, wrong } = now.current;
       const all = sizeNow();
       const next = { ...all, w: all.w - (hadMap.current ? MAP : 0) };
       if (!size || (size.w === next.w && size.h === next.h && size.left === next.left)) return;
@@ -235,7 +242,9 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
       now.current.size = next;
       setWhole(all);
       if (!layout || all.w === 0) return;
-      const area = chosen.length > 0 ? areaOf(layout, chosen[chosen.length - 1]) : null;
+      // The panel that explains the fault comes in a narrow page after the canvas has gone to it.
+      const inSight = wrong ?? chosen.at(-1);
+      const area = inSight === undefined ? null : areaOf(layout, inSight);
       look(resized(old, size, next, paperOf(layout), area, seen.current === chosen || pressed.current === chosen));
     });
     watcher.observe(root.current!);
@@ -275,7 +284,8 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
       if (foldLong(editor)) return;
     }
     drawn.current = { layout, part: part.id, chosen, back, adding, typingAt, wrong, view, size, isFarAway, far };
-    const target = wrong ?? cursor ?? chosen.at(-1) ?? null;
+    // The next value of a step can be written while the script cannot be read, too. One goes to that, not to the fault.
+    const target = (wrong !== null && typingAt ? typingAt.step : wrong) ?? cursor ?? chosen.at(-1) ?? null;
     if (!before || before.part !== part.id) {
       moved.current = false;
       const area = target === null ? null : areaOf(layout, target);
@@ -289,6 +299,12 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
       wanted.current = null;
       const area = to.id === null ? { x: 0, y: 0, w: layout.width, h: 1 } : areaOf(layout, [to.id, ...aroundIt(script, unfinished, to.id)].find((id) => layout.boxOf(id)) ?? to.id);
       if (area) return look(goTo(area, to.at, size, paperOf(layout)));
+    }
+    // Everything was taken out of it. There is nothing to see from far away, and the first card may be anywhere.
+    if (layout.boxes.length <= 2 && before.layout.boxes.length > 2 && (far || !isSeen(camera.get(), layout.boxes[0], size))) {
+      setFar(null);
+      seenWhole.current = null;
+      return look(firstView(paperOf(layout), size, true));
     }
     let next = camera.get();
     // The map came or went. With the zoom the steps go to the middle of what is left; else they stay under the pointer.
@@ -312,7 +328,8 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
     held.current = null;
 
     const write = adding && adding !== before.adding ? layout.boxes.find((box) => box.kind === "write") : undefined;
-    const isWrong = wrong !== null && wrong !== before.wrong ? areaOf(layout, wrong) : null;
+    // Whoever is writing on a card still sees it. The note at the top says what has happened.
+    const isWrong = wrong !== null && wrong !== before.wrong && !isWriting ? areaOf(layout, wrong) : null;
     if (isWrong) next = bringAllIn(next, isWrong, size, paperOf(layout));
     else if (write) next = roomBelow(readable(next, size), write, size, paperOf(layout));
     else if (isBack) {
@@ -372,12 +389,17 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   /* ------------------------------------------------------ what one does */
 
   const focusCanvas = () => tree.current?.focus({ preventScroll: true });
-  /** Back from the picture of the whole part to where one was. When the steps have changed since, that place is gone, and the canvas has kept its own. */
-  const goBack = ({ camera: was, paper }: Back) => {
-    const { layout } = now.current;
+  /** Back from the picture of the whole part to where one was. */
+  const goBack = ({ camera, paper, top, size: window }: Back) => {
+    const { layout, size } = now.current;
     setFar(null);
     seenWhole.current = null;
+    const area = layout && top && areaOf(layout, top.id);
+    // The step list may have come meanwhile, or gone.
+    const was = size ? resized(camera, window, size, paper, null, false) : camera;
     if (layout && layout.width === paper.w && layout.height === paper.h) look(was);
+    // A block was opened there, or a step deleted: then what stood highest stands there again.
+    else if (layout && area) look({ ...was, x: was.x + ((paper.w - layout.width) / 2) * was.zoom, y: top.at - area.y * was.zoom });
     // A section that was pressed with the keys had them, and is gone.
     focusCanvas();
   };
@@ -391,10 +413,14 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
       goBack(back);
       return false;
     }
+    // What one was writing has no place in the picture. It is taken, or kept for when one comes back to it.
+    editor.putAside();
     // A press on the button has the keys now, and Escape is one of the canvas.
     focusCanvas();
     const paper = paperOf(layout);
-    const from: Back = { camera: camera.get(), paper };
+    const was = camera.get();
+    const top = topMost(layout, was, size);
+    const from: Back = { camera: was, paper, size, top: top === null ? null : { id: top, at: areaOf(layout, top)!.y * was.zoom + was.y } };
     const all = wholeView(paper, size);
     if (!all) {
       setFar(from);
@@ -414,6 +440,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
       if (to !== "full") return false;
     }
     const old = camera.get();
+    if (to === -1 && isWriting && old.zoom <= READABLE + 0.001) editor.say("Smaller than 70% nobody can write on a card. Finish the value first.");
     // The chosen step stays where it is, when it can be seen.
     const id = chosen.at(-1);
     const area = id === undefined ? null : areaOf(layout, id);
@@ -421,7 +448,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
     const next = zoomAt(old, to === "full" ? 1 : nextZoom(old.zoom, to), x, y);
     // Who stands at the top of the steps still stands there, without half a window of nothing above them.
     const paper = paperOf(layout);
-    look(isSameView(old, withoutHole(old, paper, size)) ? withoutHole(next, paper, size) : next);
+    look(isSameView(old, withoutHole(old, paper, size, note)) ? withoutHole(next, paper, size, note) : next);
     return false;
   };
 
@@ -445,7 +472,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
     // From far away one goes to the step first. Only then there is something to write in, and something to see.
     if (far && last !== null && (command === "edit" || command === "chosen")) return goFrom(last, 0.3);
     const open = (above: boolean) => {
-      const place = placeBeside(layout, { script, unfinished }, part, above ? id : last, above);
+      const place = placeBeside(layout, { script, unfinished, folds }, part, above ? id : last, above);
       if (place) editor.openAdd(place);
     };
     switch (command) {
@@ -507,7 +534,18 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   runs.current = run;
   const menuDesk = useRef((): MenuDesk => ({ editor, run: () => undefined, hold }));
   menuDesk.current = () => ({ editor, run: (command: CommandId) => runs.current(command), hold, onCode, ...offers });
-  useImperativeHandle(controls, () => ({ desk: () => menuDesk.current() }), []);
+  const leads = useRef({ back: (): boolean => false, show: (_id: string): void => undefined });
+  leads.current = {
+    back() {
+      const from = far ?? (isSeenWhole() && seenWhole.current!.chosen === chosen ? seenWhole.current : null);
+      if (from) goBack(from);
+      return from !== null;
+    },
+    show(id) {
+      if (far) goFrom(id, 0.3);
+    },
+  };
+  useImperativeHandle(controls, () => ({ desk: () => menuDesk.current(), back: () => leads.current.back(), show: (id) => leads.current.show(id) }), []);
   const menuAt = useRef((_x: number, _y: number, _of: "step" | "put" | "canvas" | { way: string; of: string } | { name: ValueAt }): void => undefined);
   menuAt.current = (x, y, of) => {
     const desk = menuDesk.current();
@@ -523,7 +561,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   };
   const moving = useMoving(tree, camera, (next) => {
     moved.current = true;
-    look(next);
+    look(layout && size ? noFurther(camera.get(), next, paperOf(layout), size, note) : next);
   }, locked ? null : (box, more) => {
     if (!layout) return;
     editor.choose(underBox(layout, box, more));
@@ -608,7 +646,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
     // Only when the canvas itself has the focus: in a field all of these keys mean something else.
     if (event.nativeEvent.isComposing) return;
     // The way back comes before everything else that Escape does. In the picture of the whole part a section may have the keys.
-    const isBack = stepKeyOf(event) === "none" && !adding && !typingAt;
+    const isBack = stepKeyOf(event) === "none" && (far !== null || !isWriting);
     const from = !isBack ? null : far ?? (event.target === tree.current && isSeenWhole() && seenWhole.current!.chosen === chosen ? seenWhole.current : null);
     if (from) {
       event.preventDefault();
@@ -650,7 +688,6 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
 
   // A field that closes takes the focus with it. The canvas gets it back, so that the next key counts. But a
   // field that closes because another one was pressed is still on its way there: that one gets the cursor.
-  const isWriting = typingAt !== null || adding !== null;
   const wasWriting = useRef(false);
   const goesTo = useRef<EventTarget | null>(null);
   useEffect(() => {
@@ -694,6 +731,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   };
 
   const search = useHits(found);
+  const farWindow = useMemo(() => whole && { ...whole, h: whole.h - note }, [whole, note]);
   const toDo = useMemo(() => (isMapped ? mapToDo(layout!) : NOTHING), [isMapped, layout]);
   /** Where a step can be seen on the canvas: itself, or the folded block it is in. */
   const seenAt = (id: string): string[] => (layout?.boxOf(id) ? [id] : aroundIt(script, unfinished, id).filter((up) => layout?.boxOf(up)).slice(0, 1));
@@ -701,7 +739,17 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   const farBoxMeant = ({ section, goesOn, first }: FarBox) => goFrom(section.id !== null && !goesOn ? section.id : goesOn ? first : null, 0.04);
 
   const wrongArea = layout && wrong !== null ? areaOf(layout, wrong) : null;
-  const name = part.kind === "main" ? given.title || "Workflow" : part.name;
+  const wrongPlace: WrongPlaceProps | null = !wrongArea || !lock ? null : {
+    area: wrongArea, isBlock: layout!.boxOf(wrong!)?.kind === "frame", hasFoot: layout!.boxes.some((box) => box.kind === "foot" && box.id === wrong), seen: size!.w - 20, problem: lock,
+  };
+  const name = part.kind === "main" ? given.title || "Workflow" : partLabel(part);
+  /** The steps for which the map has a sign. */
+  const signed = useMemo(() => {
+    const ids = isMapped ? layout!.boxes.flatMap((box) => (box.kind === "set" ? box.rows.map((row) => row.id) : box.kind === "card" || box.kind === "frame" || box.kind === "folded" ? [box.id] : [])) : NOTHING;
+    const isFolded = (id: string) => layout!.boxOf(id)?.kind === "folded";
+    const all = ids.map((id) => ({ id, ...signs(id, isFolded(id)) }));
+    return { news: all.filter((one) => one.news).map((one) => one.id), unsaved: all.filter((one) => one.unsaved !== "").map((one) => one.id) };
+  }, [isMapped, layout, signs]);
   return (
     <div
       ref={root} onFocusCapture={() => void (goesTo.current = null)} onBlurCapture={(event) => void (goesTo.current = event.relatedTarget)}
@@ -715,7 +763,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
         {desk && far && whole && (
           <DeskContext value={desk}>
             <Far
-              ctx={ctx} part={part} name={name} unfinished={unfinished} window={whole} chosen={lit} hits={search} fixes={fixes} failed={runMarks?.step ?? null} locked={locked}
+              ctx={ctx} part={part} name={name} unfinished={unfinished} window={farWindow!} chosen={lit} hits={search} fixes={fixes} failed={runMarks?.step ?? null} signs={signs} locked={locked} wrong={wrong}
               onStep={(id) => {
                 if (!locked) editor.choose(id);
                 goFrom(id, 0.3);
@@ -741,12 +789,14 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
               ))}
               {!isShort && shown.boxes.map(piece)}
               {!isShort && search && <HitMarks boxes={shown.boxes} hits={search} />}
+              {/* Among the steps, so that the mark of a change on the edge of a card stays above the red line. */}
+              {!isShort && wrongPlace && <WrongPlace {...wrongPlace} />}
             </div>
             {isShort && <div className="wf-canvas__flat"><Short boxes={shown.boxes} layout={layout} ctx={ctx} part={part} unfinished={unfinished} camera={camera} hits={search} stateOf={stateOf} failureOf={failure} /></div>}
             <div className="wf-canvas__pan">
               {dragging && <DropBar drag={drag} ctx={ctx} camera={camera} />}
-              {wrongArea && <WrongPlace area={wrongArea} isBlock={layout.boxOf(wrong!)?.kind === "frame"} seen={size!.w - 20} problem={lock!} />}
             </div>
+            {isShort && wrongPlace && <div className="wf-canvas__flat"><ShortWrong {...wrongPlace} camera={camera} /></div>}
           </DeskContext>
         )}
         {moving.box && <div className="wf-canvas__box" style={{ left: moving.box.x, top: moving.box.y, width: moving.box.w, height: moving.box.h }} />}
@@ -762,14 +812,21 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
       {desk && layout && dragging && <DeskContext value={desk}><DragOver drag={drag} grip={grip.current} layout={layout} ctx={ctx} unfinished={unfinished} camera={camera} /></DeskContext>}
       {isMapped && !far && size && (
         <MapStrip
-          layout={layout!} camera={camera} window={size} chosen={lit.flatMap(seenAt)} hits={foundAt} toDo={toDo} failed={runMarks?.step ? seenAt(runMarks.step)[0] ?? null : null}
+          layout={layout!} camera={camera} window={size} chosen={lit.flatMap(seenAt)} hits={foundAt} toDo={toDo}
+          bad={[...signed.unsaved, ...[runMarks?.step, wrong].flatMap((id) => (id ? seenAt(id) : []))]} news={signed.news}
           onGo={(next) => {
             moved.current = true;
-            look(next);
+            // The first and the last step are the ends of the map, and it leads no further.
+            look(withoutHole(next, paperOf(layout!), size, note));
           }}
         />
       )}
-      <ZoomBar camera={camera} far={far !== null} beside={isMapped && !far} onZoom={zoomTo} />
+      <ZoomBar camera={camera} far={far !== null} beside={isMapped && !far} onZoom={(to) => {
+          zoomTo(to);
+          // Pressed before anything else was: then nothing has the keys yet.
+          if (document.activeElement === null || document.activeElement === document.body) focusCanvas();
+        }}
+      />
       {several && !adding && <SeveralBar desk={menuDesk.current()} canvas={() => tree.current} />}
       <Menu state={menu} onClose={() => setMenu(null)} returnFocusTo={tree.current} />
     </div>
@@ -777,7 +834,13 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
 }
 
 /** Where one was before one looked at all of it. `paper`: how large the canvas was then. */
-interface Back { camera: Camera; paper: Size }
+interface Back {
+  camera: Camera;
+  paper: Size;
+  size: Window;
+  /** What stood highest in the window, and how far down. */
+  top: { id: string; at: number } | null;
+}
 
 /** Larger, when the words of a card can not be read, with this area staying where it is. */
 function readable(camera: Camera, size: Size, area?: Area | null): Camera {

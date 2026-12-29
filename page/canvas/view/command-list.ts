@@ -19,6 +19,8 @@ export interface Command {
   more?: string;
   /** What it is done to: "step 13". */
   about?: string;
+  /** What is lost with it: a menu says it below the row, too. */
+  why?: string;
   icon?: LucideIcon;
   keys?: string;
   on(): void;
@@ -52,7 +54,7 @@ const isNoCommand = ({ separator, disabled, isHeading, label, shortcut }: MenuIt
 const fromMenu = (items: readonly MenuItem[], about?: string): Command[] => items.flatMap((item) => {
   if (isNoCommand(item)) return [];
   if (item.children) return fromMenu(item.children, about).map((one) => ({ ...one, words: `${item.label.replace(/ …$/, "")}: ${one.words}` }));
-  return [{ words: item.label, icon: item.icon, ...(item.shortcut ? { keys: item.shortcut } : {}), ...(about ? { about } : {}), on: item.onAction }];
+  return [{ words: item.label, icon: item.icon, ...(item.shortcut ? { keys: item.shortcut } : {}), ...(about ? { about } : {}), ...(item.why ? { why: item.why } : {}), on: item.onAction }];
 });
 
 /** Those one can always need come first; those of the chosen step are only shown when their name is typed. */

@@ -1,7 +1,8 @@
 /** The places beside a step, and what one meets first in it. */
 import type { Box, Gap, Layout, Word } from "../../layout/types.ts";
+import { listsOf } from "../../model/read.ts";
 import type { Part, Place, Script } from "../../model/types.ts";
-import { placeAbove, placeBelow } from "../../state/drafts.ts";
+import { placeAbove, placeBelow, placeNext } from "../../state/drafts.ts";
 import type { Unfinished, ValueAt } from "../../state/types.ts";
 
 /** The place alone, without where it is on the canvas. */
@@ -11,8 +12,10 @@ export const placeOf = ({ list, at, before }: Place): Place => ({ list, at, ...(
  * Where a step would be added below this one, or above it. The canvas knows it best: it knows steps that
  * are not finished, too, and the first card of a part. Without a step: at the end of the part.
  */
-export function placeBeside(layout: Layout, { script, unfinished }: { script: Script; unfinished: readonly Unfinished[] }, part: Part, id: string | null, above = false): Place | null {
+export function placeBeside(layout: Layout, { script, unfinished, folds }: { script: Script; unfinished: readonly Unfinished[]; folds?: ReadonlySet<string> }, part: Part, id: string | null, above = false): Place | null {
   if (id !== null) {
+    const inside = above ? null : placeNext(script, unfinished, id, folds);
+    if (inside && placeOfList(script, inside.list) === id) return inside;
     const beside = layout.gaps.find((gap: Gap) => (above ? gap.below : gap.above) === id);
     if (beside) return placeOf(beside);
     const place = above ? placeAbove(script, unfinished, id) : placeBelow(script, unfinished, id);
@@ -22,6 +25,9 @@ export function placeBeside(layout: Layout, { script, unfinished }: { script: Sc
   if (end?.kind === "add") return end.place;
   return { list: part.list.id, at: part.list.items.length };
 }
+
+/** The block a list belongs to. */
+const placeOfList = (script: Script, list: string): string | undefined => listsOf(script).get(list)?.up?.id;
 
 const canType = (word: Word): boolean => word.key !== undefined && word.key !== "title" && word.t !== "b" && word.t !== "w";
 

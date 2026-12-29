@@ -18,6 +18,10 @@ export interface SidebarInput {
   openPart: string;
   /** The parts of each workflow, as far as they were read. */
   parts: Readonly<Record<string, Part[]>>;
+  /** Those whose script cannot be read, as far as it was looked at. */
+  broken: ReadonlySet<string>;
+  /** Those with something that could not be saved. */
+  unsaved: ReadonlySet<string>;
   expanded: ReadonlySet<string>;
   place: Place;
   /** `capabilities.sidebarFeatures` of the host. */
@@ -34,9 +38,20 @@ export const readRowId = (id: string): { workflow: string; part?: string } => {
 /** The stored icon when it is an icon name the host can draw. */
 export const iconName = (row: Pick<WorkflowRow, "icon">): string => (row.icon && /^[A-Z][A-Za-z0-9]*$/.test(row.icon.name) ? row.icon.name : "Workflow");
 
+export const CANNOT_BE_READ = "The script cannot be read";
+export const NOT_SAVED = "Not saved. Open it to try again";
+/** What a person has to know of a workflow that is not open. */
+const signOf = (id: string, broken: ReadonlySet<string>, unsaved: ReadonlySet<string>): Pick<SidebarItem, "badges"> => {
+  const badges = [
+    ...(broken.has(id) ? [{ icon: "TriangleAlert", tone: "red" as const, title: CANNOT_BE_READ }] : []),
+    ...(unsaved.has(id) ? [{ icon: "TriangleAlert", tone: "amber" as const, title: NOT_SAVED }] : []),
+  ];
+  return badges.length > 0 ? { badges } : {};
+};
+
 const PART_ICONS: Record<Part["kind"], string> = { main: "House", function: "SquareFunction", event: "Zap" };
 
-export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, parts, expanded, place, features }: SidebarInput): SidebarModel {
+export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, parts, broken, unsaved, expanded, place, features }: SidebarInput): SidebarModel {
   const toolbar: SidebarModel["toolbar"] = { items: [{ type: "button", id: NEW_WORKFLOW, icon: "Plus", label: "New workflow" }] };
   if (!rows) {
     if (failed) return { toolbar, body: [{ type: "empty", id: "failed", text: "The workflows could not be read." }] };
@@ -64,6 +79,7 @@ export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, part
           label: row.name,
           kind: "group",
           icon: iconName(row),
+          ...signOf(row.id, broken, unsaved),
           context: workflowContext(place, row),
           children: parts[row.id]?.map((part) => partRow(row, part)),
         })),

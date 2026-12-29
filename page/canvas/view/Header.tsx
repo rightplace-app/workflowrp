@@ -84,7 +84,7 @@ function SavingWords({ saving: { text, isBad, title = "" } }: { saving: Saving }
 }
 
 const ModeButton = ({ label, title, isOn, onPress }: { label: string; title: string; isOn: boolean; onPress(): void }) => (
-  <button type="button" className={`wf-modes__one${isOn ? " wf-modes__one--on" : ""}`} aria-pressed={isOn} title={title} onClick={onPress}>{label}</button>
+  <button type="button" className={`wf-modes__one${isOn ? " wf-modes__one--on" : ""}`} aria-pressed={isOn} title={title} {...KEEP_FOCUS} onClick={onPress}>{label}</button>
 );
 
 /** One button for all of it: Run, then Stop, then Run again. */
@@ -166,7 +166,7 @@ function Settings({ mode, onMode, list, onList, panel, onPanel, onCommand, onKey
 function HeadButton({ label, isOn, onPress, children }: { label: string; isOn?: boolean; onPress(): void; children: ReactNode }) {
   return (
     <HeaderTooltip label={label}>
-      <button type="button" className={`wf-head__button${isOn ? " wf-head__button--on" : ""}`} aria-label={label} aria-pressed={isOn} onClick={onPress}>{children}</button>
+      <button type="button" className={`wf-head__button${isOn ? " wf-head__button--on" : ""}`} aria-label={label} aria-pressed={isOn} {...KEEP_FOCUS} onClick={onPress}>{children}</button>
     </HeaderTooltip>
   );
 }

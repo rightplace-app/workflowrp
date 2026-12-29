@@ -100,10 +100,25 @@ export function keepNear(camera: Camera, paper: Size, window: Size): Camera {
   return { zoom, x: between(camera.x, piece - paper.w * zoom, window.w - piece), y: between(camera.y, piece - paper.h * zoom, window.h - piece) };
 }
 
-/** No more empty canvas above the first card and below the last step than one has at the beginning. */
-export function withoutHole(camera: Camera, paper: Size, window: Size): Camera {
+/** No more empty canvas above the first card and below the last step than one has at the beginning. `note`: so much is covered at the top. */
+export function withoutHole(camera: Camera, paper: Size, window: Size, note = 0): Camera {
+  const top = EDGE.top + note;
   const end = window.h - EDGE.bottom - paper.h * camera.zoom;
-  return { ...camera, y: between(camera.y, Math.min(EDGE.top, end), Math.max(EDGE.top, end)) };
+  return { ...camera, y: between(camera.y, Math.min(top, end), Math.max(top, end)) };
+}
+
+/** The wheel and the hand lead no further than that either. What stood in the empty canvas before, because one had gone there, does not jump back: it only gets no worse. */
+export function noFurther(from: Camera, to: Camera, paper: Size, window: Size, note = 0): Camera {
+  const { y } = withoutHole(to, paper, window, note);
+  return { ...to, y: to.zoom !== from.zoom ? to.y : y > to.y ? Math.max(to.y, Math.min(from.y, y)) : Math.min(to.y, Math.max(from.y, y)) };
+}
+
+/** While one writes on a card, the cards can be read: the canvas gets smaller only as far as that, with the same point staying where it is. */
+export function stillReadable(from: Camera, to: Camera): Camera {
+  if (to.zoom >= READABLE - 0.001) return to;
+  if (from.zoom <= READABLE + 0.001) return { ...from, zoom: READABLE };
+  const by = to.zoom / from.zoom;
+  return zoomAt(from, READABLE, (to.x - from.x * by) / (1 - by), (to.y - from.y * by) / (1 - by));
 }
 
 /**

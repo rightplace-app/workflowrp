@@ -17,6 +17,8 @@ export interface EditorPlace {
   revision: number;
   /** Who that was. */
   from: "tab" | "elsewhere";
+  /** The script it was made on, when that is not the one that was shown: what the person changed in it is not the work of somebody else. */
+  over: string | null;
   /** `seen` is the revision this change was made on. */
   onScript(script: string, seen: number): void;
   /** The part that is shown, by the id of its row in the sidebar. */
@@ -59,7 +61,7 @@ export function useWorkflowEditor(place: EditorPlace): CanvasEditor {
   useLayoutEffect(() => {
     const by = seen.current === revision ? "own" : from;
     seen.current = revision;
-    editor.receive(script, by);
+    editor.receive(script, by, by === "own" ? null : now.current.over);
   }, [editor, script, revision, from]);
 
   // The sidebar chooses a part. When there is none for the row any more, the row goes back to what is shown.

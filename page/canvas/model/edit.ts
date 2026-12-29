@@ -39,5 +39,5 @@ export type { MissingEnd } from "./mend.ts";
 
 /* Headings, functions, events, and names in all steps */
 export { addPart, addSection, intoFunction, purposeOf, removePart, removePurpose, removeSection, renamePart, setParams, setSection, usesOfPart } from "./edit-parts.ts";
-export { renameName, renameReads, uses } from "./edit-names.ts";
+export { inTheWay, renameName, renameReads, uses } from "./edit-names.ts";
 export type { Use } from "./edit-names.ts";

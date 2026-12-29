@@ -26,6 +26,7 @@ import { useDesk } from "./context.ts";
 import { classes, itemOf } from "./item.ts";
 import { labelOfStep } from "./item-text.ts";
 import { lookOfUse } from "./Short.tsx";
+import type { Signs } from "./signs.ts";
 
 export interface FarProps {
   ctx: Ctx;
@@ -41,8 +42,12 @@ export interface FarProps {
   fixes: ReadonlyMap<string, string>;
   /** The step at which the last run went wrong. */
   failed: string | null;
+  /** What else a step says about itself: a value that is not saved, and that somebody else changed it. */
+  signs(id: string): Signs;
   /** The script can not be read: one looks, and chooses nothing. */
   locked: boolean;
+  /** The step where it goes wrong then. */
+  wrong: string | null;
   onStep(id: string): void;
   onSection(box: FarBox): void;
   onChoose(id: string | null, how: "only" | "range" | "add"): void;
@@ -54,7 +59,7 @@ export interface FarProps {
 const nSteps = (count: number): string => (count === 1 ? "1 step" : `${count} steps`);
 const styleOf = ({ x, y, w, h }: Area): CSSProperties => ({ left: x, top: y, width: w, height: h });
 
-export function Far({ ctx, part, name, unfinished, window, chosen, hits, fixes, failed, locked, onStep, onSection, onChoose, onMenu, onLarger }: FarProps) {
+export function Far({ ctx, part, name, unfinished, window, chosen, hits, fixes, failed, signs, locked, wrong, onStep, onSection, onChoose, onMenu, onLarger }: FarProps) {
   const { measure } = useDesk();
   const root = useRef<HTMLDivElement>(null);
   const [over, setOver] = useState<string | null>(null);
@@ -70,6 +75,12 @@ export function Far({ ctx, part, name, unfinished, window, chosen, hits, fixes, 
     const step = findStep(ctx.script, id);
     const draft = step ? undefined : unfinished.find((one) => one.id === id);
     return step ? labelOfStep(step, ctx) : draft ? `${shortDraft(draft, ctx).text}. Not finished` : "";
+  };
+
+  /** All that is to be said of a step besides its sentence, one line for each. */
+  const moreOf = (id: string): string[] => {
+    const { news, unsaved } = signs(id);
+    return [news?.tip ?? "", ...unsaved.split("\n"), failed === id ? "Failed in the last run" : "", wrong === id ? "The script cannot be read from here on" : "", fixes.get(id) ?? ""].filter((one) => one !== "");
   };
 
   // What is chosen, also from the step list, can be seen. Only where not everything fits is there something to do.
@@ -146,10 +157,10 @@ export function Far({ ctx, part, name, unfinished, window, chosen, hits, fixes, 
           <path className="wf-far__line" d={picture.lines} />
           <path className="wf-far__tip" d={picture.tips} />
         </svg>
-        {isBars ? <Bars picture={picture} chosen={chosen} hits={hits} fixes={fixes} failed={failed} over={pointed ?? null} />
-          : <Rows picture={picture} chosen={chosen} hits={hits} fixes={fixes} failed={failed} labelOf={labelOf} locked={locked} />}
-        {isBars && last && <div className="wf-far__spoken" {...itemOf(last.id, { chosen: true, label: labelOf(last.id), aloud: labelOf(last.id), depth: 0 })} style={styleOf(last)} />}
-        {pointed && <Tip row={pointed} text={`${numbersOf(ctx.script).get(pointed.id) ?? ""} ${labelOf(pointed.id)}`.trim()} right={(root.current?.scrollLeft ?? 0) + w} bottom={(root.current?.scrollTop ?? 0) + h} />}
+        {isBars ? <Bars picture={picture} chosen={chosen} hits={hits} fixes={fixes} failed={failed} signs={signs} wrong={wrong} over={pointed ?? null} />
+          : <Rows picture={picture} chosen={chosen} hits={hits} fixes={fixes} failed={failed} signs={signs} wrong={wrong} labelOf={labelOf} moreOf={moreOf} locked={locked} />}
+        {isBars && last && <div className="wf-far__spoken" {...itemOf(last.id, { chosen: true, label: labelOf(last.id), aloud: [labelOf(last.id), ...moreOf(last.id)].join(", "), depth: 0 })} style={styleOf(last)} />}
+        {pointed && <Tip row={pointed} text={`${numbersOf(ctx.script).get(pointed.id) ?? ""} ${labelOf(pointed.id)}`.trim()} more={moreOf(pointed.id)} right={(root.current?.scrollLeft ?? 0) + w} bottom={(root.current?.scrollTop ?? 0) + h} />}
       </div>
     </div>
   );
@@ -161,11 +172,21 @@ interface LookProps {
   hits: Hits | null;
   fixes: ReadonlyMap<string, string>;
   failed: string | null;
+  signs(id: string): Signs;
+  wrong: string | null;
+}
+
+/** The frame of a block: the smallest one around its head. */
+function frameOf({ frames }: FarPicture, { x, y, w, h, head }: FarRow): Area | undefined {
+  const around = head ? frames.filter((one) => one.x <= x && one.y <= y && one.x + one.w >= x + w && one.y + one.h >= y + h) : [];
+  return around.sort((a, b) => a.w * a.h - b.w * b.h)[0];
 }
 
 /* ------------------------------------------------------------- with sentences */
 
-function Rows({ picture, chosen, hits, fixes, failed, labelOf, locked }: LookProps & { labelOf(id: string): string; locked: boolean }) {
+function Rows({ picture, chosen, hits, fixes, failed, signs, wrong, labelOf, moreOf, locked }: LookProps & { labelOf(id: string): string; moreOf(id: string): string[]; locked: boolean }) {
+  const at = picture.rows.find((row) => row.id === wrong);
+  const around = at && frameOf(picture, at);
   return (
     <>
       {picture.frames.map(({ depth, ...frame }, index) => <div key={index} className="wf-frame wf-far__frame" style={{ ...styleOf(frame), "--wf-depth": depth } as CSSProperties} />)}
@@ -174,18 +195,22 @@ function Rows({ picture, chosen, hits, fixes, failed, labelOf, locked }: LookPro
         const isChosen = chosen.includes(row.id);
         const use = lookOfUse(hits?.uses.get(row.id));
         const label = labelOf(row.id);
-        const fix = failed === row.id ? "Failed in the last run" : fixes.get(row.id);
+        const more = moreOf(row.id);
+        const { news, unsaved } = signs(row.id);
+        const isBad = failed === row.id || unsaved !== "" || wrong === row.id;
         return (
           <div
-            key={row.id} className={classes("wf-short wf-far__row", row.head ? "wf-far__row--head" : "wf-card", use && `wf-short--${use}`, isChosen && "wf-card--chosen")}
-            style={styleOf(row)} {...itemOf(row.id, { chosen: isChosen && !locked, label, aloud: fix ? `${label}, ${fix}` : label, depth: 0 })} title={fix ? `${label}\n${fix}` : label}
+            key={row.id} className={classes("wf-short wf-far__row", row.head ? "wf-far__row--head" : "wf-card", use && `wf-short--${use}`, isChosen && "wf-card--chosen", wrong === row.id && !around && "wf-far__row--wrong")}
+            style={styleOf(row)} {...itemOf(row.id, { chosen: isChosen && !locked, label, aloud: [label, ...more].join(", "), depth: 0 })} title={[label, ...more].join("\n")}
           >
             <Icon name={row.icon ?? "Box"} size={14} />
             <span className="wf-short__text">{row.text}</span>
-            {fix && <span className={failed === row.id ? "wf-fail" : "wf-warn"}><Icon name={failed === row.id ? "CircleX" : "TriangleAlert"} size={14} /></span>}
+            {news && <span className="wf-short__news"><Icon name="Bot" size={14} /></span>}
+            {(isBad || fixes.has(row.id)) && <span className={isBad ? "wf-fail" : "wf-warn"}><Icon name={failed === row.id && unsaved === "" ? "CircleX" : "TriangleAlert"} size={14} /></span>}
           </div>
         );
       })}
+      {around && <div className="wf-far__frame wf-far__row--wrong" style={{ position: "absolute", ...styleOf(around) }} aria-hidden="true" />}
     </>
   );
 }
@@ -203,17 +228,20 @@ const pathOf = (areas: readonly Area[], corner: number, more = 0): string => are
 
 type Look = "plain" | "head" | "made" | "read" | "both" | "fix" | "failed";
 
-function Bars({ picture, chosen, hits, fixes, failed, over }: LookProps & { over: FarRow | null }) {
+function Bars({ picture, chosen, hits, fixes, failed, signs, wrong, over }: LookProps & { over: FarRow | null }) {
   const frames = useMemo(() => pathOf(picture.frames, 3), [picture]);
   const looks = useMemo(() => {
     const all: Record<Look, FarRow[]> = { plain: [], head: [], made: [], read: [], both: [], fix: [], failed: [] };
     for (const row of picture.rows) {
       const use = hits?.uses.get(row.id);
-      all[use ? (lookOfUse(use) as Look) : row.id === failed ? "failed" : fixes.has(row.id) ? "fix" : row.head ? "head" : "plain"].push(row);
+      all[use ? (lookOfUse(use) as Look) : row.id === failed || row.id === wrong || signs(row.id).unsaved !== "" ? "failed" : fixes.has(row.id) ? "fix" : row.head ? "head" : "plain"].push(row);
     }
     return all;
-  }, [picture, hits, fixes, failed]);
+  }, [picture, hits, fixes, failed, signs, wrong]);
   const paths = useMemo(() => Object.fromEntries((Object.keys(looks) as Look[]).map((look) => [look, pathOf(looks[look], 2)])) as Record<Look, string>, [looks]);
+  const news = useMemo(() => pathOf(picture.rows.filter((row) => signs(row.id).news).map((row) => ({ ...row, w: Math.min(4, row.w) })), 1), [picture, signs]);
+  const at = picture.rows.find((row) => row.id === wrong);
+  const around = at && (frameOf(picture, at) ?? at);
   const wide = Math.min(1.5, (picture.rows[1]?.h ?? 5) / 3);
   const on = picture.rows.filter((row) => chosen.includes(row.id));
   return (
@@ -224,6 +252,8 @@ function Bars({ picture, chosen, hits, fixes, failed, over }: LookProps & { over
       {paths.both && <path className="wf-far__bar--made" d={pathOf(looks.both, 2, 2 * wide)} />}
       {paths.both && <path className="wf-far__bar--between" d={pathOf(looks.both, 2, wide)} />}
       {(paths.made || paths.both) && <path className="wf-far__bar--made" d={paths.made + paths.both} />}
+      {news && <path className="wf-far__bar--news" d={news} />}
+      {around && <path className="wf-far__wrong" d={rounded(around, 3)} />}
       {over && <path className="wf-far__over" d={rounded(over, 2, 1)} />}
       {on.length > 0 && <path className={classes("wf-far__chosen", hits && "wf-far__chosen--found")} d={pathOf(on, 2, hits ? 2 * wide + 1.5 : 1.5)} />}
     </svg>
@@ -231,9 +261,11 @@ function Bars({ picture, chosen, hits, fixes, failed, over }: LookProps & { over
 }
 
 /** A bar says nothing by itself, and one looks at many of them: so its sentence is there at once. */
-function Tip({ row, text, right, bottom }: { row: FarRow; text: string; right: number; bottom: number }) {
+function Tip({ row, text, more, right, bottom }: { row: FarRow; text: string; more: readonly string[]; right: number; bottom: number }) {
   const { measure } = useDesk();
-  const width = Math.min(420, Math.ceil(measure(text, false)) + 20);
-  const isLow = row.y + row.h + 44 > bottom;
-  return <div className="wf-tip wf-far__said" style={{ left: Math.max(8, Math.min(row.x, right - width - 8)), top: isLow ? row.y - 36 : row.y + row.h + 6, maxWidth: 420 }} aria-hidden="true"><span>{text}</span></div>;
+  const lines = [text, ...more];
+  const width = Math.min(420, Math.ceil(Math.max(...lines.map((line) => measure(line, false)))) + 20);
+  const high = 12 + lines.length * 21;
+  const isLow = row.y + row.h + high + 11 > bottom;
+  return <div className="wf-tip wf-far__said" style={{ left: Math.max(8, Math.min(row.x, right - width - 8)), top: isLow ? row.y - high - 3 : row.y + row.h + 6, maxWidth: 420 }} aria-hidden="true">{lines.map((line, index) => <span key={index}>{line}</span>)}</div>;
 }

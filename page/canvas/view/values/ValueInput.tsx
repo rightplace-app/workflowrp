@@ -15,7 +15,7 @@ import { heldAt, isNamePlace, shown } from "../../state/values.ts";
 import type { Held } from "../../state/values.ts";
 import { keyAt, renameKey, withBlanks } from "./pieces.ts";
 import { markIn } from "./kinds.ts";
-import { isRefused } from "./RenamePlaces.tsx";
+import { isRefused } from "./renaming.ts";
 import { besideIn, entryOfSpot, focusAfter, focusedIn, isKept, isSpot, spotName, typingAt } from "./spots.ts";
 import { whyNow } from "./ValueList.tsx";
 import { Mistake } from "./ValueText.tsx";
