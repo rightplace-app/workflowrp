@@ -1,0 +1,212 @@
+/*
+ * The canvas. The look is that of the approved pictures (docs/node-editor-upgrade/mockup).
+ * Every colour is one of RightPlace's own or a mix of them, so all its themes work, dark and light.
+ */
+
+/* What the parts of the editor share. */
+.wf-editor {
+  --wf-line: color-mix(in oklab, var(--foreground) 55%, var(--background));
+  --wf-line-soft: color-mix(in oklab, var(--foreground) 46%, var(--background));
+  --wf-chip: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --wf-hover: color-mix(in oklab, var(--foreground) 7%, transparent);
+  --wf-sel: color-mix(in oklab, var(--ring) 14%, var(--card));
+  --wf-made: color-mix(in oklab, var(--ring) 38%, transparent);
+  /* How much a frame differs from what it stands in, and a head from its frame. */
+  --wf-step: 1.9%;
+  --wf-headband: 4%;
+}
+.dark .wf-editor {
+  --wf-step: 3.2%;
+  --wf-headband: 5%;
+}
+
+.wf-icon { display: block; flex: none; }
+
+/* ------------------------------------------------------------- the paper */
+
+/* `clip` and not `hidden`: a field with the cursor must not be able to scroll the canvas on its own. */
+.wf-canvas { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: clip; background: var(--background); color: var(--foreground); line-height: 18px; user-select: none; -webkit-user-select: none; }
+.wf-canvas button { cursor: default; text-align: left; color: inherit; font: inherit; }
+.wf-canvas__dots { position: absolute; inset: -40px; pointer-events: none; background-image: radial-gradient(circle, color-mix(in oklab, var(--foreground) 10%, transparent) 1px, transparent 1px); }
+.wf-canvas__view { position: absolute; inset: 0; overflow: clip; outline: 0; touch-action: none; }
+.wf-canvas:not([data-pointed]) .wf-canvas__view:focus-visible:not([aria-activedescendant]) { box-shadow: inset 0 0 0 2px var(--ring); }
+.wf-canvas__pan { position: absolute; left: 0; top: 0; width: 0; height: 0; transform-origin: 0 0; }
+.wf-canvas__over { position: absolute; inset: 0; pointer-events: none; z-index: 7; }
+.wf-canvas__over > * { pointer-events: auto; }
+.wf-under { position: absolute; width: min(400px, 100% - 24px); transform: translateX(-50%); }
+.wf-canvas__box { position: absolute; background: var(--selection); border: 1px solid var(--selection-border); border-radius: 3px; z-index: 7; pointer-events: none; }
+.wf-canvas__told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.wf-canvas--space .wf-canvas__view { cursor: grab; }
+.wf-canvas--moving .wf-canvas__view { cursor: grabbing; }
+/* While the canvas is moved, nothing under the pointer answers. */
+.wf-canvas--space .wf-canvas__pan, .wf-canvas--moving .wf-canvas__pan { pointer-events: none; }
+
+/* ------------------------------------------------------------- the lines */
+
+.wf-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.wf-lines__line { fill: none; stroke: var(--wf-line); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.wf-lines__line--soft, .wf-lines__line--soft-dash { stroke: var(--wf-line-soft); stroke-width: 1.25; }
+.wf-lines__line--dash, .wf-lines__line--soft-dash { stroke-dasharray: 4 4; }
+.wf-lines__line--bar { stroke-width: 4; }
+.wf-lines__arrow { fill: var(--wf-line); }
+
+/* -------------------------------------------------------------- the card */
+
+.wf-card { position: absolute; background: var(--card); color: var(--card-foreground); border: 1px solid var(--border); border-radius: 8px; }
+.wf-card:hover { border-color: var(--wf-line); }
+.wf-card--end { border-radius: 8px 8px 18px 18px; }
+.wf-card--start { border-radius: 18px 18px 8px 8px; }
+.wf-card--own::before, .wf-card--own::after { content: ""; position: absolute; top: 0; bottom: 0; width: 4px; border: 0 solid var(--border); }
+.wf-card--own::before { left: 0; border-right-width: 1px; }
+.wf-card--own::after { right: 0; border-left-width: 1px; }
+.wf-card--own .wf-card__result, .wf-card--own .wf-card__fix { left: 4px; right: 4px; padding-left: 7px; padding-right: 8px; }
+.wf-card--off { background: transparent; border-style: dashed; border-color: var(--wf-line); color: var(--muted-foreground); }
+.wf-card--unfinished { border: 1px dashed var(--wf-line); }
+.wf-card--never { color: var(--muted-foreground); }
+.wf-card--chosen, .wf-card--chosen:hover { border-color: transparent; outline: 2px solid var(--ring); outline-offset: -1px; background: var(--wf-sel); }
+.wf-card--chosen.wf-card--off, .wf-card--chosen.wf-card--unfinished { outline-style: dashed; }
+.wf-card__icon { position: absolute; left: 8px; top: 7px; width: 22px; height: 22px; border-radius: 5px; background: var(--wf-chip); display: grid; place-items: center; }
+.wf-card--off .wf-card__icon { background: transparent; box-shadow: inset 0 0 0 1px var(--border); }
+.wf-card__slot { position: absolute; right: 9px; top: 10px; width: 16px; height: 16px; display: grid; place-items: center; }
+.wf-card__off { position: absolute; right: 11px; top: 9px; color: var(--muted-foreground); }
+.wf-card__body { position: absolute; left: 40px; right: 12px; border: 1px solid var(--border); border-radius: 5px; padding: 2px 7px; white-space: pre; overflow: hidden; }
+.wf-card__text { position: absolute; color: var(--muted-foreground); white-space: pre; }
+.wf-card__row { position: absolute; left: 0; right: 0; height: 26px; }
+.wf-card__label { position: absolute; left: 40px; top: 4px; white-space: nowrap; color: var(--muted-foreground); }
+.wf-card__value { position: absolute; top: 2px; height: 22px; display: flex; align-items: center; white-space: nowrap; }
+.wf-card__link { position: absolute; top: 2px; height: 22px; display: flex; align-items: center; gap: 6px; padding: 0; white-space: nowrap; }
+.wf-card__link .wf-icon { color: var(--muted-foreground); }
+.wf-card__link span { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--wf-line-soft); }
+.wf-card__link:hover span { text-decoration-color: currentColor; }
+.wf-card__result { position: absolute; left: 0; right: 0; height: 30px; border-top: 1px solid var(--border); display: flex; align-items: center; padding: 0 12px 0 11px; gap: 8px; }
+.wf-card__result > .wf-icon { color: var(--muted-foreground); }
+.wf-card__used { margin-left: auto; color: var(--muted-foreground); white-space: nowrap; }
+.wf-card__fix { position: absolute; left: 0; right: 0; height: 30px; border-top: 1px solid var(--border); display: flex; align-items: center; gap: 8px; padding: 0 10px 0 11px; }
+.wf-fix { position: absolute; display: flex; align-items: center; gap: 6px; height: 22px; }
+.wf-fix__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.wf-warn { color: var(--chart-3); display: flex; flex: none; }
+
+/* A card of "Set" steps: each row is a step. */
+.wf-set__row { position: absolute; left: 0; right: 0; height: 26px; }
+.wf-set__row:hover { background: var(--wf-hover); }
+.wf-set__row--chosen, .wf-set__row--chosen:hover { background: color-mix(in oklab, var(--ring) 22%, transparent); box-shadow: inset 0 0 0 1px var(--ring); }
+.wf-set__row .wf-card__slot { top: 5px; }
+.wf-set__fix { position: absolute; right: 12px; top: 5px; }
+
+.wf-editor .wf-dots { width: 22px; height: 22px; margin: -3px; padding: 0; border-radius: 5px; display: grid; place-items: center; color: var(--foreground); }
+.wf-dots:hover { background: var(--wf-hover); }
+
+/* ------------------------------------------------------------- the words */
+
+.wf-line { position: absolute; display: flex; align-items: center; gap: 4px; height: 22px; white-space: nowrap; }
+.wf-line--quiet { color: var(--muted-foreground); }
+.wf-line--in { position: relative; }
+.wf-word { flex: none; }
+.wf-word--bold { font-weight: 600; }
+.wf-word--tight { margin-left: -4px; }
+.wf-pill { display: inline-flex; align-items: center; height: 20px; border-radius: 4px; padding: 0 5px; flex: none; border: 1px solid transparent; white-space: pre; }
+.wf-pill--name { background: var(--wf-chip); }
+.wf-pill--value { border-color: var(--border); }
+.wf-pill--gap { border: 1px dashed var(--wf-line); color: var(--muted-foreground); }
+.wf-pill:hover { border-color: var(--wf-line); }
+.wf-pill--read, .wf-pill--read:hover { border-color: var(--ring); }
+.wf-pill--made, .wf-pill--made:hover { background: var(--wf-made); border-color: var(--ring); }
+.wf-pill--typed, .wf-pill--typed:hover { border: 1px solid var(--ring); box-shadow: 0 0 0 1px var(--ring); background: var(--background); color: var(--foreground); }
+
+/* The place a field has in the sentence. The field itself can be wider: then it lies over what stands beside it. */
+.wf-spot { position: relative; flex: none; height: 22px; }
+/* The field is 24 high, one more above and below than the values beside it. It grows downwards when what is in it has several lines. */
+.wf-spot .wf-spot__typed { position: absolute; top: 1px; z-index: 3; font-weight: 400; }
+.wf-spot__typed > span { overflow: hidden; text-overflow: ellipsis; }
+.wf-spot .wf-spot__field { position: absolute; top: -1px; z-index: 4; color: var(--foreground); font-weight: 400; }
+.wf-loose { position: absolute; z-index: 8; padding: 6px; border: 1px solid var(--border); border-radius: 7px; background: var(--popover); }
+
+/* ---------------------------------------------------- the frame of a block */
+
+.wf-frame { position: absolute; border: 1px solid var(--border); border-radius: 10px; background: color-mix(in oklab, var(--foreground) calc(var(--wf-depth, 1) * var(--wf-step)), var(--background)); }
+.wf-frame:hover { border-color: var(--wf-line); }
+.wf-frame--unfinished, .wf-frame--off { border: 1px dashed var(--wf-line); }
+.wf-frame--chosen, .wf-frame--chosen:hover { border-color: transparent; outline: 2px solid var(--ring); outline-offset: -1px; background: color-mix(in oklab, var(--ring) 9%, var(--background)); }
+.wf-frame--chosen.wf-frame--unfinished { outline-style: dashed; }
+.wf-frame__head { position: absolute; border-radius: 9px 9px 0 0; background: color-mix(in oklab, var(--foreground) var(--wf-headband), transparent); }
+.wf-frame__head--chosen { background: color-mix(in oklab, var(--ring) 22%, transparent); }
+.wf-frame__head--never, .wf-frame__head--off { color: var(--muted-foreground); }
+.wf-frame__right { position: absolute; right: 6px; top: 6px; display: flex; align-items: center; gap: 4px; color: var(--muted-foreground); height: 24px; }
+.wf-editor .wf-frame__right .wf-dots { margin: 0 0 0 4px; }
+.wf-frame__off { white-space: nowrap; }
+.wf-editor .wf-fold { width: 24px; height: 24px; padding: 0; border-radius: 5px; display: grid; place-items: center; color: var(--foreground); }
+.wf-fold:hover { background: var(--wf-hover); }
+.wf-rail { position: absolute; width: 5px; border: 1.5px solid var(--wf-line); border-right: 0; border-radius: 3px 0 0 3px; }
+
+/* Folded: the edges of what lies under it are to be seen. */
+.wf-edge { position: absolute; border: 1px solid var(--border); border-top: 0; border-radius: 0 0 8px 8px; height: 5px; }
+.wf-edge--low { height: 4px; }
+.wf-card--way { padding: 0; color: var(--muted-foreground); }
+
+/* The label on the line of a way, and "Next $order" at the end of a loop. */
+.wf-way { position: absolute; padding: 0; border-radius: 13px; background: var(--background); border: 1px solid var(--border); }
+.wf-way:hover { border-color: var(--wf-line); }
+.wf-way--foot { color: var(--muted-foreground); }
+.wf-way--foot:hover { border-color: var(--border); }
+.wf-way__arrow { position: absolute; right: 7px; color: var(--muted-foreground); }
+.wf-way__back { position: absolute; left: 10px; top: 5px; }
+.wf-way--more { display: flex; align-items: center; gap: 4px; padding: 0 10px 0 7px; border: 1px dashed var(--wf-line); white-space: nowrap; }
+.wf-way--small { padding: 0 6px; }
+.wf-way--more:hover { background: var(--wf-hover); }
+
+/* A heading is a word on the line, like that of a chapter. */
+.wf-section { position: absolute; height: 22px; line-height: 22px; text-align: center; font-weight: 600; white-space: nowrap; border-radius: 5px; }
+.wf-section--quiet { font-weight: 400; color: var(--muted-foreground); }
+.wf-section--chosen { background: var(--wf-sel); box-shadow: 0 0 0 2px var(--ring); }
+
+/* ------------------------------------------------------ places for a step */
+
+.wf-add { position: absolute; padding: 0; border: 1px dashed var(--wf-line); border-radius: 8px; display: flex; align-items: center; justify-content: center; gap: 7px; background: var(--background); }
+.wf-add:hover { background: var(--wf-hover); }
+.wf-gap { position: absolute; }
+.wf-gap__arrow { position: absolute; overflow: visible; pointer-events: none; }
+/* It answers a little beside its circle, too. */
+.wf-plus { position: absolute; width: 32px; height: 28px; padding: 0; display: grid; place-items: center; visibility: hidden; z-index: 3; }
+.wf-plus__ring { width: 20px; height: 20px; border-radius: 50%; background: var(--card); border: 1px solid var(--foreground); display: grid; place-items: center; }
+.wf-gap--open:hover .wf-plus, .wf-gap--near .wf-plus { visibility: visible; }
+.wf-gap--open:hover .wf-gap__arrow, .wf-gap--near .wf-gap__arrow { visibility: hidden; }
+.wf-plus:hover .wf-plus__ring { background: var(--primary); color: var(--primary-foreground); border-color: var(--primary); }
+
+.wf-write { position: absolute; background: var(--wf-sel); color: var(--card-foreground); border: 1px solid transparent; border-radius: 8px; outline: 2px dashed var(--ring); outline-offset: -1px; }
+.wf-write > .wf-card__icon { margin-top: 1px; }
+.wf-write__field { position: absolute; left: 40px; right: 10px; top: 4px; height: 30px; padding: 0; border: 0; outline: 0; background: none; color: inherit; font: inherit; user-select: text; -webkit-user-select: text; }
+.wf-write__field::placeholder { color: var(--muted-foreground); opacity: 1; }
+
+/* ---------------------------------------------------------- the zoom row */
+
+.wf-zoom { position: absolute; right: 12px; bottom: 12px; display: flex; align-items: center; height: 30px; background: var(--popover); color: var(--popover-foreground); border: 1px solid var(--border); border-radius: 7px; padding: 1px; z-index: 6; }
+.wf-zoom__button { height: 26px; min-width: 28px; padding: 0; border-radius: 5px; display: grid; place-items: center; }
+.wf-zoom__button:hover { background: var(--wf-hover); }
+.wf-zoom__button--now { min-width: 46px; font-variant-numeric: tabular-nums; }
+.wf-zoom__edge { width: 1px; height: 16px; background: var(--border); margin: 0 2px; }
+.wf-canvas button:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+
+/* The picture of a script that cannot be read: it is seen and moved, not touched. */
+.wf-canvas--locked .wf-canvas__pan { pointer-events: none; }
+.wf-wrong { position: absolute; border-radius: 8px; outline: 2px solid var(--destructive); outline-offset: -1px; }
+.wf-wrong--block { border-radius: 10px; }
+.wf-wrong > .wf-tip { position: absolute; top: calc(100% + 6px); right: 0; }
+.wf-wrong--block > .wf-tip { top: auto; right: 12px; bottom: 15px; }
+.wf-canvas--locked .wf-card, .wf-canvas--locked .wf-way { background: var(--background); color: var(--muted-foreground); }
+.wf-canvas--locked .wf-fold, .wf-canvas--locked .wf-way__arrow, .wf-canvas--locked .wf-add { visibility: hidden; }
+.wf-canvas--locked .wf-frame__head, .wf-canvas--locked .wf-section { color: var(--muted-foreground); }
+
+/* ------------------------------------------- the steps one can add here */
+
+/* It is a list like the one below a value, with wider rows. */
+.wf-add-list__inside { padding: 5px 0; }
+.wf-add-list__group { height: 25px; padding: 4px 12px 3px; color: var(--muted-foreground); }
+.wf-add-list__none { height: 32px; padding: 8px 12px; color: var(--muted-foreground); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-add-list__row { display: flex; align-items: center; gap: 9px; height: 32px; margin: 0 5px; padding: 0 8px; border-radius: 6px; white-space: nowrap; }
+.wf-add-list__row > svg { flex: none; }
+.wf-add-list__row:hover { background: var(--wf-hover); }
+.wf-add-list__row.is-marked { background: color-mix(in oklab, var(--ring) 24%, transparent); box-shadow: inset 0 0 0 1px var(--ring); }
+.wf-add-list__words { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; }
+.wf-add-list__words > * { flex: none; }
+.wf-add-list__words > .wf-pill { padding: 0 5px; }
+.wf-add-list__where { flex: none; color: var(--muted-foreground); }

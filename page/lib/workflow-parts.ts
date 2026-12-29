@@ -1,56 +1,44 @@
 // What a script is made of, for the left sidebar and the footer: the main
-// steps, and each function and event handler, which the editor shows on its own.
+// steps, and each function and event, which the editor shows on its own. It is
+// read by the same reader as the canvas, so the two can never disagree.
+import { countSteps, lineAt } from "../canvas/model/read.ts";
+import type { Part as ScriptPart, Script } from "../canvas/model/types.ts";
+
 export interface Part {
-  /** "main", or the step's place in the script (`root-2`), as the editor names its tabs. */
+  /**
+   * "main", or its kind and name: `function greet`, `event on saved`. It stays
+   * when steps above it come or go, and means the same in a script that was
+   * read again. `event 2 on saved` is the second one of that name.
+   */
   id: string;
-  kind: "main" | "function" | "event" | "block";
+  kind: "main" | "function" | "event";
   label: string;
-  /** The step's type, for a block's icon. */
-  type?: string;
   /** The first line in the script, from 1. */
   line?: number;
-  /** How many steps are in it, for a function or an event. */
+  /** How many steps are in it, the ones inside other steps too. */
   steps?: number;
 }
 
 export const MAIN: Part = { id: "main", kind: "main", label: "main", line: 1 };
 
-export const functionLabel = (name?: string): string => name || "function";
-export const eventLabel = (name?: string): string => `on ${name || "event"}`;
+const labelOf = ({ kind, name }: Pick<ScriptPart, "kind" | "name">): string => (kind === "main" ? MAIN.label : kind === "on" ? `on ${name || "event"}` : name || "function");
 
-interface Step {
-  type?: string;
-  name?: string;
-  eventName?: string;
-  codePos?: { startRow: number };
-  body?: Step[];
-  thenBranch?: Step[];
-  elseBranch?: Step[];
-  elseifBranches?: { body?: Step[] }[];
-  blocks?: Step[];
-}
-
-export function partsOf(tree: unknown[]): Part[] {
-  const own = (tree as Step[]).flatMap((step, index): Part[] => {
-    const at = { id: `root-${index}`, line: (step.codePos?.startRow ?? 0) + 1, steps: countSteps(step.body ?? []) };
-    if (step.type === "define") return [{ ...at, kind: "function", label: functionLabel(step.name) }];
-    if (step.type === "onBlock") return [{ ...at, kind: "event", label: eventLabel(step.eventName) }];
-    return [];
+/** The parts in the order of the script's own: main first. */
+export function partsOf(script: Script): Part[] {
+  const met = new Map<string, number>();
+  return script.parts.map((part): Part => {
+    const steps = countSteps(part);
+    if (part.kind === "main") return { ...MAIN, steps };
+    const kind = part.kind === "def" ? "function" : "event";
+    const label = labelOf(part);
+    const nth = (met.get(`${kind} ${label}`) ?? 0) + 1;
+    met.set(`${kind} ${label}`, nth);
+    return { id: `${kind} ${nth > 1 ? `${nth} ` : ""}${label}`, kind, label, line: lineAt(script, part.head?.from ?? part.lines.from), steps };
   });
-  return [MAIN, ...own];
 }
 
-/** Every step, the ones inside other steps too. */
-export function countSteps(tree: unknown[]): number {
-  const count = (steps: Step[] | undefined): number =>
-    (steps ?? []).reduce((sum, step) => sum + (step.type === "comment" ? 0 : 1) + inside(step), 0);
-  const inside = (step: Step) =>
-    count(step.body) + count(step.thenBranch) + count(step.elseBranch) + count(step.blocks) + (step.elseifBranches ?? []).reduce((sum, branch) => sum + count(branch.body), 0);
-  return count(tree as Step[]);
-}
+/** The part of the script that a row of the sidebar means. */
+export const partWith = (script: Script, id: string): ScriptPart | undefined => script.parts[partsOf(script).findIndex((part) => part.id === id)];
 
-/** The line a syntax message names, when it names one. */
-export const lineOf = (problem: string): number | undefined => {
-  const found = /\bline (\d+)/.exec(problem);
-  return found ? Number(found[1]) : undefined;
-};
+/** The other way round: the row of a part of the script. */
+export const rowFor = (script: Script, id: string): Part => partsOf(script)[script.parts.findIndex((part) => part.id === id)] ?? MAIN;

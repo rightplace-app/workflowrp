@@ -380,6 +380,8 @@ interface Flow {
   users: Map<string, User[]>;
   /** By function, and "main" for the rest: `$order` → `.id`; `$orders[]` → what stands behind an item of it. */
   seen: Map<string, Map<string, Set<string>>>;
+  /** For each scope the names that a "For each" goes through. */
+  looped: Map<string, Set<string>>;
   missing?: Map<string, string[]>;
   numbers?: Map<string, number>;
   /** By the id of a part. */
@@ -393,7 +395,7 @@ const flows = new WeakMap<Script, Flow>();
 function flowOf(script: Script): Flow {
   const known = flows.get(script);
   if (known) return known;
-  const flow: Flow = { script, defs: new Map(), steps: new Map(), lists: new Map(), found: new Map(), users: new Map(), seen: new Map(), consts: new Map() };
+  const flow: Flow = { script, defs: new Map(), steps: new Map(), lists: new Map(), found: new Map(), users: new Map(), seen: new Map(), looped: new Map(), consts: new Map() };
   flows.set(script, flow);
   for (const part of script.parts) leaveList(flow, part, part.list, false);
   for (const part of script.parts) visit(flow, part, part.list, startOf(flow, part));
@@ -672,7 +674,10 @@ const makerIn = (flow: Flow, step: Step, name: string): Def | undefined => flow.
 
 const slotOf = (step: Step, key: string): Expr | undefined => step.slots.find((slot) => slot.key === key)?.expr;
 
-function kindOf(flow: Flow, def: Def, deep = 0): string {
+/** What it is, or, when no step says that, what it has to be: only a list can be gone through. */
+const kindOf = (flow: Flow, def: Def, deep = 0): string => madeKind(flow, def, deep) || (loopedIn(flow, def.part).has(def.name) ? LIST : "");
+
+function madeKind(flow: Flow, def: Def, deep: number): string {
   const { step, how, name } = def;
   if (!step || how === "input" || deep > 8) return "";
   const kindIn = (expr: Expr | undefined): string => (expr ? kindOfValue(expr, (ref) => { const maker = makerIn(flow, step, ref); return maker ? kindOf(flow, maker, deep + 1) : ""; }) : "");
@@ -687,10 +692,28 @@ function kindOf(flow: Flow, def: Def, deep = 0): string {
   const { result } = step;
   if (result?.name === name && result.path !== "") return result.path.startsWith("[") ? LIST : OBJECT;
   if (step.kind === "set") return result?.name === name ? kindIn(slotOf(step, "value")) : "";
-  if (step.kind === "call") return pushes(step) ? LIST : result?.name === name ? kindOfCall(step.name, step.slots[0]?.expr) : "";
+  if (step.kind === "call") {
+    if (pushes(step)) return LIST;
+    if (result?.name !== name) return "";
+    const given = returnsOf(flow, step).map(({ expr, by }) => (by ? kindOf(flow, by, deep + 1) : kindOfValue(expr, () => "")));
+    return given.length > 0 ? (given.every((one) => one === given[0]) ? given[0] : "") : kindOfCall(step.name, step.slots[0]?.expr);
+  }
   if (step.kind === "approve") return FLAG;
   if (step.kind === "think") return slotOf(step, "as") ? "" : TEXT;
   return step.kind === "ask" || (step.kind === "try" && result?.name !== name) ? TEXT : "";
+}
+
+/** What the function that a step calls returns, once for each "Return" in it. `by`: who made the name that is returned. */
+function returnsOf(flow: Flow, call: Step): { expr: Expr; by?: Def }[] {
+  const own = isBuiltIn(call.name) ? undefined : flow.script.parts.findLast((part) => part.kind === "def" && part.name === call.name);
+  const given: { expr: Expr; by?: Def }[] = [];
+  if (own) {
+    walk(own, (step) => {
+      const expr = step.kind === "return" ? slotOf(step, "value") : undefined;
+      if (expr) given.push({ expr, ...(expr.type === "name" && expr.path === "" ? { by: makerIn(flow, step, expr.name) } : {}) });
+    });
+  }
+  return given;
 }
 
 /** What a step of a module gives back; "" when that is not always the same kind. */
@@ -720,12 +743,30 @@ function kindOfValue(expr: Expr, known: (name: string) => string): string {
   }
 }
 
+/** The parts that share their names with this one: a function has its own. */
+const sharing = (flow: Flow, part: Part): Part[] => (part.kind === "def" ? [part] : flow.script.parts.filter((other) => other.kind !== "def"));
+
+/** The names a "For each" goes through. */
+function loopedIn(flow: Flow, part: Part): Set<string> {
+  const scope = part.kind === "def" ? part.id : "main";
+  let looped = flow.looped.get(scope);
+  if (looped) return looped;
+  flow.looped.set(scope, (looped = new Set()));
+  for (const one of sharing(flow, part)) {
+    walk(one, (step) => {
+      const list = step.kind === "for" ? slotOf(step, "list") : undefined;
+      if (list?.type === "name" && list.path === "") looped.add(list.name);
+    });
+  }
+  return looped;
+}
+
 function seenIn(flow: Flow, part: Part): Map<string, Set<string>> {
   const scope = part.kind === "def" ? part.id : "main";
   let seen = flow.seen.get(scope);
   if (seen) return seen;
   flow.seen.set(scope, (seen = new Map()));
-  for (const one of part.kind === "def" ? [part] : flow.script.parts.filter((other) => other.kind !== "def")) {
+  for (const one of sharing(flow, part)) {
     walk(one, (step) => {
       for (const { name, path } of factsOf(flow.script, step).seen) {
         const [, item, own] = /^(\[[^\]]*\])?(\.\w+)?/.exec(path)!;
@@ -744,7 +785,7 @@ const keysOf = (expr: Expr | undefined): string[] => (expr?.type === "object" ? 
 const itemKeysOf = (expr: Expr | undefined): string[] => (expr?.type === "list" ? keysOf(expr.items.find((item) => item.type === "object")) : []);
 
 /** First what a step wrote into it, then what is read from it. */
-function partsOf(flow: Flow, def: Def): string[] {
+function partsOf(flow: Flow, def: Def, deep = 0): string[] {
   const { step, how, name, part } = def;
   const seen = seenIn(flow, part);
   const parts: string[] = [];
@@ -755,5 +796,8 @@ function partsOf(flow: Flow, def: Def): string[] {
       parts.push(...itemKeysOf(maker?.kind === "set" ? slotOf(maker, "value") : undefined), ...(seen.get(`${list.name}[]`) ?? []));
     } else parts.push(...itemKeysOf(list));
   } else if (step?.kind === "set" && step.result?.path === "") parts.push(...keysOf(slotOf(step, "value")));
+  else if (step?.kind === "call" && step.result?.name === name && step.result.path === "" && deep <= 8) {
+    for (const { expr, by } of returnsOf(flow, step)) parts.push(...(by ? partsOf(flow, by, deep + 1) : keysOf(expr)));
+  }
   return [...new Set([...parts, ...(seen.get(name) ?? [])])];
 }

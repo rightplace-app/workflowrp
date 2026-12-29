@@ -1,0 +1,234 @@
+/*
+ * The fields for values, on the card and in the panel, and the list below them. The colours that are
+ * mixed from those of RightPlace (`--wf-line`, `--wf-chip` …) stand at the top of canvas.css.
+ */
+.wf-editor {
+  /* Black in both themes, as a shadow is. */
+  --wf-value-shadow: 0 10px 32px oklch(from var(--background) 0 0 0 / 34%);
+}
+
+/*
+ * `.wf-editor` stands before the rules for some buttons because they can lie on the canvas, too, and that
+ * has a rule for all of its buttons.
+ */
+
+/* ------------------------------------------------------------ small parts */
+
+/* A button has the colour of what it stands in (editor.css). These are quieter than that until one points at them. */
+.wf-editor :is(.wf-value-x, .wf-value-grip, .wf-value-kind, .wf-value-row__count, .wf-value-add[aria-disabled]) { color: var(--muted-foreground); }
+.wf-editor :is(.wf-value-x, .wf-value-grip, button.wf-value-kind, .wf-value-row__count):hover:not([aria-disabled]) { color: var(--foreground); }
+
+.wf-value-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-value-quiet { color: var(--muted-foreground); }
+.wf-value-warn { color: var(--chart-3); flex: none; }
+.wf-value-space { flex: 1; }
+.wf-value-mark { position: absolute; width: 0; height: 0; }
+
+.wf-value-pill { display: inline-block; max-width: 100%; height: 20px; line-height: 18px; padding: 0 5px; border: 1px solid var(--border); border-radius: 4px; white-space: nowrap; vertical-align: top; }
+.wf-value-pill--name { background: var(--wf-chip); border-color: transparent; }
+
+.wf-editor .wf-value-link { display: inline; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--wf-line-soft); cursor: pointer; }
+.wf-editor .wf-value-link:hover { text-decoration-color: currentColor; }
+.wf-editor .wf-value-link:disabled { color: var(--muted-foreground); cursor: default; }
+
+.wf-editor .wf-value-button { display: inline-flex; align-items: center; height: 28px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--foreground); white-space: nowrap; cursor: pointer; }
+.wf-editor .wf-value-button:hover { background: color-mix(in oklab, var(--foreground) 7%, var(--background)); }
+.wf-editor .wf-value-button--main { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+.wf-editor .wf-value-button--main:hover { background: color-mix(in oklab, var(--primary) 90%, var(--background)); }
+.wf-editor .wf-value-button:disabled { opacity: 0.7; cursor: default; }
+
+.wf-value-x { display: grid; place-items: center; flex: none; width: 24px; height: 24px; border-radius: 5px; color: var(--muted-foreground); cursor: pointer; }
+.wf-value-x:hover { background: var(--wf-hover); color: var(--foreground); }
+.wf-value-x[aria-disabled] { opacity: 0.7; cursor: default; background: none; color: var(--muted-foreground); }
+
+.wf-value-add { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 6px 0 2px; border-radius: 5px; white-space: nowrap; cursor: pointer; }
+.wf-value-add:hover { background: var(--wf-hover); }
+.wf-value-add[aria-disabled] { color: var(--muted-foreground); background: none; cursor: default; }
+
+.wf-value-grip { display: grid; place-items: center; flex: none; width: 16px; height: 24px; border-radius: 4px; color: var(--muted-foreground); cursor: grab; touch-action: none; }
+.wf-value-grip:hover { color: var(--foreground); }
+.wf-value-grip circle { stroke: none; fill: currentColor; }
+.wf-value-grip[aria-disabled] { cursor: default; opacity: 0.7; }
+[data-wf-row] { position: relative; }
+[data-wf-dragged] { background: var(--wf-hover); border-radius: 6px; }
+[data-wf-drop]::before,
+[data-wf-drop-end]::after { content: ""; position: absolute; left: 0; right: 0; height: 2px; border-radius: 1px; background: var(--ring); }
+[data-wf-drop]::before { top: -4px; }
+[data-wf-drop-end]::after { bottom: -4px; }
+
+.wf-value-message { display: flex; align-items: flex-start; gap: 7px; margin-top: 6px; }
+.wf-value-message > span { min-width: 0; overflow-wrap: anywhere; }
+.wf-value-message > svg { flex: none; margin-top: 1px; }
+.wf-value-message--bad > svg { color: var(--destructive); }
+.wf-value-message--warn > svg { color: var(--chart-3); }
+.wf-value-message .wf-value-link { margin-right: 10px; }
+
+/* ----------------------------------------------- the field with the cursor */
+
+.wf-value-input { display: flex; align-items: flex-start; min-width: 0; }
+.wf-value-input__text { flex: 1; display: block; width: 100%; min-width: 0; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; line-height: 18px; resize: none; outline: none; overflow: hidden; }
+.wf-value-input__text::placeholder { color: var(--muted-foreground); opacity: 1; }
+
+.wf-value-input--card { position: relative; z-index: 4; min-height: 24px; border: 1px solid var(--ring); border-radius: 5px; background: var(--background); box-shadow: 0 0 0 1px var(--ring); color: var(--foreground); }
+.wf-value-input--card:has([aria-invalid]) { border-color: var(--destructive); box-shadow: 0 0 0 1px var(--destructive); }
+.wf-value-input--card .wf-value-input__text { max-height: 116px; padding: 2px 6px; white-space: pre; overflow: auto hidden; scrollbar-width: none; }
+.wf-editor .wf-value-input--card .wf-value-dollar { width: 22px; height: 22px; margin: 0; border-left: 1px solid var(--border); border-radius: 0 4px 4px 0; }
+
+.wf-value-input--panel { flex: 1; align-self: stretch; }
+.wf-value-input--panel .wf-value-input__text { min-height: 30px; max-height: 320px; padding: 5px 0; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; scrollbar-width: thin; }
+
+.wf-editor .wf-value-dollar { display: grid; place-items: center; flex: none; width: 28px; height: 28px; margin: 1px 1px 0 0; border-radius: 5px; color: var(--muted-foreground); cursor: pointer; }
+.wf-editor .wf-value-dollar:hover { background: var(--wf-hover); color: var(--foreground); }
+.wf-editor .wf-value-dollar[aria-pressed="true"] { background: var(--wf-chip); color: var(--foreground); }
+
+/* ----------------------------------------------------- a field of the panel */
+
+.wf-value-field { margin-top: 11px; }
+.wf-value-field:first-child { margin-top: 0; }
+.wf-value-field__label { display: flex; align-items: center; gap: 8px; height: 20px; margin-bottom: 3px; }
+.wf-value-field__aside { display: flex; flex: none; color: var(--muted-foreground); }
+.wf-value-field__help { margin-top: 4px; color: var(--muted-foreground); }
+
+.wf-value-box { display: flex; align-items: flex-start; width: 100%; min-width: 0; min-height: 32px; border: 1px solid var(--input); border-radius: 6px; background: var(--background); color: var(--foreground); }
+.wf-value-box:has(> .wf-value-box__value:focus-visible),
+.wf-value-box.is-active { border-color: var(--ring); box-shadow: 0 0 0 1px var(--ring); }
+.wf-value-box.is-wrong { border-color: var(--destructive); box-shadow: 0 0 0 1px var(--destructive); }
+.wf-value-many__row.is-missing .wf-value-box { border-style: dashed; border-color: var(--wf-line); }
+
+.wf-value-kind { display: grid; place-items: center; flex: none; width: 30px; height: 30px; border-radius: 5px; color: var(--muted-foreground); }
+button.wf-value-kind { cursor: pointer; }
+button.wf-value-kind:hover { background: var(--wf-hover); color: var(--foreground); }
+.wf-value-kind--words { display: flex; align-items: center; gap: 5px; width: auto; height: 20px; padding: 0 5px; margin-right: -5px; }
+
+.wf-value-box__value { flex: 1; display: flex; align-items: center; min-width: 0; min-height: 30px; padding: 5px 4px 5px 0; border-radius: 5px; text-align: left; cursor: text; }
+.wf-value-box__value:focus-visible { outline: none; }
+.wf-value-box__more { display: grid; place-items: center; flex: none; width: 28px; height: 30px; color: var(--muted-foreground); pointer-events: none; }
+.wf-value-box--words > .wf-value-box__value,
+.wf-value-box--words .wf-value-input__text { padding-left: 9px; padding-right: 9px; }
+.wf-value-text { display: -webkit-box; min-width: 0; max-width: 100%; line-height: 20px; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; -webkit-box-orient: vertical; -webkit-line-clamp: 8; }
+
+.wf-value-box--pick { align-items: center; justify-content: space-between; gap: 4px; padding: 0 8px 0 9px; text-align: left; cursor: pointer; }
+.wf-value-box--pick > svg,
+.wf-value-pick > svg { flex: none; color: var(--muted-foreground); }
+.wf-value-box--pick:hover { background: color-mix(in oklab, var(--foreground) 7%, var(--background)); }
+
+.wf-value-after { display: flex; gap: 14px; margin-top: 8px; }
+.wf-value-rows + .wf-value-after { margin-top: 12px; }
+
+/* --------------------------------------------------------- several values */
+
+.wf-value-many { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.wf-value-many__row { display: flex; align-items: flex-start; gap: 3px; }
+.wf-value-many__row > .wf-value-grip { margin-left: -4px; height: 32px; }
+.wf-value-many__row > .wf-value-x { margin-top: 4px; }
+.wf-value-many__value { flex: 1; min-width: 0; }
+.wf-value-many__add { height: 28px; margin: 4px 0 0 -2px; }
+.wf-value-many__head { display: flex; align-items: center; min-height: 32px; }
+.wf-value-many__head .wf-value-kind--words { margin: 0 0 0 -5px; }
+
+/* --------------------------------------------------- a list and an object */
+
+.wf-value-rows { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.wf-value-rows--inside { margin: 4px 0 0 9px; padding-left: 7px; border-left: 1px solid var(--border); }
+.wf-value-rows > .wf-value-add { justify-self: start; height: 28px; margin-left: 2px; }
+.wf-value-row { min-width: 0; }
+.wf-value-row__line { display: grid; grid-template-columns: 20px 92px minmax(0, 1fr) 24px; align-items: start; gap: 0 4px; min-height: 32px; padding: 2px 0; }
+.wf-value-row__fold { grid-column: 1; width: 20px; height: 28px; }
+.wf-value-row__name { grid-column: 2; min-width: 0; min-height: 28px; display: flex; align-items: center; }
+.wf-value-row__value { grid-column: 3; min-width: 0; }
+.wf-value-row__line > .wf-value-x:last-child { grid-column: 4; margin-top: 2px; }
+.wf-value-row__line--item > .wf-value-row__name { grid-column: 1 / 3; grid-row: 1; }
+.wf-value-row__line--item > .wf-value-row__value { grid-row: 1; }
+.wf-value-row__line--item > .wf-value-x:last-child { grid-row: 1; }
+/* The arrow stands where the name of an entry would be, so the grip keeps its place. */
+.wf-value-row__line--item > .wf-value-row__fold { grid-column: 2; grid-row: 1; z-index: 1; }
+.wf-value-row__line--item > .wf-value-row__name > .wf-value-grip { width: 20px; }
+.wf-value-row__number { flex: 1; padding-right: 8px; color: var(--muted-foreground); text-align: right; font-variant-numeric: tabular-nums; }
+.wf-value-row__count { min-height: 28px; padding: 0 5px; margin-left: -5px; border-radius: 5px; color: var(--muted-foreground); cursor: pointer; }
+.wf-value-row__count:hover { background: var(--wf-hover); color: var(--foreground); }
+
+.wf-value-row .wf-value-box { min-height: 28px; }
+.wf-value-row .wf-value-box__value { min-height: 26px; padding-top: 3px; padding-bottom: 3px; }
+.wf-value-row .wf-value-input__text { min-height: 26px; padding-top: 3px; padding-bottom: 3px; }
+.wf-value-row .wf-value-kind { height: 26px; }
+.wf-value-row .wf-value-dollar { width: 24px; height: 24px; }
+.wf-value-row .wf-value-box__more { height: 26px; }
+.wf-value-box--name .wf-value-box__value { gap: 4px; }
+.wf-value-box--name .wf-value-box__value,
+.wf-value-box--name .wf-value-input__text { padding-left: 6px; padding-right: 6px; }
+
+/* ------------------------------------------------------------ a condition */
+
+.wf-value-condition { display: grid; grid-template-columns: minmax(0, 1fr); gap: 9px; }
+.wf-value-condition__foot,
+.wf-value-group__foot { display: flex; align-items: center; gap: 10px; }
+.wf-value-test { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); align-items: start; gap: 5px; }
+.wf-value-condition.is-many .wf-value-test { grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) 24px; }
+.wf-value-test__left { grid-column: 1 / 3; min-width: 0; }
+.wf-value-test__right { grid-column: 2; min-width: 0; }
+/* The boxes say what is tested; what moves a test is only there for who looks for it. */
+.wf-value-test > .wf-value-grip { grid-column: 3; width: 24px; height: 32px; }
+.wf-value-test:not(:hover, :focus-within, [data-wf-dragged]) > .wf-value-grip { opacity: 0; }
+.wf-value-test > .wf-value-box--pick { grid-column: 1; }
+.wf-value-test__x { grid-column: 3; margin-top: 4px; }
+.wf-value-test > .wf-value-box--pick:last-child,
+.wf-value-test > .wf-value-box--pick:nth-last-child(2):not(:has(~ .wf-value-test__right)) { grid-column: 1 / 3; }
+.wf-value-group { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 3px 0 3px 10px; border-left: 2px solid var(--wf-line); border-radius: 3px 0 0 3px; }
+.wf-value-group__head { display: flex; align-items: center; justify-content: space-between; }
+.wf-value-pick { display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 5px 0 7px; border: 1px solid var(--border); border-radius: 5px; background: var(--background); cursor: pointer; }
+.wf-value-pick:hover { background: color-mix(in oklab, var(--foreground) 7%, var(--background)); }
+
+/* ---------------------------------------------------- the list of values */
+
+.wf-value-list { position: absolute; z-index: 20; display: flex; flex-direction: column; overflow: hidden; border: 1px solid var(--border); border-radius: 9px; background: var(--popover); color: var(--popover-foreground); box-shadow: var(--wf-value-shadow); cursor: default; }
+.wf-value-list__rows { position: relative; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.wf-value-list__inside { padding: 4px 0; }
+.wf-value-list__why { padding: 4px 12px 6px; }
+.wf-value-list__why .wf-value-message { margin-top: 0; }
+.wf-value-list__group { padding: 8px 12px 3px; color: var(--muted-foreground); }
+.wf-value-list__row { display: flex; align-items: center; gap: 9px; min-height: 28px; margin: 0 5px; padding: 0 8px; border-radius: 6px; white-space: nowrap; cursor: pointer; }
+.wf-value-list__row > svg { flex: none; }
+.wf-value-list__row > .wf-value-pill { flex: 0 1 auto; min-width: 0; }
+.wf-value-list__row > .wf-value-quiet { flex: none; }
+.wf-value-list__row--typed { min-height: 30px; }
+.wf-value-list__row--part { min-height: 26px; padding-left: 43px; }
+.wf-value-list__row:hover { background: var(--wf-hover); }
+.wf-value-list__row.is-marked { background: color-mix(in oklab, var(--ring) 24%, transparent); box-shadow: inset 0 0 0 1px var(--ring); }
+.wf-value-list__row.is-off { color: var(--muted-foreground); }
+.wf-value-list__fold { display: flex; flex: none; width: 13px; margin-right: -4px; }
+.wf-editor .wf-value-list__fold > button { display: grid; place-items: center; width: 21px; height: 26px; margin: 0 -4px; border-radius: 4px; color: var(--muted-foreground); cursor: pointer; }
+.wf-editor .wf-value-list__fold > button:hover { color: var(--foreground); }
+.wf-value-list__from { flex: 0 1 auto; max-width: 44%; margin-left: auto; color: var(--muted-foreground); }
+.wf-value-list__foot { display: flex; align-items: center; gap: 14px; height: 34px; padding: 0 12px; border-top: 1px solid var(--border); color: var(--muted-foreground); white-space: nowrap; }
+.wf-value-list__foot > span { display: flex; align-items: center; gap: 6px; }
+.wf-value-list__foot kbd { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 5px; border: 1px solid var(--border); border-radius: 5px; background: var(--muted); color: var(--foreground); font: inherit; line-height: 18px; }
+.wf-value-list__foot > span > kbd + kbd { margin-left: 0; }
+.wf-value-list__foot--buttons { gap: 8px; height: 46px; }
+.wf-value-list__foot--buttons > span { flex: 1; min-width: 0; overflow: hidden; }
+
+.wf-value-places { padding: 2px 10px 2px; }
+.wf-value-places__head { padding: 7px 0 2px; color: var(--muted-foreground); }
+.wf-editor .wf-value-places__go { display: flex; align-items: center; gap: 9px; width: 100%; height: 27px; padding: 0 4px 0 0; border-radius: 5px; white-space: nowrap; cursor: pointer; }
+.wf-editor .wf-value-places__go:hover { background: var(--wf-hover); }
+.wf-value-places__go > .wf-value-cut { flex: 1; }
+.wf-value-places__go > svg { flex: none; color: var(--muted-foreground); }
+.wf-value-places__number { flex: none; width: 20px; color: var(--muted-foreground); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* --------------------------------------------- the menus, and what is asked */
+
+.wf-value-menu { animation: none !important; transition: none !important; }
+.wf-value-menu .wf-value-menu__item { align-items: flex-start; font-size: inherit; line-height: 18px; }
+.wf-value-menu__item > svg { margin-top: 2px; }
+.wf-value-menu__words { flex: 1; max-width: 240px; white-space: normal; }
+.wf-value-menu__why { display: block; color: var(--muted-foreground); }
+.wf-value-menu__check { margin-left: 14px; }
+
+.wf-value-outside { display: grid; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--border); background: var(--muted); color: var(--foreground); }
+.wf-value-outside__rows { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 6px 8px; margin: 2px 0 4px; align-items: center; }
+.wf-value-outside__typed { max-height: 120px; overflow: auto; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); overflow-wrap: anywhere; white-space: pre-wrap; }
+.wf-value-outside b { font-weight: 600; }
+.wf-value-outside__words { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; }
+.wf-value-outside__buttons { display: flex; flex-wrap: wrap; gap: 8px; }
+.wf-value-outside__buttons--end { justify-content: flex-end; }
+
+:is(.wf-value-link, .wf-value-button, .wf-value-x, .wf-value-add, .wf-value-grip, .wf-value-kind, .wf-value-dollar, .wf-value-pick, .wf-value-box--pick, .wf-value-row__count, .wf-value-places__go):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }

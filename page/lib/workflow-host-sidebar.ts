@@ -1,6 +1,5 @@
 // The Applet's menu in RightPlace's left sidebar (`ctx.sdk.workspaces.setSidebar`):
-// each workflow, and under it its parts (main, functions, events, opened blocks),
-// which the RobinPath editor used to show as tabs of its own.
+// each workflow, and under it its parts (main, functions, events).
 // Pure builder: the page owns the state, RightPlace draws the rows.
 import type { SidebarItem, SidebarModel } from "@rightplace/applet-sdk/v2";
 import type { WorkflowRow } from "../api.js";
@@ -9,7 +8,6 @@ import type { Part } from "./workflow-parts.js";
 
 export const LIST_BLOCK = "workflows";
 export const NEW_WORKFLOW = "newWorkflow";
-export const CLOSE_PART = "closePart";
 const LOADING_ROWS = 4;
 
 export interface SidebarInput {
@@ -26,19 +24,17 @@ export interface SidebarInput {
   features: readonly string[];
 }
 
-/** A row's id: the workflow, or one part of it. Neither holds a slash. */
+/** A row's id: the workflow, or one part of it. The id of a workflow has no slash; the name of an event can have one. */
 export const rowId = (workflow: string, part?: string): string => (part ? `${workflow}/${part}` : workflow);
 export const readRowId = (id: string): { workflow: string; part?: string } => {
-  const [workflow, part] = id.split("/");
-  return part ? { workflow, part } : { workflow };
+  const at = id.indexOf("/");
+  return at < 0 ? { workflow: id } : { workflow: id.slice(0, at), part: id.slice(at + 1) };
 };
 
 /** The stored icon when it is an icon name the host can draw. */
 export const iconName = (row: Pick<WorkflowRow, "icon">): string => (row.icon && /^[A-Z][A-Za-z0-9]*$/.test(row.icon.name) ? row.icon.name : "Workflow");
 
-const BLOCK_ICONS: Record<string, string> = { forLoop: "Repeat", whileBlock: "Repeat", ifBlock: "GitBranch", together: "Layers" };
-export const partIcon = (part: Part): string =>
-  part.kind === "main" ? "House" : part.kind === "function" ? "SquareFunction" : part.kind === "event" ? "Zap" : (BLOCK_ICONS[part.type ?? ""] ?? "Box");
+const PART_ICONS: Record<Part["kind"], string> = { main: "House", function: "SquareFunction", event: "Zap" };
 
 export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, parts, expanded, place, features }: SidebarInput): SidebarModel {
   const toolbar: SidebarModel["toolbar"] = { items: [{ type: "button", id: NEW_WORKFLOW, icon: "Plus", label: "New workflow" }] };
@@ -52,8 +48,7 @@ export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, part
   const partRow = (row: WorkflowRow, part: Part): SidebarItem => ({
     id: rowId(row.id, part.id),
     label: part.label,
-    icon: partIcon(part),
-    ...(part.kind === "block" ? { actions: [{ id: CLOSE_PART, icon: "X", label: "Close" }] } : {}),
+    icon: PART_ICONS[part.kind],
   });
   return {
     toolbar,

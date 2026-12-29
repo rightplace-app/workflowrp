@@ -277,7 +277,7 @@ test("what was typed for a step that is gone stays, whatever one does next", asy
     check(page.editor);
     const [one] = page.editor.get().unsaved;
     assert.equal(one?.text, "a long text", name);
-    assert.equal(notSaved(page.editor.get()), "1 field not saved", name);
+    assert.equal(notSaved(page.editor.get()), "1 value not saved", name);
     // It is there after a reload, too, and can be copied from the bar.
     const again = open(page.text(), { kept: JSON.parse(JSON.stringify(page.editor.kept())) as unknown });
     const [kept] = again.editor.get().unsaved;

@@ -57,6 +57,14 @@ function inRow(key: string): InRow | null {
 
 const keyIn = ({ row, rest }: InRow, index: number): string => (row === "way" ? `${index}${rest}` : `${row}:${index}`);
 
+/** The key under which a value stands after such a change; `null` when it is gone. */
+export function keyAfter(moves: Moves, key: string): string | null {
+  const own = moves === "none" ? null : inRow(key);
+  if (moves === "none" || own?.row !== moves.row) return key;
+  const index = moves.to(own.index);
+  return index === null ? null : keyIn(own, index);
+}
+
 /** What stands in a row, each in words that tell it from the others. */
 function besideIn({ ctx: { script } }: Desk, id: string, row: Row): string[] {
   if (row === "param") return script.parts.find((part) => part.id === id)?.params.map((param) => param.name) ?? [];

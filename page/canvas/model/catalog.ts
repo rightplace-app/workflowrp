@@ -192,7 +192,7 @@ const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
 ];
 
 /** What most workflows are made of. An empty search shows these first. */
-const COMMON = ["set", "log", "if", "for", "math.add", "repeat", "string.concat", "array.length"];
+const COMMON = ["set", "if", "for", "repeat", "log", "math.add", "string.concat", "array.length"];
 
 /* ------------------------------------------------------------ the catalog */
 

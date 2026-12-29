@@ -97,7 +97,7 @@ test("A4: when the step itself was changed elsewhere nothing is written until on
   const later = start();
   later.editor.choose(later.id('log "c"'));
   assert.equal(later.text(), lines('log "a"', 'log "theirs"', 'log "c"'));
-  assert.equal(notSaved(later.editor.get()), "1 field not saved");
+  assert.equal(notSaved(later.editor.get()), "1 value not saved");
   later.editor.startTyping({ step: later.id('log "theirs"'), key: "arg:0" });
   assert.deepEqual([later.editor.get().typing?.text, later.editor.get().typing?.outside], ["mine", "changed"]);
 });
@@ -273,8 +273,8 @@ test("A11: a half-typed object stays in its field, is counted, and comes back", 
   assert.equal(text(), lines("set $o as {id: 1}", "log 1"));
   const [unsaved] = editor.get().unsaved;
   assert.equal(unsaved.text, "{id: 1, name: ");
-  assert.match(unsaved.why, /never closed|missing/);
-  assert.equal(notSaved(editor.get()), "1 field not saved");
+  assert.match(unsaved.why, /not closed|missing/);
+  assert.equal(notSaved(editor.get()), "1 value not saved");
   editor.startTyping(at);
   assert.equal(editor.get().typing?.text, "{id: 1, name: ");
   editor.type('{id: 1, name: "a"}');
@@ -286,7 +286,7 @@ test("A11: a half-typed object stays in its field, is counted, and comes back", 
   editor.startTyping(at);
   editor.type("{");
   editor.leave();
-  assert.equal(notSaved(editor.get()), "1 field not saved");
+  assert.equal(notSaved(editor.get()), "1 value not saved");
   editor.setValue(at.step, at.key, '{id: 1, name: "a"}');
   assert.equal(notSaved(editor.get()), "");
 });
@@ -623,6 +623,24 @@ test("Tab goes on to the next value, and writes the one it leaves", () => {
   assert.equal(text(), lines("math.add 1 20 into $sum"));
 });
 
+test("Tab after a value was taken away goes to the one behind it, and skips none", () => {
+  const { editor, id, text } = open(["log 1 2 3"]);
+  const at = (index: number) => ({ step: id("log"), key: `arg:${index}` });
+  editor.startTyping(at(0));
+  editor.type("");
+  editor.take(undefined, "next");
+  assert.equal(text(), lines("log 2 3"));
+  assert.deepEqual([editor.get().typing?.at.key, editor.get().typing?.text], ["arg:0", "2"]);
+  // The panel says itself which field is the next one that a person sees.
+  editor.type("");
+  editor.take(undefined, "next", at(1));
+  assert.equal(text(), lines("log 3"));
+  assert.deepEqual([editor.get().typing?.at.key, editor.get().typing?.text], ["arg:0", "3"]);
+  // Nothing was taken away, so the last one is left.
+  editor.take(undefined, "next", null);
+  assert.equal(editor.get().typing, null);
+});
+
 test("nothing can be put into a block that is not there yet, and it says so", () => {
   const { editor, text } = open(["log 1"]);
   editor.openAdd({ list: "main", at: 1 });
@@ -739,4 +757,73 @@ test("the sample of the design goes through a day of work and back", () => {
   assert.deepEqual(editor.get().script.problems, []);
   while (editor.get().undo) editor.undo();
   assert.equal(text(), SAMPLE);
+});
+
+/* ------------------------------------------- a script that cannot be read */
+
+test("the missing end of a block is added with one press, and what waited for its step is there again", () => {
+  const { editor, id, text, out } = open(["if $a > 1", "  log 1", "endif", "log 2"]);
+  const step = id("log 1");
+  editor.choose(step);
+  editor.receive(lines("if $a > 1", "  log 1", "log 2"), "elsewhere");
+  assert.equal(editor.canGoBack(), true);
+  assert.equal(editor.closeBlock(), true);
+  assert.equal(text(), lines("if $a > 1", "  log 1", "endif", "log 2"));
+  assert.deepEqual([editor.get().chosen, out.length, editor.canGoBack(), editor.closeBlock()], [[step], 1, false, false]);
+  editor.undo();
+  assert.equal(text(), lines("if $a > 1", "  log 1", "log 2"), "and it can be taken back");
+});
+
+test("back to the last script that could be read, but only when there was one", () => {
+  const { editor, text } = open(["if $a > 1", "  log 1", "endif"]);
+  editor.receive('if $a > 1\n  log "one\nendif\n', "elsewhere");
+  assert.equal(editor.closeBlock(), false, "something else is wrong");
+  assert.equal(editor.goBack(), true);
+  assert.equal(text(), lines("if $a > 1", "  log 1", "endif"));
+  assert.equal(editor.goBack(), false);
+  assert.equal(open(["if $a > 1", "  log 1"]).editor.canGoBack(), false);
+});
+
+/* ------------------------------------------- one value inside of another */
+
+test("one entry of a list in a step that is not finished is changed, and the others stay", () => {
+  const { editor } = open(["log 1"]);
+  editor.openAdd({ list: "main", at: 1 });
+  editor.pick("array.push");
+  const [{ id }] = editor.get().unfinished;
+  editor.setValue(id, "arg:0", '["a", "b"]');
+  editor.startTyping({ step: id, key: "arg:0", path: [0] }, "panel");
+  editor.type("c");
+  editor.leave();
+  assert.deepEqual(editor.get().unfinished[0].values, { "arg:0": '["c", "b"]' });
+});
+
+test("only what the language takes is offered and written", () => {
+  const { editor, id, text } = open(['crypto.hash "abc" "sha1" into $h', 'ask "Which?" ["a", "b"] into $r', "set $on as true"]);
+  editor.startTyping({ step: id("crypto"), key: "arg:1" }, "panel");
+  editor.type("md");
+  assert.deepEqual(editor.rows().map((row) => row.text), ['"md5"']);
+  editor.type("nothing like it");
+  assert.equal(editor.take(), false);
+  editor.cancel();
+  // The answers to choose from are written texts: a name among them would stop the workflow.
+  editor.startTyping({ step: id("ask"), key: "choices", path: [0] }, "panel");
+  editor.type("$h");
+  editor.take(undefined, "stay");
+  assert.match(text(), /ask "Which\?" \["\$h", "b"\]/);
+  editor.startTyping({ step: id("set"), key: "value" }, "panel");
+  assert.deepEqual(editor.rows().slice(0, 2).map((row) => row.label), ["Yes", "No"]);
+});
+
+test("a name that was refused does not come back when the others get the new one", () => {
+  const { editor, id, text } = open(["set $total as 1", "set $count as 2", "math.add $total 1 into $total", "log $total"]);
+  const at = { step: id("math.add"), key: "result" };
+  editor.startTyping(at, "panel");
+  editor.type("count");
+  assert.equal(editor.take(), false);
+  editor.type("sum");
+  editor.take(1);
+  assert.equal(editor.renameLeft(), true);
+  assert.equal(text(), lines("set $sum as 1", "set $count as 2", "math.add $sum 1 into $sum", "log $sum"));
+  assert.deepEqual(editor.get().unsaved, []);
 });

@@ -1,133 +1,132 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { nativeModules, RobinPathEditor, RobinPathNodes, type CanvasView, type CodeView, type EditorControls, type EditorTab, type ShownTab } from "../vendor/robinpath-react/entry.js";
-import { parse, print } from "../lib/robinpath-language.js";
-import { codeTheme, ROBINPATH_THEME } from "../lib/robinpath-theme.js";
-import type { EditorView } from "../lib/use-editor-view.js";
-import { keyOf, setBlocks, setView, type CanvasViews } from "../lib/canvas-views.js";
-import { CORE_STEPS } from "../lib/core-steps.js";
-import { eventLabel, functionLabel, type Part } from "../lib/workflow-parts.js";
+import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { useToast } from "@rightplace/ui";
+import type { AppletCtx } from "@rightplace/applet-sdk/v2";
+import { messageOf, type Workflow } from "../api.js";
+import type { CanvasEditor } from "../canvas/state/editor.ts";
+import { Editor, type CodeCursor, type EditorControls, type Mode, type Places, type Saving } from "../canvas/view/Editor.tsx";
+import { setView, type CanvasViews } from "../lib/canvas-views.js";
+import { firstMode, type EditorView } from "../lib/editor-view.js";
+import type { WorkflowDraft } from "../lib/use-workflow-draft.js";
+import { useWorkflowEditor } from "../lib/use-workflow-editor.js";
+import { rowFor, type Part } from "../lib/workflow-parts.js";
+import { WorkflowFooter } from "./WorkflowFooter.js";
 
 export interface WorkflowEditorProps {
-  /** The RobinPath script. */
-  script: string;
-  onChange(script: string): void;
-  /** The view to begin with, and where the person's changes to it go. */
+  ctx: AppletCtx;
+  id: string;
+  shown: Workflow;
+  draft: WorkflowDraft;
   view: EditorView;
   onViewChange(change: EditorView): void;
-  /** Names the open script; two open workflows must not have the same one. */
-  documentId: string;
-  /** The part that is shown, and the person opening another one in here. */
+  views: CanvasViews;
   part: string;
   onPart(part: string): void;
-  /** The blocks the person opened on their own; functions and events are not among them. */
-  onBlocks(blocks: Part[]): void;
-  /** What stands in the editor's header row, before and after its own controls. */
-  headerLeft: ReactNode;
-  headerRight: ReactNode;
-  controls: Ref<EditorControls>;
-  onCode(editor: CodeView): void;
-  /** Shows the code at the line that cannot be read. */
-  onFixInCode(): void;
-  /** Where the person left each part of this workflow. */
-  views: CanvasViews;
-  workflow: string;
+  onParts(id: string, parts: Part[], readable: boolean): void;
+  /** Lets the page around save what is typed here, also the word in an open field. */
+  flushRef: RefObject<(() => Promise<void>) | null>;
+  onCopyContext(): void;
+  onDetails(): void;
+  /** The other workflows, to begin an empty one with. */
+  others: readonly { id: string; name: string }[];
+  readScript(id: string): Promise<string>;
 }
 
-/** The steps a person can add: what the language brings. Nothing is looked up or installed. */
-const MODULES = [CORE_STEPS, ...Object.entries(nativeModules).map(([shortName, { moduleMetadata, functionMetadata = {} }]) => ({
-  name: `@robinpath/${shortName}`,
-  shortName,
-  version: moduleMetadata?.version ?? "",
-  description: moduleMetadata?.summary ?? moduleMetadata?.description ?? "",
-  functions: Object.keys(functionMetadata),
-  functionMetadata,
-}))];
+/** The one place where the editor meets the page: the workflow's name and saving above it, its footer below it. */
+export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, onCopyContext, onDetails, others, readScript }: WorkflowEditorProps) {
+  const toast = useToast();
+  const { edit, flush } = draft;
+  const onScript = useCallback((script: string, seen: number) => edit({ script }, seen), [edit]);
+  const editor = useWorkflowEditor({ ctx, id, script: shown.script, revision: draft.revision, onScript, part, onPart, onParts, view, onView: onViewChange, views });
 
-/** What a tab shows, as the sidebar names it: "main" and an opened block have no name of their own. */
-function partOf({ id, node }: Pick<EditorTab, "id" | "node">): Pick<Part, "id" | "kind" | "label"> {
-  if (node?.type === "define") return { id, kind: "function", label: functionLabel(node.name) };
-  if (node?.type === "onBlock") return { id, kind: "event", label: eventLabel(node.eventName) };
-  return { id, kind: id === "main" ? "main" : "block", label: "" };
-}
+  const [mode, setMode] = useState<Mode>(() => firstMode(view));
+  const changeMode = useCallback((next: Mode) => {
+    editor.leave();
+    setMode(next);
+    onViewChange({ mode: next });
+  }, [editor, onViewChange]);
 
-const LABELS = { uncategorized: "Modules", searchPlaceholder: "Search steps and modules" };
-
-const format = async (text: string) => print(text, await parse(text));
-
-/** The one place that knows how a script is edited. The page around it only gives and takes the text. */
-export function WorkflowEditor({ script, onChange, view, onViewChange, documentId, part, onPart, onBlocks, headerLeft, headerRight, controls, onCode, onFixInCode, views, workflow }: WorkflowEditorProps) {
-  const dark = useDark();
-  const monacoTheme = useMemo(() => codeTheme(dark), [dark]);
-
-  const latest = useRef({ script, onChange });
-  latest.current = { script, onChange };
-  // The editor also reports a script it was only given: that is not an edit.
-  const changed = useCallback((next: string) => {
-    if (next === latest.current.script) return;
-    latest.current.script = next;
-    latest.current.onChange(next);
-  }, []);
-
-  // The editor tells its whole state at any change of it; before it has opened
-  // the part it was asked for, that still names "main".
-  const canvasViews = useMemo(() => ({
-    get: (tab: ShownTab) => views.of(workflow)?.views[keyOf(partOf(tab), tab.nth)],
-    keep: (tab: ShownTab, view: CanvasView | null) => views.change(setView(workflow, keyOf(partOf(tab), tab.nth), view)),
-  }), [views, workflow]);
-  // The blocks that were open when this workflow was left.
-  const [start] = useState(() => ({ tabs: (views.of(workflow)?.blocks ?? []).map(({ id, label, type }) => ({ id, label, nodeKey: id, node: { type: type ?? "" } })) }));
-
-  const last = useRef<{ tabs?: EditorTab[]; part: string }>({ part: "main" });
-  const follow = ({ tabs, activeTab }: { tabs: EditorTab[]; activeTab: string }) => {
-    if (tabs !== last.current.tabs) {
-      const blocks = tabs.filter((tab) => partOf(tab).kind === "block").map(({ id, label, node }): Part => ({ id, label, kind: "block", type: node?.type }));
-      views.change(setBlocks(workflow, blocks));
-      onBlocks(blocks);
-    }
-    if (activeTab !== last.current.part) onPart(activeTab);
-    last.current = { tabs, part: activeTab };
+  const showSteps = () => {
+    if (mode === "code") changeMode("edit");
   };
 
+  const leaveAndSave = useCallback(() => {
+    editor.leave();
+    return flush();
+  }, [editor, flush]);
+  useEffect(() => {
+    flushRef.current = leaveAndSave;
+    return () => {
+      if (flushRef.current === leaveAndSave) flushRef.current = null;
+    };
+  }, [leaveAndSave, flushRef]);
+
+  const places = useMemo<Places>(() => ({
+    of: (one) => views.of(id)?.views[rowOfPart(editor, one.id)],
+    keep: (one, place) => views.change(setView(id, rowOfPart(editor, one.id), place)),
+  }), [views, id, editor]);
+
+  const controls = useRef<EditorControls>(null);
+  const [cursor, setCursor] = useState<CodeCursor | null>(null);
+
+  /* ------------------------------------------- how it was saved, and an empty one */
+
+  const saving: Saving = draft.state === "failed" ? { text: "Not saved", isBad: true, title: draft.error }
+    // Nothing is written while the page asks which of two versions counts.
+    : draft.conflict ? { text: "Not saved", isBad: true, title: "This script was changed elsewhere while you were editing it." }
+    : draft.state === "saving" || draft.state === "unsaved" ? { text: "Saving…", isBad: false }
+    : { text: "Saved", isBad: false, title: shown.updatedAt ? `Saved at ${new Date(shown.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : undefined };
+
+  /** A script from elsewhere begins an empty workflow. It is the person's own doing, and "Undo" takes it out again. */
+  const beginWith = (script: string) => {
+    editor.cancel();
+    editor.receive(script, "code");
+  };
+  const paste = async () => {
+    let text = "";
+    try {
+      text = (await ctx.sdk.clipboard?.read()) ?? "";
+    } catch {
+      // This page may not look into the clipboard on its own. The person can still paste into the code.
+      changeMode("code");
+      controls.current?.openInCode(1);
+      toast({ title: "Paste the script here", message: "Press ⌘V in the code.", severity: "info" });
+      return;
+    }
+    if (text.trim() === "") toast({ title: "Nothing to paste", message: "Copy a script first.", severity: "info" });
+    else beginWith(text);
+  };
+  const copyFrom = async (other: string) => {
+    try {
+      beginWith(await readScript(other));
+    } catch (failed) {
+      toast({ title: "Not copied", message: messageOf(failed), severity: "error" });
+    }
+  };
+  useEffect(() => {
+    // The card for the first step is open from the start, so that one can type at once.
+    const { script } = editor.get();
+    if (script.text.trim() === "" && !editor.get().adding && editor.get().unfinished.length === 0) editor.openAdd({ list: script.parts[0].list.id, at: 0 });
+  }, [editor]);
+
   return (
-    <div className="comp-workflow-editor">
-      <RobinPathNodes
-        key={documentId}
-        script={script}
-        onChange={changed}
-        onScriptChange={changed}
-        onParseAST={parse}
-        onFormatScript={format}
-        onAstToCode={print}
-        theme={ROBINPATH_THEME}
-        monacoTheme={monacoTheme}
-        customComponents={{ fullCodeEditor: <RobinPathEditor value={script} onChange={changed} onReady={onCode} height="100%" />, headerLeft, headerRight }}
-        activeTab={part}
-        onUiStateChange={follow}
+    <>
+      <Editor
+        editor={editor}
+        name={shown.name}
+        onName={onDetails}
+        saving={saving}
+        mode={mode}
+        onMode={changeMode}
+        places={places}
+        onCopyContext={onCopyContext}
+        onCursor={setCursor}
+        begin={{ onPaste: () => void paste(), others, onCopyFrom: (other) => void copyFrom(other) }}
         controls={controls}
-        canvasViews={canvasViews}
-        initialUiState={start}
-        onFixInCode={onFixInCode}
-        initialSettings={view.settings}
-        onSettingsChange={(settings) => onViewChange({ settings })}
-        // A workflow opens with its nodes (owner, 2026-12-28), beside the code when that was the last choice.
-        initialEditMode={view.mode === "node-code" ? "node-code" : "node"}
-        onEditModeChange={(mode) => onViewChange({ mode })}
-        installedModules={MODULES}
-        labels={LABELS}
-        showDebugTab={false}
-        hideFooter
       />
-    </div>
+      <WorkflowFooter ctx={ctx} editor={editor} name={shown.name} cursor={mode === "edit" ? null : cursor} failed={draft.state === "failed" && !draft.missing ? draft.error : null} onRetry={() => void flush()} onSteps={showSteps} onLine={(line) => controls.current?.openInCode(line)} />
+    </>
   );
 }
 
-function useDark(): boolean {
-  const read = () => document.documentElement.classList.contains("dark");
-  const [dark, setDark] = useState(read);
-  useEffect(() => {
-    const observer = new MutationObserver(() => setDark(read()));
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
-    return () => observer.disconnect();
-  }, []);
-  return dark;
-}
+/** The row of the sidebar for a part: its id outlives the script being read again. */
+const rowOfPart = (editor: CanvasEditor, part: string): string => rowFor(editor.get().script, part).id;

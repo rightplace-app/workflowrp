@@ -121,7 +121,10 @@ export function whyNot(typed: string): string | null {
     if (token.kind === "comment") return `"#" begins a comment, so what follows it is not a part of the value. ${QUOTES}`;
     if (token.kind === "strange" || token.kind === "fence" || token.kind === "mark") return `"${letters}" can not stand in a value. ${QUOTES}`;
     if (token.kind !== "sign") continue;
-    if (HALVES[token.word] && token.mate < 0) return `The bracket "${token.word}" is never closed: "${HALVES[token.word]}" is missing.`;
+    if (HALVES[token.word] && token.mate < 0) {
+      const next = tokens[index + 1];
+      return `The bracket ${next ? `before "${text.slice(next.from, next.to)}"` : "at the end"} is not closed.`;
+    }
     if (")]}".includes(token.word) && !closing.has(index)) return `Nothing opens the bracket "${token.word}".`;
   }
   const isSign = (index: number) => {

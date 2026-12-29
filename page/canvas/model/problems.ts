@@ -104,6 +104,8 @@ function unread(step: Step, script: Script, isOpen: boolean): StepProblem[] {
     const letter = script.text[at];
     if (letter === ",") return { key, text: "Between the values stands no comma. Write them side by side." };
     if (letter === "!" && /^!\s*[$\w(]/.test(script.text.slice(at, at + 9))) return { key, text: "The language does not know \"!\". Write \"not\" instead." };
+    if (slot && step.kind === "think" && key === "as") return { key, text: "Here only one plain word can stand, such as json." };
+    if (slot && step.kind === "think" && key === "observe") return { key, text: "Here only a plain name can stand, such as $orders." };
     if (slot && slot.span.from === at && AS_WRITTEN.has(step.kind)) return { key, text: "Here only a text in quotes can stand, no name and no calculation." };
     return { key, text: why };
   });

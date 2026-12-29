@@ -1,13 +1,25 @@
-// Where a person left each part of a workflow: the panning and zoom of its
-// canvas, and which blocks are open on their own. One row of Applet State holds
-// them for all workflows of the Resource, because a row can be written but not
-// deleted: what is closed or gone is taken out of the row.
-import type { Part } from "./workflow-parts.js";
+// What a person left behind in a workflow: where the canvas of each part was
+// moved to, which blocks were folded, and the steps and values that are not
+// finished. One row of Applet State holds it for all workflows of the Resource,
+// because a row can be written but not deleted: what is gone is taken out of it.
+import type { Kept as EditorKept } from "../canvas/state/kept.ts";
+import type { Part } from "./workflow-parts.ts";
 
 export interface CanvasView { x: number; y: number; zoom: number }
-/** What is kept of one workflow. `views` is by the part's key. */
-export interface Kept { views: Record<string, CanvasView>; blocks: Part[] }
+/** What is kept of one workflow. `views` is by the part's id. */
+export interface Kept {
+  views: Record<string, CanvasView>;
+  /** What `editor.kept()` gave. It checks itself when it is read again. */
+  editor?: EditorKept;
+}
 export type AllKept = Record<string, Kept>;
+
+/**
+ * Which canvas the numbers belong to. The rows of the editor before this one
+ * have no number: another picture stood at their places, and it kept blocks
+ * that were opened on their own. They are read as if nothing had been kept.
+ */
+const PICTURE = 2;
 
 type Change = (all: AllKept) => AllKept;
 
@@ -16,16 +28,10 @@ export interface StateRow {
   read(): Promise<{ value: string | null; replace(value: string): Promise<boolean> }>;
 }
 
-const isNamed = ({ kind }: Pick<Part, "kind">) => kind === "function" || kind === "event";
-
-/**
- * A part's key. A function or an event is known by its name, which stays when
- * steps above it come or go; a block only has its place in the script. `nth`
- * tells parts of one name apart, from 0: the second is `event 2 on saved`.
- */
-export const keyOf = (part: Pick<Part, "id" | "kind" | "label">, nth = 0): string => (isNamed(part) ? `${part.kind} ${nth > 0 ? `${nth + 1} ` : ""}${part.label}` : part.id);
-
-const isView = (value: unknown): value is CanvasView => typeof value === "object" && value !== null && ["x", "y", "zoom"].every((name) => Number.isFinite((value as Record<string, unknown>)[name]));
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
+const isView = (value: unknown): value is CanvasView => isRecord(value) && ["x", "y", "zoom"].every((name) => Number.isFinite(value[name]));
+const isKept = (value: unknown): value is EditorKept => isRecord(value) && ["folds", "unfinished", "unsaved"].every((name) => Array.isArray(value[name]));
+const isEmpty = ({ folds, unfinished, unsaved, begun = [] }: EditorKept): boolean => folds.length + unfinished.length + unsaved.length + begun.length === 0;
 
 /** Reads a stored row; what does not have the right form is left out. */
 export function readKept(text: string | null): AllKept {
@@ -35,55 +41,49 @@ export function readKept(text: string | null): AllKept {
   } catch {
     return {};
   }
-  if (typeof stored !== "object" || stored === null || Array.isArray(stored)) return {};
+  if (!isRecord(stored)) return {};
   const all: AllKept = {};
-  for (const [workflow, kept] of Object.entries(stored as Record<string, Partial<Kept> | null>)) {
-    const views = Object.fromEntries(Object.entries(kept?.views ?? {}).filter(([, view]) => isView(view)));
-    const blocks = Array.isArray(kept?.blocks) ? kept.blocks.filter((block) => typeof block?.id === "string" && typeof block.label === "string") : [];
-    all[workflow] = { views, blocks };
+  for (const [workflow, kept] of Object.entries(stored)) {
+    if (!isRecord(kept) || kept.picture !== PICTURE) continue;
+    const views = Object.fromEntries(Object.entries(isRecord(kept.views) ? kept.views : {}).filter((entry): entry is [string, CanvasView] => isView(entry[1])));
+    all[workflow] = { views, ...(isKept(kept.editor) ? { editor: kept.editor } : {}) };
   }
   return tidy(all);
 }
 
+export const writeKept = (all: AllKept): string => JSON.stringify(Object.fromEntries(Object.entries(all).map(([workflow, kept]) => [workflow, { picture: PICTURE, ...kept }])));
+
 /** A workflow of which nothing is kept is not in the row. */
-const tidy = (all: AllKept): AllKept => Object.fromEntries(Object.entries(all).filter(([, { views, blocks }]) => Object.keys(views).length > 0 || blocks.length > 0));
+const tidy = (all: AllKept): AllKept => Object.fromEntries(Object.entries(all).filter(([, { views, editor }]) => Object.keys(views).length > 0 || editor !== undefined));
 
-const changed = (all: AllKept, workflow: string, change: (kept: Kept) => Kept): AllKept => tidy({ ...all, [workflow]: change(all[workflow] ?? { views: {}, blocks: [] }) });
-const without = (views: Kept["views"], drop: (key: string) => boolean) => Object.fromEntries(Object.entries(views).filter(([key]) => !drop(key)));
+const changed = (all: AllKept, workflow: string, change: (kept: Kept) => Kept): AllKept => tidy({ ...all, [workflow]: change(all[workflow] ?? { views: {} }) });
+const without = (views: Kept["views"], drop: (id: string) => boolean) => Object.fromEntries(Object.entries(views).filter(([id]) => !drop(id)));
 
-export const setView = (workflow: string, key: string, view: CanvasView | null): Change => (all) =>
-  changed(all, workflow, ({ views, blocks }) => ({ blocks, views: view ? { ...views, [key]: view } : without(views, (other) => other === key) }));
+export const setView = (workflow: string, part: string, view: CanvasView | null): Change => (all) =>
+  changed(all, workflow, (kept) => ({ ...kept, views: view ? { ...kept.views, [part]: view } : without(kept.views, (other) => other === part) }));
 
-/** The blocks that are open now; the view of one that was closed goes with it. */
-export const setBlocks = (workflow: string, open: Part[]): Change => (all) =>
-  changed(all, workflow, ({ views, blocks }) => {
-    const closed = new Set(blocks.map(({ id }) => id).filter((id) => !open.some((block) => block.id === id)));
-    return { views: without(views, (key) => closed.has(key)), blocks: open };
-  });
+export const setEditor = (workflow: string, editor: EditorKept): Change => (all) =>
+  changed(all, workflow, ({ views }) => ({ views, ...(isEmpty(editor) ? {} : { editor }) }));
 
-/** The names of the functions and events, and their keys. */
-const named = (parts: Part[]) => {
-  const own = parts.filter(isNamed);
-  const names = own.map((part) => keyOf(part));
-  return { names, keys: own.map((part, at) => keyOf(part, names.slice(0, at).filter((name) => name === names[at]).length)) };
-};
+const isNamed = ({ kind }: Part) => kind !== "main";
+/** Without the number that tells two of one name apart. */
+const nameOf = ({ kind, label }: Part): string => `${kind} ${label}`;
 
 /**
  * The functions and events the script has now. The view of one that is gone
  * goes with it. One that only got another name, which is typed letter by
  * letter, keeps its view: `before` is what the script had the last time.
  */
-export const setParts = (workflow: string, now: Part[], before: Part[] = []): Change => (all) => {
-  const was = named(before);
-  const is = named(now);
-  const renamed = was.names.length === is.names.length && was.names.filter((name, at) => name !== is.names[at]).length === 1;
-  return changed(all, workflow, ({ views, blocks }) => {
-    const next = { ...views };
+export const setParts = (workflow: string, now: readonly Part[], before: readonly Part[] = []): Change => (all) => {
+  const [was, is] = [before.filter(isNamed), now.filter(isNamed)];
+  const renamed = was.length === is.length && was.filter((part, at) => nameOf(part) !== nameOf(is[at])).length === 1;
+  return changed(all, workflow, (kept) => {
+    const next = { ...kept.views };
     // A new name can change the numbers of the others too, so every view moves with its part.
-    // The page in a second tab may have written that already: then the new key has its view.
-    const written = is.keys.some((key) => next[key] && !was.keys.includes(key));
-    if (renamed && !written) is.keys.forEach((key, at) => (next[key] = views[was.keys[at]]));
-    return { blocks, views: without(next, (key) => !next[key] || (/^(function|event) /.test(key) && !is.keys.includes(key))) };
+    // The page in a second tab may have written that already: then the new id has its view.
+    const written = is.some(({ id }) => next[id] && !was.some((part) => part.id === id));
+    if (renamed && !written) is.forEach(({ id }, at) => (next[id] = kept.views[was[at].id]));
+    return { ...kept, views: without(next, (id) => !next[id] || (/^(function|event) /.test(id) && !is.some((part) => part.id === id))) };
   });
 };
 
@@ -139,7 +139,7 @@ export class CanvasViews {
       const mine = [...this.waiting];
       const { value, replace } = await this.row.read();
       const next = mine.reduce((all, change) => change(all), readKept(value));
-      const text = JSON.stringify(next);
+      const text = writeKept(next);
       if (text !== (value ?? "{}") && !(await replace(text))) continue;
       this.waiting = this.waiting.slice(mine.length);
       this.all = this.waiting.reduce((all, change) => change(all), next);

@@ -271,7 +271,7 @@ function match(r: Reading): void {
       const found = opens(tokens, row.first, row.last);
       if (found) push(index, row.first, found.word, found.odd);
       else if (PLAIN.has(lead) && tokens[row.first].mate < 0 && isDeeper(rows, index) && findWord(tokens, row.first, row.last, CLOSERS.get(lead)!) < 0) {
-        report(r, tokens[row.first].from, tokens[row.last - 1].to, (line) => `The "${lead}" of line ${line} is never closed: ${CLOSERS.get(lead)} is missing.`);
+        report(r, tokens[row.first].from, tokens[row.last - 1].to, (line) => `The "${lead}" of line ${line} is never closed: ${CLOSERS.get(lead)} is missing.`, CLOSERS.get(lead));
       }
     }
   }
@@ -316,7 +316,7 @@ function unclosed(r: Reading, block: Block, search: boolean): void {
     : block.word === "repeat"
       ? `it needs "with" at the end of its line, and endwith is missing`
       : `${end} is missing`;
-  report(r, token.from, r.tokens[row.last - 1].to, (line) => `The "${name}" of line ${line} is never closed: ${why}.`);
+  report(r, token.from, r.tokens[row.last - 1].to, (line) => `The "${name}" of line ${line} is never closed: ${why}.`, split || block.word === "repeat" ? undefined : end);
 }
 
 /**
@@ -353,9 +353,10 @@ function lineOf(starts: number[], position: number): number {
   return low + 1;
 }
 
-function report(r: Reading, from: number, to: number, say: (line: number) => string): void {
+/** `end`: the word that would close it, when nothing else is wrong. */
+function report(r: Reading, from: number, to: number, say: (line: number) => string, end?: string): void {
   const line = lineOf(r.starts, from);
-  r.problems.push({ line, span: { from, to }, text: say(line), locks: true });
+  r.problems.push({ line, span: { from, to }, text: say(line), locks: true, ...(end === undefined ? {} : { end }) });
 }
 
 /** Texts, brackets and `---` blocks without an end. One for each row is enough. */

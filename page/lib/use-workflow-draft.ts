@@ -19,11 +19,12 @@ export interface WorkflowDraft {
   missing: boolean;
   /** The script was changed elsewhere while this page has an unsaved one. */
   conflict: boolean;
-  edit(edit: Edit): void;
+  /** Goes up with every script of somebody else that is shown. While it stays, the script comes from this page. */
+  revision: number;
+  /** `seen`: the revision the change was made on. When somebody else's script came in between, the person is asked. */
+  edit(edit: Edit, seen?: number): void;
   /** Saves what is waiting now. */
   flush(): Promise<void>;
-  /** Brings the stored name back when the field was left empty. */
-  restoreName(): void;
   keepMine(): void;
   useTheirs(): void;
 }
@@ -39,9 +40,11 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
   const [error, setError] = useState("");
   const [missing, setMissing] = useState(false);
   const [conflict, setConflictState] = useState(false);
+  const [revision, setRevision] = useState(0);
   const stored = useRef<Workflow | null>(null);
   const pending = useRef<Edit>({});
   const conflicted = useRef(false);
+  const taken = useRef(0);
   const chain = useRef<Promise<void>>(Promise.resolve());
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const key = `${ctx.resourceId ?? ""}/${id}`;
@@ -51,6 +54,7 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
     conflicted.current = on;
     setConflictState(on);
   }, []);
+  const takeOver = useCallback(() => setRevision((taken.current += 1)), []);
 
   const flush = useCallback((): Promise<void> => {
     clearTimeout(timer.current);
@@ -82,15 +86,16 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
   }, [methods, id]);
 
   const edit = useCallback(
-    (change: Edit) => {
+    (change: Edit, seen?: number) => {
       if (!stored.current) return;
+      if (change.script !== undefined && seen !== undefined && seen !== taken.current) setConflict(true);
       pending.current = { ...pending.current, ...change };
       setShown((now) => now && { ...now, ...change });
       setState("unsaved");
       clearTimeout(timer.current);
       timer.current = setTimeout(() => void flush(), SAVE_AFTER_MS);
     },
-    [flush],
+    [flush, setConflict],
   );
 
   useEffect(() => {
@@ -116,7 +121,10 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
             return;
           }
           const mine = pending.current;
-          if (mine.script !== undefined && next.script !== before.script && next.script !== mine.script) setConflict(true);
+          if (next.script !== before.script) {
+            if (mine.script === undefined) takeOver();
+            else if (next.script !== mine.script) setConflict(true);
+          }
           setShown((now) => {
             if (!now) return { ...next, ...mine };
             const merged: Workflow = { ...next, name: now.name, description: now.description, script: now.script };
@@ -151,13 +159,7 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
         if (hasPending()) held.set(key, pending.current);
       });
     };
-  }, [ctx, methods, id, key, flush, setConflict]);
-
-  const restoreName = useCallback(() => {
-    const name = stored.current?.name;
-    if (pending.current.name !== undefined && !pending.current.name.trim()) delete pending.current.name;
-    if (name) setShown((now) => now && (now.name.trim() ? now : { ...now, name }));
-  }, []);
+  }, [ctx, methods, id, key, flush, setConflict, takeOver]);
 
   const keepMine = useCallback(() => {
     setConflict(false);
@@ -169,9 +171,10 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
     pending.current = rest;
     setConflict(false);
     setShown((now) => now && stored.current && { ...now, script: stored.current.script });
+    takeOver();
     setState(hasPending() ? "unsaved" : "saved");
     void flush();
-  }, [flush, setConflict]);
+  }, [flush, setConflict, takeOver]);
 
-  return { shown, state, error, missing, conflict, edit, flush, restoreName, keepMine, useTheirs };
+  return { shown, state, error, missing, conflict, revision, edit, flush, keepMine, useTheirs };
 }

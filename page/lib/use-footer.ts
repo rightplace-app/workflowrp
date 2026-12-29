@@ -5,6 +5,8 @@ export interface FooterItem {
   text: string;
   title?: string;
   tone?: "default" | "muted" | "attention";
+  /** The name of a Lucide icon. A RightPlace that does not know it shows the text alone. */
+  icon?: string;
   /** Makes the item a button. */
   id?: string;
 }

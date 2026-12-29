@@ -454,7 +454,7 @@ test("a long piece of script shows its first line and how much more there is", (
 });
 
 test("a step that is not finished shows its gaps", () => {
-  assert.equal(kinds(draftSentence(step("time.addDays"), {})), "b:Add g:days w:days to g:date");
+  assert.equal(kinds(draftSentence(step("time.addDays"), {})), "b:Add g:number w:days to g:date");
   assert.equal(kinds(draftSentence(step("time.addDays"), { "arg:1": "1" })), "b:Add v:1 w:day to g:date");
   assert.equal(kinds(draftSentence(step("if"), {})), "b:If g:condition");
   assert.equal(kinds(draftSentence(step("if"), { cond: "not $paid" })), "b:If n:$paid w:does not count as yes");

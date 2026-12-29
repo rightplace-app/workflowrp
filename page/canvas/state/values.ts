@@ -121,7 +121,7 @@ function inside(whole: Held, path: readonly number[]): Held | null {
   for (const index of path) expr = expr && childrenOf(expr)[index];
   if (!expr) return null;
   const isTest = whole.type === "condition" && (expr.type === "not" || (expr.type === "binary" && !["+", "-", "*", "/", "%"].includes(expr.op)));
-  return { ...HELD, text: whole.text.slice(expr.span.from, expr.span.to), type: isTest ? "condition" : "any", required: true };
+  return { ...HELD, text: whole.text.slice(expr.span.from, expr.span.to), type: isTest ? "condition" : whole.written ? "text" : "any", written: whole.written, required: true };
 }
 
 /** What the step says now. While a value is typed this must not change, or one is asked first. `null` when the step is gone. */
@@ -235,6 +235,10 @@ export const nameFrom = (typed: string, key: string): string | null => asName(ty
 
 /* -------------------------------------------------------------- writing it */
 
+/** The whole list, object or condition with another value at one place in it; `null` when it can not stand there. */
+export const wholeWith = (whole: Held | null, path: readonly number[], text: string | null): string | null => (whole && text !== null ? replaceTest(whole.text, path, asWritten(text)) : null);
+export const whyNotInside = (text: string | null): string => whyNot(text ?? "") ?? "This can not stand here.";
+
 /** The edit that writes a value, or takes it away with `null`. `text` is as the script writes it; what is `plain` is as it was typed. */
 export function editOf(ctx: Ctx, at: ValueAt, text: string | null): Edit {
   const { script } = ctx;
@@ -242,9 +246,8 @@ export function editOf(ctx: Ctx, at: ValueAt, text: string | null): Edit {
   const step = findStep(script, id);
   if (!step) return otherEdit(script, at, text);
   if (path && path.length > 0) {
-    const whole = inStep(ctx, step, key);
-    const next = whole && text !== null ? replaceTest(whole.text, path, asWritten(text)) : null;
-    return next === null ? refuse(whyNot(text ?? "") ?? "This can not stand here.") : setValue(script, id, key, next);
+    const next = wholeWith(inStep(ctx, step, key), path, text);
+    return next === null ? refuse(whyNotInside(text)) : setValue(script, id, key, next);
   }
   switch (key) {
     case "note": return setNote(script, id, text);

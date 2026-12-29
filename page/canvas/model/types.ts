@@ -176,6 +176,8 @@ export interface Problem {
   text: string;
   /** With `true` the structure of the script is not certain: nothing may be edited on the canvas. */
   locks: boolean;
+  /** `endfor`, when that one word is all that is missing. */
+  end?: string;
 }
 
 export interface Script {

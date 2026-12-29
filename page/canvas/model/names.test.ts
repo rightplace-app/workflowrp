@@ -96,17 +96,30 @@ test("names at a place: the nearest first, with what is known about them", () =>
   const at = namesAt(ORDERS, idOf(ORDERS, "math.add $total"));
   assert.deepEqual(at.map(({ name, by, kind, sure }) => [name, startOf(ORDERS, by), kind, sure]), [
     ["$nextNumber", "math.add $nextNumber 1 into $nextNumber", "number", true],
-    ["$invoice", "makeInvoice $order $nextNumber $tax into $invoice", "", true],
+    ["$invoice", "makeInvoice $order $nextNumber $tax into $invoice", "object", true],
     ["$tax", "math.multiply $order.total $taxRate into $tax", "number", true],
     ["$order", "for $order in $orders", "one of $orders", true],
     ["$count", "array.length $orders into $count", "number", true],
-    ["$orders", "json.parse $text into $orders", "", true],
+    ["$orders", "json.parse $text into $orders", "list", true],
     ["$text", "file.read \"orders/today.json\" into $text", "text", true],
     ["$total", "set $total as 0", "number", true],
     ["$taxRate", "set $taxRate as 0.1", "number", true],
   ]);
   assert.deepEqual(at.find((one) => one.name === "$order")!.parts, [".status", ".total", ".id"]);
-  assert.deepEqual(at.find((one) => one.name === "$invoice")!.parts, [".gross"]);
+  assert.deepEqual(at.find((one) => one.name === "$invoice")!.parts, [".number", ".customer", ".address", ".tags", ".gross"], "what the function returns");
+});
+
+test("what a function gives back is known when all its returns say the same, and one that calls itself does no harm", () => {
+  const kind = (...body: string[]) => {
+    const script = read("def f $a", ...body, "enddef", "f 1 into $x", "log $x");
+    const found = namesAt(script, idOf(script, "log $x")).find((one) => one.name === "$x")!;
+    return [found.kind, found.parts];
+  };
+  assert.deepEqual(kind("  return {id: 1}"), ["object", [".id"]]);
+  assert.deepEqual(kind("  if $a", "    return 1", "  endif", "  return 2"), ["number", []]);
+  assert.deepEqual(kind("  if $a", "    return 1", "  endif", "  return \"none\""), ["", []]);
+  assert.deepEqual(kind("  f $a into $b", "  return $b"), ["", []]);
+  assert.deepEqual(kind("  log $a"), ["", []]);
 });
 
 test("a function knows what it gets and what it makes, and nothing of main", () => {

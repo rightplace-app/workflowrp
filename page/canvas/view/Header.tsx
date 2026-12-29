@@ -1,0 +1,92 @@
+/** The one row above the work: which workflow and part it is, whether it is saved, and how it is looked at. */
+import type { ReactNode } from "react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, HeaderTooltip } from "@rightplace/ui";
+import { CopyContextIcon } from "../../lib/CopyContextIcon.js";
+import { Icon } from "./Icon.tsx";
+
+/** What is shown: the canvas, the code, or both side by side. */
+export type Mode = "edit" | "both" | "code";
+/** The two that are used most stand in the header, all three in its settings. */
+const MODES: { mode: Mode; label: string; icon: string }[] = [
+  { mode: "edit", label: "Steps", icon: "Workflow" },
+  { mode: "both", label: "Steps and code", icon: "Columns2" },
+  { mode: "code", label: "Code", icon: "Code" },
+];
+
+/** What the header says about saving. `isBad`: something is not saved, or cannot be read. */
+export interface Saving { text: string; isBad: boolean; title?: string }
+
+export interface HeaderProps {
+  name: string;
+  onName(): void;
+  part: string;
+  saving: Saving;
+  mode: Mode;
+  onMode(mode: Mode): void;
+  list: boolean;
+  onList(): void;
+  panel: boolean;
+  onPanel(): void;
+  onCopyContext(): void;
+}
+
+export function Header({ name, onName, part, saving, mode, onMode, list, onList, panel, onPanel, onCopyContext }: HeaderProps) {
+  return (
+    <header className="wf-head">
+      <HeadButton label="Step list" isOn={list} onPress={onList}><Icon name="ListTree" /></HeadButton>
+      <HeaderTooltip label="Name and description" className="wf-head__name-box">
+        <button type="button" className="wf-head__name" onClick={onName} aria-label={`${name || "Without a name"}. Change name and description`}>{name || "Without a name"}</button>
+      </HeaderTooltip>
+      <span className="wf-head__path"><Icon name="ChevronRight" size={13} /></span>
+      <span className="wf-head__part" title={part}>{part}</span>
+      <span className={`wf-head__saving${saving.isBad ? " wf-head__saving--bad" : ""}`} title={saving.title} role="status">
+        {saving.isBad && <Icon name="TriangleAlert" size={14} />}
+        {saving.text}
+      </span>
+      <span className="wf-head__space" />
+      <div className="wf-modes" role="group" aria-label="What is shown">
+        <ModeButton label="Edit" title="The steps" isOn={mode !== "code"} onPress={() => onMode("edit")} />
+        <ModeButton label="Code" title="The code" isOn={mode === "code"} onPress={() => onMode("code")} />
+      </div>
+      <HeadButton label="Copy context" onPress={onCopyContext}><CopyContextIcon size={16} /></HeadButton>
+      <Settings mode={mode} onMode={onMode} list={list} onList={onList} panel={panel} onPanel={onPanel} />
+    </header>
+  );
+}
+
+const ModeButton = ({ label, title, isOn, onPress }: { label: string; title: string; isOn: boolean; onPress(): void }) => (
+  <button type="button" className={`wf-modes__one${isOn ? " wf-modes__one--on" : ""}`} aria-pressed={isOn} title={title} onClick={onPress}>{label}</button>
+);
+
+/** Everything that changes how the workflow is looked at. A panel that was closed comes back from here, too. */
+function Settings({ mode, onMode, list, onList, panel, onPanel }: Pick<HeaderProps, "mode" | "onMode" | "list" | "onList" | "panel" | "onPanel">) {
+  const row = (label: string, icon: string, isOn: boolean, onSelect: () => void) => (
+    <DropdownMenuItem key={label} className="wf-menu__row" role="menuitemcheckbox" aria-checked={isOn} onSelect={onSelect}>
+      <Icon name={icon} size={15} />
+      <span className="wf-menu__words">{label}</span>
+      {isOn && <Icon name="Check" size={15} />}
+    </DropdownMenuItem>
+  );
+  return (
+    <DropdownMenu>
+      <HeaderTooltip label="Settings">
+        <DropdownMenuTrigger asChild><button type="button" className="wf-head__button" aria-label="Settings"><Icon name="Settings2" /></button></DropdownMenuTrigger>
+      </HeaderTooltip>
+      <DropdownMenuContent align="end" className="wf-menu">
+        <div className="wf-menu__title">View</div>
+        {MODES.map((one) => row(one.label, one.icon, one.mode === mode, () => onMode(one.mode)))}
+        <DropdownMenuSeparator />
+        {row("Step list", "ListTree", list, onList)}
+        {row("Panel", "PanelRight", panel, onPanel)}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function HeadButton({ label, isOn, onPress, children }: { label: string; isOn?: boolean; onPress(): void; children: ReactNode }) {
+  return (
+    <HeaderTooltip label={label}>
+      <button type="button" className={`wf-head__button${isOn ? " wf-head__button--on" : ""}`} aria-label={label} aria-pressed={isOn} onClick={onPress}>{children}</button>
+    </HeaderTooltip>
+  );
+}

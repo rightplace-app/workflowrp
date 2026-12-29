@@ -46,7 +46,12 @@ export interface Field {
   written?: true;
   /** A name that a way of the block gets: `setWayName` changes it. Without `index` it is the name of what the way gives back, for `setResult`. */
   way?: { way: number; index?: number };
+  /** Hardly anybody needs it. While it is empty it is not shown; the menu of the step has a way to add it. */
+  rare?: true;
 }
+
+/** Fields that would only be in the way of nearly everybody, by the id of the entry and the key. */
+const RARE = new Set(["set fallback", "for key", "count by"]);
 
 /** Here the panel asks in other words than the catalog. */
 const LABELS: Record<string, string> = {
@@ -65,6 +70,7 @@ function empty(entry: CatalogStep, key: string): Field {
   return {
     key: atomKey(entry, key), label: LABELS[`${entry.id} ${key}`] ?? about?.label ?? upper(key), type: about?.type ?? "any", slot: null, text: "", required: about?.required ?? false, help: about?.help ?? "", removable: false,
     ...(about?.choices ? { choices: about.choices } : {}), ...(about?.example ? { example: about.example } : {}), ...(about?.written ? { written: about.written } : {}), ...(about?.default ? { default: about.default } : {}),
+    ...(RARE.has(`${entry.id} ${key}`) ? { rare: true as const } : {}),
   };
 }
 

@@ -5,38 +5,8 @@
 .page-workflow__empty h2 { font-size: 1.15em; font-weight: 600; }
 
 .comp-workflow-view { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.comp-workflow-view__title { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; }
-/* The name's box is as wide as its text: the hidden copy of it gives the width. */
-.comp-workflow-view__name-box { flex: 0 1 auto; min-width: 48px; display: grid; font-weight: 600; }
-.comp-workflow-view__name-box::after { content: attr(data-name); grid-area: 1 / 1; height: 0; padding: 0 9px; overflow: hidden; visibility: hidden; white-space: pre; }
-.comp-workflow-view .comp-workflow-view__name { grid-area: 1 / 1; width: 0; min-width: 100%; height: 24px; padding: 0 6px; border-color: transparent; background: transparent; box-shadow: none; font-weight: 600; }
-.comp-workflow-view__part { min-width: 0; display: flex; align-items: center; gap: 2px; }
-.comp-workflow-view__part::before { content: "›"; padding-right: 6px; opacity: 0.7; }
-.comp-workflow-view__part-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.comp-workflow-view__state { flex: none; padding: 0 6px; opacity: 0.75; }
-.comp-workflow-view .comp-workflow-view__name:hover { border-color: var(--border); }
-.comp-workflow-view .comp-workflow-view__name:focus-visible { border-color: var(--ring); }
 .comp-workflow-view__notice { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 16px; background: var(--muted); color: var(--foreground); border-bottom: 0.5px solid var(--border); }
 .comp-workflow-view__editor { flex: 1; min-height: 0; }
-
-.comp-workflow-editor { height: 100%; position: relative; }
-/* One header row: the tree button stands first, before the name; the sidebar and the header say which part is open. */
-.comp-workflow-editor .comp-rp-graph-tab-bar { padding: 0 8px; }
-.comp-workflow-editor .comp-rp-graph-tab-bar > .comp-rp-graph-tab-bar__nav-toggle { order: -1; }
-.comp-workflow-editor .comp-rp-breadcrumb { display: none; }
-/* Hover and state changes are instant in RightPlace; the copied stylesheets animate them. */
-.comp-workflow-editor :is(button, input, textarea, [class*="comp-rp-"], [class*="panel-rp-"], [class*="pane-rp-"]) { transition: none !important; }
-/* The script cannot be read: the nodes of the last one that could are shown, faded. They can be looked at, not used. */
-.comp-workflow-editor .comp-rp-ast-canvas-lock { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.comp-workflow-editor .comp-rp-ast-canvas-lock--on .react-flow__viewport { opacity: 0.7; }
-.comp-workflow-editor .comp-rp-ast-canvas-lock--on .react-flow__pane { cursor: grab; }
-.comp-workflow-editor .comp-rp-ast-canvas-lock--on .react-flow__pane.dragging { cursor: grabbing; }
-.comp-workflow-editor .comp-rp-ast-incomplete-message { top: 12px; bottom: auto; left: 50%; transform: translateX(-50%); width: max-content; max-width: min(560px, 100% - 24px); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 12px; padding: 6px 12px; border-color: var(--border); border-radius: 6px; background: var(--popover, var(--background)); color: var(--foreground); font-size: inherit; font-weight: normal; pointer-events: auto; }
-.comp-workflow-editor .comp-rp-ast-incomplete-message button { padding: 2px 10px; border: 1px solid var(--border); border-radius: 6px; background: transparent; color: inherit; }
-.comp-workflow-editor .comp-rp-ast-incomplete-message button:hover { background: var(--accent); color: var(--accent-foreground); }
-.comp-workflow-editor .comp-rp-ast-transform-container__inner--code-mode .comp-rp-ast-incomplete-message { top: auto; bottom: 12px; }
-/* The canvas dots sit behind the nodes: keep them faint, in dark and in light (owner, 2026-12-28). */
-.comp-workflow-editor .react-flow { --xy-background-pattern-color: color-mix(in srgb, var(--foreground) 10%, transparent); }
 
 .comp-workflow-details-modal__fields { display: flex; flex-direction: column; gap: 14px; }
 .comp-workflow-details-modal__field { display: flex; flex-direction: column; gap: 6px; }

@@ -234,7 +234,7 @@ test("every word that was typed has to fit; letters in the middle of a word are 
 
 test("nothing typed gives the common steps first, then all others", () => {
   const all = ids("");
-  assert.deepEqual(all.slice(0, 5), ["set", "log", "if", "for", "math.add"]);
+  assert.deepEqual(all.slice(0, 5), ["set", "if", "for", "repeat", "log"]);
   assert.deepEqual(common(catalog).map((one) => one.id), all.slice(0, common(catalog).length));
   assert.deepEqual(ids("   "), all);
   const seconds = catalog.steps.filter((one) => one.sameAs).map((one) => one.id);

@@ -3,7 +3,7 @@ import { Button, useConfirm, useToast } from "@rightplace/ui";
 import {
   getAppletUiState, setAppletUiState, useAppletQuery, useSidebarHost, type AppletCtx, type SidebarAction, type SidebarHostMenuItem,
 } from "@rightplace/applet-sdk/v2";
-import { Pencil, Plus, Trash2, X } from "lucide-react";
+import { Pencil, Plus, Trash2 } from "lucide-react";
 import { api, messageOf, type Api, type WorkflowRow } from "./api.js";
 import { DetailsModal, type Details } from "./components/DetailsModal.js";
 import { WorkflowMenu } from "./components/WorkflowMenu.js";
@@ -13,16 +13,14 @@ import { useCanvasViews } from "./lib/use-canvas-views.js";
 import { copyWorkflowContext, placeOf } from "./lib/copy-context.js";
 import { CopyContextIcon } from "./lib/CopyContextIcon.js";
 import { useEditorView } from "./lib/use-editor-view.js";
-import { parse } from "./lib/robinpath-language.js";
-import { buildWorkflowSidebarModel, CLOSE_PART, LIST_BLOCK, NEW_WORKFLOW, readRowId } from "./lib/workflow-host-sidebar.js";
+import { readScript } from "./canvas/model/read.ts";
+import { buildWorkflowSidebarModel, LIST_BLOCK, NEW_WORKFLOW, readRowId } from "./lib/workflow-host-sidebar.js";
 import { MAIN, partsOf, type Part } from "./lib/workflow-parts.js";
-import type { EditorControls } from "./vendor/robinpath-react/entry.js";
 
 /** How long RightPlace may take to show the menu before the page draws its own. */
 const HOST_SIDEBAR_WAIT_MS = 1_000;
 const SAME_CLICK_MS = 500;
 const NO_FEATURES: readonly string[] = [];
-const NO_PARTS: Part[] = [];
 
 export default function App({ ctx }: { ctx: AppletCtx }) {
   const methods = useMemo(() => api(ctx), [ctx]);
@@ -34,12 +32,10 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
   const [view, keepView] = useEditorView(ctx);
   const views = useCanvasViews(ctx);
   const [naming, setNaming] = useState<"new" | WorkflowRow | null>(null);
-  /** The part of the open workflow that is shown, and the blocks opened on their own in it. */
+  /** The part of the open workflow that is shown. */
   const [part, setPart] = useState(MAIN.id);
-  const [blocks, setBlocks] = useState<Part[]>(NO_PARTS);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const { parts, keepParts } = useParts(methods, rows, expanded, openId ?? null, views);
-  const editor = useRef<EditorControls>(null);
   /** A click on a workflow's row also turns it open or closed; the one that opened it leaves it open. */
   const justOpened = useRef<{ id: string; at: number } | null>(null);
   const flushOpen = useRef<(() => Promise<void>) | null>(null);
@@ -49,8 +45,7 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
   const setOpenId = useCallback((id: string | null, next: string = MAIN.id) => {
     keepOpenId(id);
     setPart(next);
-    setBlocks((id && views?.of(id)?.blocks) || NO_PARTS);
-  }, [keepOpenId, views]);
+  }, [keepOpenId]);
   const open = (id: string, next?: string) => {
     if (id !== openId) setOpenId(id, next);
     else if (next) setPart(next);
@@ -123,11 +118,8 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
 
   const features = ctx.sdk.workspaces?.capabilities?.sidebarFeatures ?? NO_FEATURES;
   const model = useMemo(
-    () => {
-      const shown = openId && parts[openId] ? { ...parts, [openId]: [...parts[openId], ...blocks] } : parts;
-      return buildWorkflowSidebarModel({ rows, failed: Boolean(error), openId: openId ?? null, openPart: part, parts: shown, expanded, place, features });
-    },
-    [rows, error, openId, part, parts, blocks, expanded, place, features],
+    () => buildWorkflowSidebarModel({ rows, failed: Boolean(error), openId: openId ?? null, openPart: part, parts, expanded, place, features }),
+    [rows, error, openId, part, parts, expanded, place, features],
   );
   const { hostSidebar } = useSidebarHost({
     ctx,
@@ -143,14 +135,10 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
         if (justOpened.current && Date.now() - justOpened.current.at < SAME_CLICK_MS) now.add(justOpened.current.id);
         justOpened.current = null;
         setExpanded(now);
-      } else if (action.type === "itemAction" && action.actionId === CLOSE_PART) {
-        editor.current?.closeTab(readRowId(action.id).part ?? "");
       } else if (action.type === "contextMenu" && action.blockId === LIST_BLOCK) {
-        const at = action.id === null ? null : readRowId(action.id);
-        const row = rows?.find((entry) => entry.id === at?.workflow);
-        const block = at?.part && row?.id === openId ? blocks.find((entry) => entry.id === at.part) : undefined;
-        const close: SidebarHostMenuItem[] = block ? [{ label: "Close", icon: X, onAction: () => editor.current?.closeTab(block.id) }, { separator: true }] : [];
-        host.presentMenu(action.token, row ? [...close, ...menuOf(row)] : [{ label: "New workflow", icon: Plus, onAction: () => setNaming("new") }]);
+        const at = action.id === null ? null : readRowId(action.id).workflow;
+        const row = rows?.find((entry) => entry.id === at);
+        host.presentMenu(action.token, row ? menuOf(row) : [{ label: "New workflow", icon: Plus, onAction: () => setNaming("new") }]);
       }
     },
   });
@@ -163,10 +151,9 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
           rows={rows}
           openId={openId ?? null}
           openPart={part}
-          parts={[...(parts[openId ?? ""] ?? [MAIN]), ...blocks]}
+          parts={parts[openId ?? ""] ?? [MAIN]}
           resourceId={ctx.resourceId}
           onOpen={open}
-          onClosePart={(id) => editor.current?.closeTab(id)}
           onNew={() => setNaming("new")}
           onDetails={setNaming}
           onDelete={(row) => void remove(row)}
@@ -179,15 +166,13 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
             ctx={ctx}
             methods={methods}
             id={openId}
+            rows={rows}
             view={view}
             views={views}
             onViewChange={keepView}
             part={part}
-            blocks={blocks}
             onPart={setPart}
             onParts={keepParts}
-            onBlocks={setBlocks}
-            controls={editor}
             flushRef={flushOpen}
             onCopyContext={(row) => void copyContext(row)}
             onDetails={setNaming}
@@ -249,9 +234,12 @@ function useParts(methods: Api, rows: WorkflowRow[] | undefined, expanded: Reado
     for (const row of rows ?? []) {
       if (!expanded.has(row.id) || row.id === openId || read.current.get(row.id) === row.updatedAt) continue;
       read.current.set(row.id, row.updatedAt);
-      methods.get(row.id).then(({ script }) => parse(script)).then(partsOf).then(
-        (found) => keepParts(row.id, found),
-        () => setAll((now) => ({ ...now, [row.id]: now[row.id] ?? [MAIN] })), // it cannot be read as it is now
+      methods.get(row.id).then(
+        ({ script }) => {
+          const found = readScript(script);
+          keepParts(row.id, partsOf(found), !found.problems.some((problem) => problem.locks));
+        },
+        () => setAll((now) => ({ ...now, [row.id]: now[row.id] ?? [MAIN] })), // it could not be fetched
       );
     }
   }, [methods, rows, expanded, openId, views, keepParts]);

@@ -41,7 +41,7 @@ test("a word one is in the middle of is kept, too, and is asked about when the s
   assert.equal(other.text(), lines("log 1", "log 9"));
   // Nobody can say which step it was: the text is there all the same.
   const gone = again(kept, "math.add 1 2");
-  assert.equal(notSaved(gone.editor.get()), "1 field not saved");
+  assert.equal(notSaved(gone.editor.get()), "1 value not saved");
   gone.editor.startTyping(gone.editor.get().unsaved[0].at);
   assert.deepEqual([gone.editor.get().typing?.text, gone.editor.get().typing?.outside], ["hal", "gone"]);
   check(gone.editor);

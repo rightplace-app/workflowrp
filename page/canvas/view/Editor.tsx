@@ -1,0 +1,191 @@
+/**
+ * The editor as a person sees it: the header, the step list, the canvas or the code or both, and the panel
+ * of the chosen step. All of them show one `CanvasEditor`, so here is only decided what stands where.
+ * The page around it gives the script, saves it, and says how that went.
+ */
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { KeyboardEvent, Ref, RefObject } from "react";
+import type { CanvasEditor } from "../state/editor.ts";
+import { notSaved } from "../state/editor.ts";
+import { useEditorValue } from "../state/use-editor.ts";
+import { missingEnd } from "../model/edit.ts";
+import type { Part } from "../model/types.ts";
+import { Begin } from "./Begin.tsx";
+import type { BeginProps } from "./Begin.tsx";
+import { Canvas } from "./Canvas.tsx";
+import { isMac } from "./canvas/keys.ts";
+import { CodePane } from "./CodePane.tsx";
+import type { CodeCursor } from "./CodePane.tsx";
+import { Header } from "./Header.tsx";
+import type { Mode, Saving } from "./Header.tsx";
+import { Panel } from "./panel/Panel.tsx";
+import { fits, roomIn } from "./room.ts";
+import { lockOf, ProblemNote, ProblemPanel } from "./Problem.tsx";
+import { isComposing, StepList } from "./StepList.tsx";
+import "./values.css";
+import "./editor.css";
+
+export type { Mode, Saving } from "./Header.tsx";
+export type { CodeCursor } from "./CodePane.tsx";
+
+/** Where the canvas of a part was left. */
+export interface CanvasPlace { x: number; y: number; zoom: number }
+export interface Places {
+  of(part: Part): CanvasPlace | undefined;
+  keep(part: Part, place: CanvasPlace): void;
+}
+
+export interface EditorControls {
+  /** Shows the code with the cursor in this line. */
+  openInCode(line: number): void;
+}
+
+export interface EditorProps {
+  editor: CanvasEditor;
+  /** The name of the workflow. Pressing it opens its name and description. */
+  name: string;
+  onName(): void;
+  /** How the last saving went. What the script itself says (a value not saved, cannot be read) is added here. */
+  saving: Saving;
+  mode: Mode;
+  onMode(mode: Mode): void;
+  places: Places;
+  onCopyContext(): void;
+  onCursor?(at: CodeCursor | null): void;
+  /** The other ways to begin an empty workflow. */
+  begin?: Omit<BeginProps, "onCopyContext">;
+  controls?: Ref<EditorControls>;
+}
+
+/** What a part is called in the header and the footer. */
+export const partLabel = ({ kind, name }: Pick<Part, "kind" | "name">): string => (kind === "on" ? `on ${name}` : name);
+
+export function Editor({ editor, name, onName, saving, mode, onMode, places, onCopyContext, onCursor, begin, controls }: EditorProps) {
+  const script = useEditorValue(editor, (state) => state.script);
+  const partId = useEditorValue(editor, (state) => state.part);
+  const chosen = useEditorValue(editor, (state) => state.chosen);
+  const isPanelOn = useEditorValue(editor, (state) => state.panel);
+  const isListOn = useEditorValue(editor, (state) => state.list);
+  const unsaved = useEditorValue(editor, (state) => notSaved(state));
+  const isBlank = useEditorValue(editor, (state) => state.unfinished.length === 0 && (state.adding === null || state.adding.text === ""));
+  const part = script.parts.find((one) => one.id === partId) ?? script.parts[0];
+  const plain = editor.ctx();
+  const ctx = useMemo(() => ({ ...plain, title: name }), [plain, name]);
+
+  const lock = lockOf(script);
+  const isCanvas = mode !== "code";
+  const missing = useMemo(() => (lock ? missingEnd(script) : null), [lock, script]);
+  // A typed text whose step was deleted elsewhere can be read and copied only in the panel.
+  const isGone = useEditorValue(editor, (state) => state.typing?.outside === "gone");
+  // The problem whose panel was closed.
+  const [aside, setAside] = useState<string | null>(null);
+  // The panel is about what is chosen: with nothing chosen there is none. What is wrong with the script shows
+  // itself; beside the code only in the place of a panel, for there it comes and goes with every half of a block.
+  const isPanel = isPanelOn && chosen.length > 0;
+  const wantsPanel = lock ? isCanvas && lock.text !== aside && (mode === "edit" || isPanel) : isPanel || isGone;
+  const root = useRef<HTMLElement>(null);
+  const room = useRoom(root);
+  const fit = fits(room, { list: isListOn, panel: wantsPanel, both: mode === "both" });
+
+  // A script that cannot be read: one looks at the part where it goes wrong, unless one is at work in another.
+  const lockAt = lock?.span.from;
+  useEffect(() => {
+    const { script: now, chosen: busy } = editor.get();
+    const wrong = lockAt === undefined || busy.length > 0 ? undefined : now.parts.find(({ lines }) => lines.from <= lockAt && lockAt < lines.to);
+    if (wrong) editor.openPart(wrong.id);
+  }, [editor, lockAt]);
+
+  const [goTo, setGoTo] = useState<{ line: number } | null>(null);
+  const openInCode = useCallback((line: number) => {
+    setGoTo({ line });
+    if (mode === "edit") onMode("code");
+  }, [mode, onMode]);
+  const there = useCallback(() => setGoTo(null), []);
+  useImperativeHandle(controls, () => ({ openInCode }), [openInCode]);
+  const onView = useCallback((place: CanvasPlace) => places.keep(part, place), [places, part]);
+
+  const [canvas, setCanvas] = useState<HTMLElement | null>(null);
+  const [seek, setSeek] = useState(false);
+  const sought = useCallback(() => setSeek(false), []);
+  // The code editor has a ⌘E of its own, so this one is taken before it gets there.
+  const onKeyDownFirst = (event: KeyboardEvent) => {
+    if (isComposing(event) || !isCommand(event) || event.shiftKey || event.key.toLowerCase() !== "e") return;
+    event.preventDefault();
+    event.stopPropagation();
+    isByKey.current = true;
+    onMode(mode === "edit" ? "both" : "edit");
+  };
+  // With the code goes the cursor in it. Without a place for the focus the next key would not be heard.
+  const isByKey = useRef(false);
+  useEffect(() => {
+    if (!isByKey.current) return;
+    isByKey.current = false;
+    if (!root.current?.contains(document.activeElement)) root.current?.querySelector<HTMLElement>(".wf-canvas__view")?.focus({ preventScroll: true });
+  }, [mode]);
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (isComposing(event) || event.defaultPrevented || !isCommand(event)) return;
+    const key = event.key.toLowerCase();
+    const isCode = (event.target as Element).closest(".wf-code") !== null;
+    if (key === "z" && !isField(event.target)) event.shiftKey ? editor.redo() : editor.undo();
+    else if (key === "f" && !event.shiftKey && !isCode) {
+      editor.setList(true);
+      // Where there is no room for everything, what was asked for counts.
+      const both = mode === "both";
+      if (!fits(room, { list: true, panel: wantsPanel, both }).list) {
+        editor.setPanel(false);
+        if (!fits(room, { list: true, panel: false, both }).list) onMode("edit");
+      }
+      setSeek(true);
+    } else return;
+    event.preventDefault();
+  };
+
+  const isEmpty = part.kind === "main" && script.text.trim() === "" && isBlank && !lock;
+  const said: Saving = saving.isBad ? saving
+    : unsaved ? { text: unsaved, isBad: true }
+    : lock && saving.text === "Saved" ? { text: "Saved, but cannot be read", isBad: true, title: lock.text }
+    : isEmpty && saving.text === "Saved" ? { text: "", isBad: false } : saving;
+
+  return (
+    <section ref={root} className="wf-editor" aria-label={name} onKeyDownCapture={onKeyDownFirst} onKeyDown={onKeyDown}>
+      <Header
+        name={name} onName={onName} part={partLabel(part)} saving={said} mode={mode} onMode={onMode}
+        list={isListOn} onList={() => editor.setList(!isListOn)} panel={lock ? wantsPanel : isPanelOn} onPanel={() => (lock ? setAside(wantsPanel ? lock.text : null) : editor.setPanel(!isPanelOn))} onCopyContext={onCopyContext}
+      />
+      <div className="wf-work">
+        {/* Aside it is still there, and has what was searched for when it comes back. */}
+        {isListOn && <div className="wf-work__list" hidden={!fit.list}><StepList editor={editor} ctx={ctx} seek={seek} onSeek={sought} canvas={canvas} /></div>}
+        {mode !== "edit" && <div key="code" className={`wf-work__code${mode === "both" ? " wf-work__code--beside" : ""}`}><CodePane editor={editor} missing={missing} goTo={goTo} onThere={there} onCursor={onCursor ?? nothing} /></div>}
+        {isCanvas && (
+          <div key="canvas" ref={setCanvas} className="wf-work__canvas">
+            <Canvas key={part.id} editor={editor} ctx={ctx} view={places.of(part)} onView={onView} onCode={openInCode} under={isEmpty && begin && <Begin {...begin} onCopyContext={onCopyContext} />} />
+            {lock && <ProblemNote onOpenCode={fit.panel ? undefined : () => openInCode(lock.line)} />}
+          </div>
+        )}
+        {fit.panel && (lock ? <ProblemPanel editor={editor} script={script} missing={missing} onOpenCode={openInCode} onClose={() => setAside(lock.text)} /> : <Panel editor={editor} ctx={ctx} onOpenCode={() => onMode(mode === "edit" ? "code" : mode)} />)}
+      </div>
+    </section>
+  );
+}
+
+const nothing = (): void => undefined;
+
+/** ⌘ and nothing beside it but Shift. Not Ctrl on a Mac: Ctrl+E and Ctrl+F move the cursor there, in every field. */
+const isCommand = ({ metaKey, ctrlKey, altKey }: KeyboardEvent): boolean => (isMac ? metaKey && !ctrlKey : ctrlKey && !metaKey) && !altKey;
+
+/** In a field ⌘Z takes back letters; that is the field's own matter, and the code has its own way back, too. */
+const isField = (target: EventTarget): boolean => target instanceof Element && target.closest("input, textarea, [contenteditable=true], .wf-code") !== null;
+
+/** How much room there is. It draws again only when more or less fits. */
+function useRoom(element: RefObject<HTMLElement | null>): number {
+  const [room, setRoom] = useState(() => roomIn(Infinity));
+  useLayoutEffect(() => {
+    if (!element.current) return;
+    const look = () => setRoom(roomIn(element.current?.clientWidth ?? Infinity));
+    look();
+    const watcher = new ResizeObserver(look);
+    watcher.observe(element.current);
+    return () => watcher.disconnect();
+  }, [element]);
+  return room;
+}

@@ -61,7 +61,7 @@ test("A11: what is typed is offered as what it can be, and is always a text as w
 test("why something is no value is said in one sentence", () => {
   assert.equal(whyNot('{a: $x, b: [1, "c"]}'), null);
   assert.match(whyNot("")!, /missing/);
-  assert.match(whyNot("{a: 1")!, /"\{" is never closed: "\}"/);
+  assert.match(whyNot("{a: 1")!, /The bracket before "a" is not closed/);
   assert.match(whyNot("1]")!, /Nothing opens/);
   assert.match(whyNot('"abc')!, /The text is never closed/);
   assert.match(whyNot("$a +")!, /missing behind "\+"/);
@@ -155,7 +155,7 @@ test("values with a name are written, changed and taken away", () => {
 });
 
 test("A11: a value that cannot be used is refused with its reason, and nothing is written", () => {
-  assert.match(refused("set $x as {a: 1}\n", "value", "{a: 1, b:"), /never closed/);
+  assert.match(refused("set $x as {a: 1}\n", "value", "{a: 1, b:"), /not closed/);
   assert.match(refused("math.add 1 2\n", "arg:0", ""), /missing/);
   assert.match(refused("math.add 1 2\n", "arg:0", "1 2"), /not one value/);
   assert.match(refused("log 1\n", "arg:0", "2 # c"), /comment/);

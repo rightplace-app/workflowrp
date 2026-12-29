@@ -39,7 +39,8 @@ const KINDS: Record<ValueKind, string> = { text: "Text", number: "Number", name:
 /** The part of the script a step belongs to. */
 export const partOfStep = (ctx: Ctx, id: string): string => placeOfStep(ctx.script, id)?.part.id ?? (ctx.script.parts.some((part) => part.id === id) ? id : "main");
 
-const countOf = (count: number): string => (count === 1 ? "this step" : `all ${count} steps`);
+/** Two steps at least: with one there is nothing to rename everywhere. */
+const countOf = (count: number): string => (count === 2 ? "both steps" : `all ${count} steps`);
 
 /** The rows for what is being typed. Empty for a note, a title, and where only words are meant. */
 export function valueRows(desk: Desk, typing: Typing): ValueRow[] {
@@ -47,7 +48,9 @@ export function valueRows(desk: Desk, typing: Typing): ValueRow[] {
   if (!held || held.plain) return [];
   const draft = desk.unfinished.find((one) => one.id === typing.at.step);
   const names = namesAt(desk.ctx.script, draft ? draft.place : typing.at.step);
-  return isNamePlace(held) ? nameRows(desk.ctx, typing, held, names, draft !== undefined) : [...typedRows(typing, held), ...namedRows(typing, held, names)];
+  if (isNamePlace(held)) return nameRows(desk.ctx, typing, held, names, draft !== undefined);
+  const typed = typedRows(typing, held);
+  return [...typed, ...namedRows(typing, held, names, typed.length > 0)];
 }
 
 /** The values a field offers by itself: yes and no, or what the step knows. */
@@ -68,13 +71,18 @@ function typedRows({ text: typed, fresh }: Typing, held: Held): ValueRow[] {
   if (!fresh && onlyName(typed)) return rows;
   for (const [label, text] of offered(held, fresh ? "" : typed.trim().toLowerCase())) add(held.type === "flag" ? "flag" : held.type === "number" ? "number" : "text", label, text);
   if (!isNothing(typed, held) && !onlyName(typed)) {
-    for (const { kind, text } of readings(typed, held).list) add(kind, text.startsWith("`") && !held.text.startsWith("`") ? "Text with names filled in" : KINDS[kind], text);
+    // Where only a few words can stand, another text is no choice.
+    const isKnown = (text: string) => held.choices.length === 0 || held.choices.some((one) => asText(one) === text);
+    const list = readings(typed, held).list.filter(({ kind, text }) => kind !== "text" || isKnown(text));
+    // Yes in a field for anything: its other side is one press away, too.
+    if (list[0]?.kind === "flag") for (const text of list[0].text === "true" ? ["true", "false"] : ["false", "true"]) add("flag", text === "true" ? "Yes" : "No", text);
+    for (const { kind, text } of list) add(kind, text.startsWith("`") && !held.text.startsWith("`") ? "Text with names filled in" : KINDS[kind], text);
   }
   return rows;
 }
 
-/** The names that exist here. `$or` finds `$order`, `st` finds `$order.status`. */
-function namedRows(typing: Typing, held: Held, names: readonly Named[]): ValueRow[] {
+/** The names that exist here. `$or` finds `$order`, `st` finds `$order.status`. Their heading is only there to part them from what stands above. */
+function namedRows(typing: Typing, held: Held, names: readonly Named[], hasOthers: boolean): ValueRow[] {
   if (held.written) return [];
   const typed = typing.fresh ? "" : typing.text.trim();
   const only = typed.startsWith("$");
@@ -95,7 +103,7 @@ function namedRows(typing: Typing, held: Held, names: readonly Named[]): ValueRo
   if (held.type === "list") {
     const lists = names.filter((one) => one.kind === "list");
     rows = [...rowsOf("Lists", lists), ...rowsOf(lists.length > 0 ? "Other names" : "Names", names.filter((one) => one.kind !== "list"))];
-  } else rows = rowsOf("Names", names);
+  } else rows = rowsOf(!hasOthers ? "" : typing.fresh ? "Or a name" : "Names", names);
   // A name that no step makes can still be meant: it may come from outside.
   if (only && readValue(typed)?.type === "name" && !rows.some((row) => row.text === typed)) rows.push({ kind: "name", label: typed, text: typed, group: rows.length > 0 ? "As it is typed" : "", about: typed === "$" ? "the last value" : "no step makes it" });
   return rows;

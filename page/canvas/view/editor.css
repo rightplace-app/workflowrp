@@ -1,0 +1,142 @@
+/*
+ * The header, the step list, the code and what stands over an empty or a broken workflow. The look is that
+ * of the approved pictures (docs/node-editor-upgrade/mockup). The colours the parts share, as --wf-line,
+ * stand in canvas.css.
+ */
+
+.wf-editor {
+  --wf-code-word: color-mix(in oklab, var(--chart-4) 72%, var(--foreground));
+  --wf-code-name: color-mix(in oklab, var(--chart-1) 70%, var(--foreground));
+  --wf-code-text: color-mix(in oklab, var(--chart-3) 62%, var(--foreground));
+  display: grid; grid-template-rows: var(--toolbar-height) minmax(0, 1fr); width: 100%; height: 100%; min-width: 0; min-height: 0;
+  background: var(--background); color: var(--foreground); line-height: 18px;
+}
+.wf-editor button { cursor: default; color: inherit; font: inherit; }
+.wf-editor :is(.wf-head, .wf-list, .wf-note, .wf-problem, .wf-begin) button:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+.wf-link { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--wf-line-soft); border-radius: 3px; white-space: nowrap; }
+.wf-link:hover { text-decoration-color: currentColor; }
+
+/* ------------------------------------------------------------ the header */
+
+.wf-head { display: flex; align-items: center; gap: 8px; min-width: 0; height: var(--toolbar-height); padding: 0 8px; border-bottom: 1px solid var(--header-border); white-space: nowrap; }
+.wf-head__button { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; }
+.wf-head__button:hover { background: var(--wf-hover); }
+.wf-head__button--on, .wf-head__button--on:hover, .wf-head__button[data-state="open"] { background: var(--secondary); }
+/* The space at the sides of the name is only seen under the pointer: the name stands where the picture has it. */
+.wf-head__name-box { min-width: 48px; flex: 0 1 auto; margin: 0 -6px; }
+.wf-editor .wf-head__name { max-width: 100%; height: 24px; padding: 0 6px; border-radius: 5px; overflow: hidden; text-overflow: ellipsis; font-weight: 600; }
+.wf-head__name:hover { background: var(--wf-hover); }
+.wf-head__path { flex: none; color: var(--muted-foreground); }
+.wf-head__part { flex: 0 1 auto; min-width: 24px; overflow: hidden; text-overflow: ellipsis; }
+.wf-head__saving { flex: none; display: flex; align-items: center; gap: 5px; margin-left: 4px; color: var(--muted-foreground); }
+.wf-head__saving--bad { color: var(--destructive); }
+.wf-head__space { flex: 1; min-width: 0; }
+
+.wf-modes { flex: none; display: flex; padding: 1px; border: 1px solid var(--border); border-radius: 7px; background: var(--muted); }
+.wf-modes__one { height: 22px; padding: 0 12px; border-radius: 5px; }
+.wf-modes__one:hover { background: var(--wf-hover); }
+.wf-modes__one--on, .wf-modes__one--on:hover { background: var(--background); box-shadow: 0 0 0 1px var(--border); }
+
+/* A menu of the header. It hangs on the page, not in the editor, so it has nothing from there. */
+.wf-menu { width: 222px; animation: none !important; transition: none !important; }
+.wf-menu .wf-menu__row { gap: 9px; min-height: 28px; font-size: inherit; line-height: 18px; }
+.wf-menu__title { padding: 6px 8px 3px; line-height: 18px; color: var(--muted-foreground); }
+.wf-menu__words { flex: 1; }
+
+.wf-thumb { position: absolute; z-index: 9; right: 2px; width: 6px; border-radius: 3px; background: var(--scrollbar-thumb, var(--wf-line)); }
+.wf-thumb[hidden] { display: none; }
+
+/* -------------------------------------------------------------- the work */
+
+.wf-work { display: flex; min-width: 0; min-height: 0; }
+.wf-work__list { flex: none; width: clamp(232px, 21.4%, 286px); min-height: 0; }
+.wf-work__list[hidden] { display: none; }
+.wf-work__code { flex: 1 1 0; min-width: 0; min-height: 0; }
+/* Beside the canvas it gets 42 of 100, and never less than 360 pixels. */
+.wf-work__code--beside { flex: 42 1 0; min-width: 360px; border-right: 1px solid var(--header-border); }
+.wf-work__canvas { flex: 58 1 0; position: relative; display: flex; min-width: 0; min-height: 0; }
+
+/* --------------------------------------------------------- the step list */
+
+.wf-list { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--pane, var(--background)); border-right: 1px solid var(--header-border); }
+.wf-list__find { flex: none; display: flex; align-items: center; gap: 8px; height: var(--toolbar-height); padding: 0 10px; border-bottom: 1px solid var(--header-border); }
+.wf-list__field { flex: 1; min-width: 0; height: 24px; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+.wf-list__field::placeholder { color: var(--muted-foreground); opacity: 1; }
+.wf-list__find:focus-within { box-shadow: inset 0 0 0 1px var(--ring); }
+.wf-list__count { flex: none; color: var(--muted-foreground); }
+.wf-list__clear { flex: none; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 4px; }
+.wf-list__clear:hover { background: var(--wf-hover); }
+.wf-list__legend { flex: none; display: flex; flex-wrap: wrap; gap: 3px 12px; padding: 7px 8px 7px 12px; border-bottom: 1px solid var(--header-border); color: var(--muted-foreground); }
+.wf-list__legend span { display: flex; align-items: center; gap: 6px; }
+.wf-swatch { flex: none; width: 16px; height: 10px; border-radius: 3px; }
+.wf-swatch--made { background: var(--ring); }
+.wf-swatch--read { box-shadow: inset 0 0 0 1.5px var(--ring); }
+.wf-swatch--both { background: var(--ring); box-shadow: inset 0 0 0 1.5px var(--ring), inset 0 0 0 3px var(--background); }
+.wf-list__rows { flex: 1; min-height: 0; position: relative; overflow: hidden auto; scrollbar-width: none; outline: 0; }
+.wf-list__rows:focus-visible:not([aria-activedescendant]) { box-shadow: inset 0 0 0 2px var(--ring); }
+.wf-list__all { position: relative; }
+.wf-list__sight { position: absolute; z-index: 1; left: 0; width: 3px; border-radius: 0 2px 2px 0; background: var(--wf-line); pointer-events: none; }
+.wf-list__none { margin: 0; padding: 12px; color: var(--muted-foreground); }
+
+.wf-row { position: absolute; left: 0; right: 0; display: flex; align-items: center; gap: 7px; padding: 0 9px 0 7px; white-space: nowrap; user-select: none; -webkit-user-select: none; }
+.wf-row:hover { background: var(--wf-hover); }
+.wf-row--on, .wf-row--on:hover { background: color-mix(in oklab, var(--ring) 24%, transparent); box-shadow: inset 0 0 0 1px var(--ring); }
+.wf-row__number { flex: none; width: 22px; text-align: right; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.wf-row__in { flex: none; align-self: stretch; width: 14px; margin-left: 6px; margin-right: -6px; border-left: 1px solid var(--border); }
+.wf-row__fold { flex: none; display: grid; place-items: center; width: 19px; height: 19px; margin: 0 -3px; border-radius: 4px; }
+.wf-row__fold:hover { background: var(--wf-chip); }
+.wf-row__text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wf-row__text b { font-weight: 600; }
+.wf-row__gap { color: var(--muted-foreground); border-bottom: 1px dashed var(--wf-line); }
+.wf-row__makes { flex: none; max-width: 44%; overflow: hidden; text-overflow: ellipsis; color: var(--muted-foreground); }
+.wf-row__fix { flex: none; color: var(--chart-3); }
+.wf-row--section { align-items: flex-end; padding: 0 9px 5px 12px; font-weight: 600; }
+.wf-row--way, .wf-row--way:hover { background: none; color: var(--muted-foreground); }
+.wf-row--off, .wf-row--draft { color: var(--muted-foreground); }
+.wf-row mark { background: var(--wf-made); color: inherit; border-radius: 3px; box-shadow: 0 0 0 1px var(--ring); }
+
+/* -------------------------------------------------------------- the code */
+
+.wf-code { width: 100%; height: 100%; min-height: 0; overflow: clip; background: var(--background); }
+/* These two are drawn by the code editor, behind the text of the lines. */
+.wf-code .wf-code__on { background: color-mix(in oklab, var(--ring) 20%, transparent); }
+.wf-code .wf-code__in { letter-spacing: 4.4px; }
+.wf-code .wf-code__bad { background: color-mix(in oklab, var(--destructive) 18%, transparent); }
+.wf-code .wf-tip { width: max-content; max-width: 560px; min-height: 30px; margin: -4px 0 0 24px; white-space: normal; line-height: 18px; }
+.wf-code .wf-tip .wf-link { white-space: nowrap; }
+
+/* ------------------------------------------------- it cannot be read */
+
+.wf-note { position: absolute; z-index: 8; top: 12px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; max-width: calc(100% - 24px); height: 40px; padding: 0 14px 0 12px; border: 1px solid var(--border); border-radius: 9px; background: var(--popover); color: var(--popover-foreground); white-space: nowrap; box-shadow: 0 6px 20px rgb(0 0 0 / 24%); }
+.wf-note__icon { flex: none; color: var(--destructive); }
+.wf-note__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wf-note b { font-weight: 600; }
+
+.wf-problem { flex: none; width: 360px; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--header-border); background: var(--background); }
+.wf-problem__head { flex: none; display: flex; align-items: center; gap: 9px; height: var(--toolbar-height); padding: 0 6px 0 12px; border-bottom: 1px solid var(--header-border); }
+.wf-problem__title { font-weight: 600; }
+.wf-problem__where { margin-left: auto; color: var(--muted-foreground); }
+.wf-problem__body { flex: 1; min-height: 0; overflow-y: auto; }
+.wf-problem__part { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.wf-problem__part b { font-weight: 600; }
+.wf-problem__why { margin-top: 4px; color: var(--muted-foreground); }
+.wf-problem__code { margin-top: 10px; padding: 5px 0; border: 1px solid var(--border); border-radius: 6px; background: var(--background); overflow: hidden; }
+.wf-problem__line--bad { background: color-mix(in oklab, var(--destructive) 18%, transparent); }
+.wf-problem__more { margin: 10px 0 0; padding-left: 18px; }
+.wf-problem__foot { display: flex; align-items: center; justify-content: flex-end; gap: 14px; margin-top: 12px; }
+.wf-problem__heading { margin: 0 0 8px; font-size: inherit; font-weight: 600; }
+.wf-problem__back { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted-foreground); }
+
+/* A word beside the thing it is about. */
+.wf-tip { display: flex; align-items: center; gap: 8px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 7px; background: var(--popover); color: var(--popover-foreground); white-space: nowrap; box-shadow: 0 4px 14px rgb(0 0 0 / 22%); }
+.wf-tip > .wf-icon { flex: none; color: var(--destructive); }
+.wf-tip--bad { border-color: var(--destructive); }
+
+/* --------------------------------------------------- an empty workflow */
+
+/* Below the first card and the list of steps to begin with. */
+.wf-begin { display: grid; gap: 2px; color: var(--foreground); }
+.wf-begin__title { margin: 0; padding: 0 8px 4px; color: var(--muted-foreground); }
+.wf-begin__way { display: flex; align-items: center; gap: 9px; min-height: 32px; padding: 0 8px; border-radius: 6px; text-align: left; }
+.wf-begin__way:hover { background: var(--wf-hover); }
+.wf-begin__way:focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; }

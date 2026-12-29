@@ -5,7 +5,7 @@
   "packageManager": "pnpm@10.21.0",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test page/lib/robinpath-language.test.ts page/lib/workflow-parts.test.ts page/lib/workflow-outline.test.ts page/lib/canvas-views.test.ts page/lib/node-editor.test.ts 'page/canvas/**/*.test.ts'"
+    "test": "node --experimental-strip-types --test 'page/lib/**/*.test.ts' 'page/canvas/**/*.test.ts'"
   },
   "dependencies": {
     "@rightplace/applet-sdk": "link:../../rightplace-project/apps/rightplace-applet-sdk",

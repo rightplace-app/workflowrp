@@ -1,0 +1,45 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { open } from "../state/testing.ts";
+import type { Opened } from "../state/testing.ts";
+import { stepKey } from "./step-keys.ts";
+import type { PressedKey } from "./step-keys.ts";
+
+const press = ({ editor }: Opened, key: string, more: Partial<PressedKey> = {}): boolean => {
+  const run = stepKey(editor, { key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...more });
+  run?.();
+  return run !== null;
+};
+const SCRIPT = "log 1\nif $a\n  log 2\nendif\nlog 3\n";
+
+test("the arrows go through the steps, fold a block and go out of it", () => {
+  const at = open(SCRIPT);
+  at.editor.choose(at.id("log 2"));
+  press(at, "ArrowLeft");
+  assert.deepEqual(at.chosen(), ["if $a"]);
+  press(at, "ArrowLeft");
+  assert.equal(at.editor.get().folds.size, 1);
+  press(at, "ArrowDown");
+  assert.deepEqual(at.chosen(), ["log 3"]);
+  press(at, "ArrowUp");
+  press(at, "ArrowRight");
+  assert.equal(at.editor.get().folds.size, 0);
+  press(at, "ArrowRight");
+  assert.deepEqual(at.chosen(), ["log 2"]);
+});
+
+test("Delete takes the chosen steps, and nothing when none is chosen", () => {
+  const at = open(SCRIPT);
+  assert.equal(press(at, "Backspace"), false);
+  at.editor.choose(at.id("log 1"));
+  press(at, "Delete");
+  assert.equal(at.text(), "if $a\n  log 2\nendif\nlog 3\n");
+  at.editor.undo();
+  assert.equal(at.text(), SCRIPT);
+});
+
+test("a key RightPlace or the page has for something else is left alone", () => {
+  const at = open(SCRIPT);
+  at.editor.choose(at.id("log 1"));
+  for (const [key, more] of [["d", { metaKey: true }], ["c", { metaKey: true, shiftKey: true }], ["Tab", {}], ["x", {}], ["Backspace", { metaKey: true }]] as const) assert.equal(press(at, key, more), false, key);
+});

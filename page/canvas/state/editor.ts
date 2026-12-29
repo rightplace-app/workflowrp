@@ -15,7 +15,7 @@
  */
 import type { Catalog } from "../model/catalog.ts";
 import {
-  addPart, addSection, addValue, addWay, mendRepeat, moveValue, moveWay, removeWay, renameName, renamePart, setMark, setParams, setSection, unwrap,
+  addPart, addSection, addValue, addWay, mendRepeat, missingEnd, moveValue, moveWay, removeWay, renameName, renamePart, setMark, setParams, setSection, unwrap,
 } from "../model/edit.ts";
 import type { NewWay, WrapKind } from "../model/edit.ts";
 import type { Ctx } from "../model/sentence.ts";
@@ -29,7 +29,7 @@ import type { Kept } from "./kept.ts";
 import { partOf } from "./places.ts";
 import { stepActions } from "./steps.ts";
 import type { Clipboard, StepActions } from "./steps.ts";
-import type { EditorState, Unsaved } from "./types.ts";
+import type { EditorState, Unsaved, ValueAt } from "./types.ts";
 import { typingActions } from "./typing.ts";
 import type { Then, TypingActions } from "./typing.ts";
 import { isSame } from "./values.ts";
@@ -72,7 +72,7 @@ export interface CanvasEditor extends
    * Takes a row of the list by its number, a text as the script writes it, or without either the marked
    * row, and goes on. False when it could not be written: then the reason stands in `unsaved`.
    */
-  take(what?: string | number, then?: Then): boolean;
+  take(what?: string | number, then?: Then, seen?: ValueAt | null): boolean;
   /** "Esc": closes the field without writing, or the card for a new step. False when neither was open. */
   cancel(): boolean;
   /** Copies what was typed for a step or a value that is gone. */
@@ -100,6 +100,12 @@ export interface CanvasEditor extends
   rename(from: string, to: string): boolean;
   /** What the footer offers after a name was changed in one step only: the steps that read the old one get the new one. */
   renameLeft(): boolean;
+
+  /** Adds the end word that is missing, when it is certain where: see `missingEnd`. The only thing that can be done while the script can not be read. */
+  closeBlock(): boolean;
+  /** Whether there was a script that could be read before this one, which can not. */
+  canGoBack(): boolean;
+  goBack(): boolean;
 
   addPart(kind: "def" | "on", name: string, params?: readonly string[]): boolean;
   renamePart(id: string, name: string): boolean;
@@ -180,7 +186,7 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     type: one(typing.type),
     moveRow: one(typing.moveRow),
     openName: one(typing.openName),
-    take: one((what?: string | number, then?: Then) => (state().adding ? adding.pick(what) : typing.take(what, then))),
+    take: one((what?: string | number, then?: Then, seen?: ValueAt | null) => (state().adding ? adding.pick(what) : typing.take(what, then, seen))),
     leave: one(typing.leave),
     keepTyped: one(typing.keepTyped),
     useNew: one(typing.useNew),
@@ -244,7 +250,10 @@ export function createEditor(options: EditorOptions): CanvasEditor {
       // The new name is there already, in one step, and two values must never become one. So that change is
       // taken back first, and the two of them are one thing done.
       const { name, to, steps: ids } = left;
+      const { unsaved } = state();
       if (!core.undo()) return false;
+      // What was refused before that change was put right by it. It is not to come back.
+      core.set({ unsaved });
       const done = core.write((script) => renameName(script, partOf(script, [], ids[0]) ?? state().part, name, to), { moves: "none" });
       const { notice } = state();
       if (!done && core.redo()) core.set({ notice });
@@ -254,6 +263,22 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     addPart: one((kind: "def" | "on", name: string, params: readonly string[] = []) => {
       typing.depart();
       return core.write((script) => addPart(script, kind, name, params), { also: (_, made) => (made[0] === undefined ? {} : { part: made[0], chosen: [made[0]] }) });
+    }),
+    closeBlock: one(() => {
+      const missing = missingEnd(state().script);
+      if (!missing) return false;
+      // Nothing on the canvas may be written while the script can not be read. This is the code, repaired.
+      core.receive(missing.text, "code", `“${missing.end}” added`);
+      core.say(`“${missing.end}” added after line ${missing.after}`, { undo: true });
+      return true;
+    }),
+    canGoBack: () => core.lastGood() !== null,
+    goBack: one(() => {
+      const last = core.lastGood();
+      if (last === null) return false;
+      core.receive(last, "code", "Back to the version before");
+      core.say("Back to the version before", { undo: true });
+      return true;
     }),
     renamePart: editStep((script, id, name: string) => renamePart(script, id, name), (_id, _name) => "none"),
     setParams: editStep(setParams),
@@ -292,9 +317,11 @@ export function createEditor(options: EditorOptions): CanvasEditor {
   return editor;
 }
 
-/** "1 field not saved"; "" when everything is. */
-export function notSaved({ unsaved }: Pick<EditorState, "unsaved">): string {
-  return unsaved.length === 0 ? "" : unsaved.length === 1 ? "1 field not saved" : `${unsaved.length} fields not saved`;
+/** "1 value not saved"; "" when everything is. What is just being typed counts only when it waits for an answer. */
+export function notSaved({ unsaved, typing }: Pick<EditorState, "unsaved" | "typing">): string {
+  const isAsked = typing !== null && typing.outside !== null && !unsaved.some((one) => isSame(one.at, typing.at));
+  const count = unsaved.length + (isAsked ? 1 : 0);
+  return count === 0 ? "" : count === 1 ? "1 value not saved" : `${count} values not saved`;
 }
 
 /** "1 step not finished"; "" when there is none. */

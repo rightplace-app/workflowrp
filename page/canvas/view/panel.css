@@ -1,0 +1,99 @@
+/*
+ * The panel beside the canvas: the form of the chosen step. The look is that of the approved pictures
+ * (docs/node-editor-upgrade/mockup). The fields in it have their styles in values.css, the colours that
+ * all parts share stand at the top of canvas.css and editor.css.
+ */
+.wf-panel { position: relative; flex: none; display: flex; flex-direction: column; width: 360px; min-width: 0; min-height: 0; border-left: 1px solid var(--header-border); background: var(--pane, var(--background)); color: var(--foreground); line-height: 18px; outline: 0; }
+.wf-panel:focus-visible > .wf-panel__head { box-shadow: inset 0 0 0 2px var(--ring); }
+.wf-panel b { font-weight: 600; }
+.wf-panel__space { flex: 1; }
+
+.wf-panel__head { flex: none; display: flex; align-items: center; gap: 8px; height: var(--toolbar-height); padding: 0 6px 0 12px; border-bottom: 1px solid var(--header-border); white-space: nowrap; }
+.wf-panel__title { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wf-panel__sub { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.wf-panel__head .wf-head__button + .wf-head__button { margin-left: 0; }
+
+.wf-panel__body { flex: 1; min-height: 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+
+/* ------------------------------------------------------------- the parts */
+
+.wf-panel__section { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+.wf-panel__section:last-child { border-bottom: 0; }
+.wf-panel__heading { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: inherit; font-weight: 600; }
+.wf-panel__heading > .wf-link { font-weight: 400; }
+.wf-panel__about { margin-bottom: 11px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.wf-panel__about:last-child { margin-bottom: 0; }
+.wf-panel .wf-link.wf-value-quiet { color: var(--muted-foreground); }
+.wf-panel .wf-panel__open { color: var(--foreground); }
+.wf-panel__problems { margin-bottom: 11px; }
+.wf-panel__problems:empty { display: none; }
+.wf-panel__problems > .wf-value-message:first-child { margin-top: 0; }
+/* The first field has nothing above it to keep away from. */
+.wf-panel :is(.wf-panel__about, .wf-panel__problems) + .wf-value-field { margin-top: 0; }
+
+.wf-panel__section--fold { padding: 0; }
+.wf-panel__fold-head { margin: 0; font-size: inherit; font-weight: 600; }
+.wf-editor .wf-panel__fold { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px; }
+.wf-panel__fold > span:first-child { flex: none; }
+.wf-panel__fold > svg { flex: none; }
+.wf-panel__fold:hover { background: var(--wf-hover); }
+.wf-panel__section--fold.is-open .wf-panel__fold { padding-bottom: 8px; }
+.wf-panel__hint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right; font-weight: 400; color: var(--muted-foreground); }
+.wf-panel__inside { padding: 0 14px 12px; }
+
+/* ------------------------------------------- rows that lead to a step */
+
+.wf-editor .wf-panel__go { display: flex; align-items: center; gap: 9px; width: 100%; height: 27px; padding: 0 4px 0 0; border-radius: 5px; text-align: left; white-space: nowrap; }
+button.wf-panel__go:hover { background: var(--wf-hover); }
+.wf-panel__go > svg { flex: none; color: var(--muted-foreground); }
+.wf-panel__number { flex: none; display: grid; justify-content: end; width: 20px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+/* A number with four digits takes the room it needs, and none of it is cut. */
+.wf-panel__number:not(:has(svg)) { width: auto; min-width: 20px; }
+.wf-panel__name { margin-top: 4px; }
+.wf-panel__named { display: flex; align-items: center; gap: 7px; height: 26px; white-space: nowrap; }
+.wf-panel__given { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 26px; margin-top: 4px; }
+.wf-panel__rest { padding: 4px 0 0 29px; color: var(--muted-foreground); }
+
+/* -------------------------------------------------------------- the ways */
+
+.wf-panel__way { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto 24px; align-items: center; gap: 0 4px; min-height: 30px; }
+.wf-panel .wf-panel__way > .wf-value-grip { width: 20px; margin-left: -3px; }
+.wf-panel__add { display: flex; gap: 10px; margin-top: 4px; }
+.wf-panel__add:empty { display: none; }
+
+/* --------------------------------------------------------- in the script */
+
+.wf-editor .wf-panel__code { display: block; width: 100%; padding: 5px 0; overflow: hidden; border: 1px solid var(--border); border-radius: 6px; background: var(--background); text-align: left; }
+.wf-panel__code:hover { border-color: var(--wf-line-soft); }
+.wf-panel__line { display: flex; min-height: 20px; padding-right: 8px; line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wf-panel__line.is-own { background: color-mix(in oklab, var(--ring) 20%, transparent); }
+.wf-panel__line-number { flex: none; min-width: 34px; padding: 0 10px 0 6px; text-align: right; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.wf-panel__line-text { flex: 1; min-width: 0; }
+.wf-panel__code-word { color: var(--wf-code-word); font-weight: 600; }
+.wf-panel__code-name { color: var(--wf-code-name); }
+.wf-panel__code-value { color: var(--wf-code-text); }
+.wf-panel__code-quiet { color: var(--muted-foreground); }
+.wf-panel__line mark { background: var(--wf-made); color: inherit; border-radius: 3px; box-shadow: 0 0 0 1px var(--ring); }
+.wf-panel__line mark > span { color: var(--foreground); }
+.wf-panel__after { display: flex; align-items: center; min-height: 20px; margin-top: 8px; }
+.wf-panel__keys { display: flex; gap: 6px; color: var(--muted-foreground); }
+.wf-panel__keys kbd { display: grid; place-items: center; min-width: 22px; height: 20px; padding: 0 5px; border: 1px solid var(--border); border-radius: 5px; background: var(--muted); font: inherit; color: var(--foreground); }
+
+/* ------------------------------------------------- what is written as it is */
+
+.wf-panel__still, .wf-panel__mark { display: flex; align-items: center; gap: 10px; min-height: 26px; }
+.wf-panel__still-value { flex: 1; min-width: 0; overflow: hidden; }
+.wf-panel__still-value > * { max-width: 100%; }
+
+/* ------------------------------------------------------ what a part gets */
+
+/* The grip and the "x" stand inside of the field, as there is nothing else to press in it. */
+.wf-panel__input { position: relative; }
+.wf-panel .wf-panel__input > .wf-value-field { margin-top: 0; }
+.wf-panel .wf-panel__input > .wf-value-grip { position: absolute; z-index: 1; left: 7px; top: 4px; }
+.wf-panel .wf-panel__input > .wf-value-x { position: absolute; z-index: 1; right: 4px; top: 4px; }
+.wf-panel__input .wf-value-kind { visibility: hidden; }
+.wf-panel__input:has(> .wf-value-x) .wf-value-box { padding-right: 28px; }
+
+.wf-panel :is(button.wf-panel__go, .wf-panel__fold, .wf-panel__code, .wf-link, .wf-head__button):focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+.wf-panel .wf-link:focus-visible { outline-offset: 2px; }

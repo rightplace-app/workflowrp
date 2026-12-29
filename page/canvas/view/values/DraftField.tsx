@@ -1,0 +1,45 @@
+/**
+ * A field of a step that is not in the script yet. It is the same field, with less to press: a list, an
+ * object and a condition are typed as text until the step is there, because an unfinished step keeps
+ * only whole values. As soon as nothing is missing the step comes into the script, and has all rows.
+ */
+import type { Field } from "../../model/fields.ts";
+import type { Ctx } from "../../model/sentence.ts";
+import type { CanvasEditor } from "../../state/editor.ts";
+import type { Unfinished, ValueAt } from "../../state/types.ts";
+import { useEditor } from "../../state/use-editor.ts";
+import { Icon } from "../Icon.tsx";
+import { OneValue } from "./OneValue.tsx";
+import { asideOf, emptyWords, Label } from "./ValueField.tsx";
+import { typingAt } from "./spots.ts";
+
+export interface DraftFieldsProps { editor: CanvasEditor; ctx: Ctx; unfinished: Unfinished; fields: readonly Field[] }
+
+const isMissing = (field: Field): boolean => field.required && field.text.trim() === "";
+
+/** All fields of the step. As in the form of a finished one, any number of values stand under one heading. */
+export function DraftFields({ editor, ctx, unfinished, fields }: DraftFieldsProps) {
+  const many = fields.filter((field) => field.many);
+  return fields.map((field) => {
+    if (field.many && field !== many[0]) return null;
+    const own = field.many ? many : [field];
+    return (
+      <div key={field.key} className="wf-value-field">
+        <Label text={field.label} help={field.help} aside={own.some(isMissing) ? "needed" : asideOf(field)} />
+        <div className="wf-value-many">{own.map((one, index) => <DraftRow key={one.key} editor={editor} ctx={ctx} unfinished={unfinished} field={one} name={own.length > 1 ? `${one.label} ${index + 1}` : one.label} />)}</div>
+      </div>
+    );
+  });
+}
+
+function DraftRow({ editor, ctx, unfinished, field, name }: Omit<DraftFieldsProps, "fields"> & { field: Field; name: string }) {
+  const state = useEditor(editor);
+  const at: ValueAt = { step: unfinished.id, key: field.key };
+  const canGo = field.many && field.removable && field.text !== "";
+  return (
+    <div className={isMissing(field) && !typingAt(state, at) ? "wf-value-many__row is-missing" : "wf-value-many__row"}>
+      <div className="wf-value-many__value"><OneValue editor={editor} ctx={ctx} at={at} label={name} empty={emptyWords(field)} placeholder={field.type === "condition" ? undefined : field.many ? "Value" : field.label} /></div>
+      {canGo && <button type="button" className="wf-value-x" title="Remove this value" aria-label={`Remove ${name}`} onClick={() => editor.setValue(unfinished.id, field.key, null)}><Icon name="X" size={14} /></button>}
+    </div>
+  );
+}

@@ -51,6 +51,8 @@ export function stepCard(paper: Paper, step: Step, W: number, depth: number, nev
   return putCard(paper, step.id, step, shape, state, W, depth);
 }
 
+const ASKED = "Say in one line what it is for.";
+
 /** The first card of a part. It stands at the top and cannot be moved. */
 export function startCard(paper: Paper): Sized {
   const { ctx, part, measure } = paper;
@@ -60,7 +62,9 @@ export function startCard(paper: Paper): Sized {
     const to = row.to === undefined || row.step !== undefined ? undefined : script.parts.find((one) => one.id === row.to);
     return to ? { ...row, icon: to.kind === "on" ? "Zap" : "SquareFunction" } : row;
   });
-  const said: Said = { icon, atoms, title: titleOf(part), note: note?.text ?? "", more, rows: withIcons, most: Infinity, result: null, shape: "start" };
+  // An empty workflow asks for the first thing one can say about it. That is only shown, it is not in the script.
+  const isBlank = script.parts.length === 1 && part.list.items.length === 0 && !note;
+  const said: Said = { icon, atoms, title: titleOf(part), note: note?.text ?? (isBlank ? ASKED : ""), more, rows: withIcons, most: Infinity, result: null, shape: "start" };
   return putCard(paper, part.id, null, cardShape(said, CARD, "", paper.fixes.get(part.id) ?? null, measure), "", CARD, 0);
 }
 

@@ -1,0 +1,39 @@
+/** Neighbouring "Set" steps on one card. Every row is a step of its own: chosen, moved and deleted alone. */
+import { memo } from "react";
+import type { SetBox } from "../../layout/types.ts";
+import { Icon } from "../Icon.tsx";
+import { Dots } from "./Card.tsx";
+import { useTyping } from "./context.ts";
+import { classes, isSameItem, itemOf } from "./item.ts";
+import type { Marked } from "./marks.ts";
+import { useSpot, WordView } from "./Words.tsx";
+
+export interface SetProps {
+  box: SetBox;
+  /** One for each row, in the same order. */
+  rows: { chosen: boolean; alone: boolean; marked: Marked; label: string; aloud: string }[];
+}
+
+export const SetCard = memo(function SetCard({ box, rows }: SetProps) {
+  const typing = useTyping(box.rows.map((row) => row.id));
+  const spot = useSpot(box, typing);
+  return (
+    <div className={classes("wf-card wf-set", box.state && `wf-card--${box.state}`)} style={{ left: box.x, top: box.y, width: box.w, height: box.h }} role="none">
+      <div className="wf-card__icon"><Icon name="Variable" size={14} /></div>
+      <div className="wf-line" style={{ left: 40, top: 7 }} aria-hidden="true"><span className="wf-word wf-word--bold">{box.title}</span></div>
+      {box.rows.map((row, index) => {
+        const { chosen, alone, marked, label, aloud } = rows[index];
+        const here = typing?.at.step === row.id ? typing : null;
+        const of = { open: alone, marked, typing: here, spot: here && spot };
+        return (
+          <div key={row.id} className={classes("wf-set__row", chosen && "wf-set__row--chosen")} style={{ top: row.y }} {...itemOf(row.id, { chosen, label, aloud, depth: box.depth })}>
+            <span className="wf-card__value" style={{ left: 40 }}><WordView word={row.name} of={of} /></span>
+            <span className="wf-card__value" style={{ left: 48 + row.nameW }}><WordView word={row.value} of={of} /></span>
+            {/* The field takes the whole row, so nothing else stands at its right end while one types. */}
+            {alone && !here ? <div className="wf-card__slot"><Dots id={row.id} /></div> : row.fix && !here && <span className="wf-warn wf-set__fix" title={row.fix}><Icon name="TriangleAlert" size={15} /></span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}, isSameItem);

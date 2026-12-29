@@ -88,7 +88,9 @@ export interface Core {
   pin(place: Place): Pin;
   /** Takes in what was kept the last time. */
   adopt(kept: Pick<EditorState, "folds" | "unfinished" | "unsaved" | "begun">): void;
-  receive(text: string, from?: From): void;
+  receive(text: string, from?: From, label?: string): void;
+  /** The last script that could be read, while the one that is there can not. */
+  lastGood(): string | null;
   undo(): boolean;
   redo(): boolean;
   /** The id a step has now: one that was unfinished got another one when it came into the script. */
@@ -354,7 +356,7 @@ export function createCore(options: CoreOptions): Core {
 
   /* ------------------------------------------------ from the page */
 
-  const receive = (text: string, from: From = "page"): void => {
+  const receive = (text: string, from: From = "page", label?: string): void => {
     if (text === state.script.text) {
       if (from === "code") return;
       answered = Math.max(answered, known.get(keyOf(text))?.order ?? 0);
@@ -378,7 +380,7 @@ export function createCore(options: CoreOptions): Core {
         set({ script: read, ...(waited && read.parts.some((part) => part.id === old.part) ? { part: old.part } : {}) });
         gone = carry(was, false);
       }
-      record(from === "code" ? "Change in the code" : "Change made elsewhere", from === "code" ? "code" : "elsewhere", before);
+      record(label ?? (from === "code" ? "Change in the code" : "Change made elsewhere"), from === "code" ? "code" : "elsewhere", before);
       if (gone.length > 0) say(goneWords(gone.map(({ text: typed, at }) => ({ text: typed, isStep: !exists(state.script, state.unfinished, at.step) }))));
       if (from !== "code") handed = text;
     });
@@ -436,7 +438,7 @@ export function createCore(options: CoreOptions): Core {
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    act, set, ctx: ctxNow, desk, say, isLocked, readable: () => good?.script ?? (lockOf(state.script) === null ? state.script : null), write, note, forget, receive, undo, redo,
+    act, set, ctx: ctxNow, desk, say, isLocked, lastGood: () => good?.script.text ?? null, readable: () => good?.script ?? (lockOf(state.script) === null ? state.script : null), write, note, forget, receive, undo, redo,
     pin(place) {
       const pin = { place };
       pins.add(pin);

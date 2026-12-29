@@ -653,6 +653,8 @@ export function draftSentence(entry: CatalogStep, values: Readonly<Record<string
     if (!expr) return [{ t: "v", s: oneLine(text), key: own }];
     return about?.type === "condition" ? conditionAtoms(text, expr, own) : [valueAtom(text, expr, own)];
   };
-  const { atoms } = fill(entry.sentence, written, show);
+  const said = fill(entry.sentence, written, show).atoms;
+  // "Repeat [times] times" says it twice.
+  const atoms = said.map((atom, index) => (atom.t === "g" && said[index + 1]?.s.split(" ")[0] === atom.s ? { ...atom, s: "number" } : atom));
   return { atoms, icon: entry.icon, result: result ? { t: "n", s: result, key: "result" } : null, ...(entry.module === "own" ? { own: true as const } : {}) };
 }
