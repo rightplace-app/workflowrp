@@ -3,6 +3,18 @@
 Board thread "RobinPath를 연구 하거나 개발했던 세션이 있었던 걸로 기억나는데",
 2026-12-28. Each item is the owner's; status is kept here.
 
+On 2026-12-29 the RobinPath node editor was replaced by an editor of our own (`page/canvas/`), and workflows can be run
+from it. The statuses below are of the day they were written: where they name `LOCAL-EDITS.md`, `node-editor.test.ts` or
+a screenshot of nodes, they speak of the editor before. What is different now:
+
+| Item | Now |
+|---|---|
+| F1, F4 | The same header, with Run left of Edit/Code. The steps are cards on a canvas |
+| F5 | Also the last run ("Failed at step 13, after 2.1 s"), what was just done with Undo, and what is not finished or not saved |
+| F6 | Main, functions and events. Blocks are folded and unfolded in their place and not opened on their own any more |
+| F8 | The view of each part, and which blocks are folded |
+| Steps in `while`, after `catch` and in `with` | Shown and counted |
+
 | # | Item (owner's words in short) | Status |
 |---|---|---|
 | F1 | The node view matters most: "우리는 이 노드뷰에 굉장히 신경써야함". It is the default view. | done: every workflow opens with its nodes, also after Code was the last choice ("Both" is kept). `shots/1-node-view-one-header.png` |

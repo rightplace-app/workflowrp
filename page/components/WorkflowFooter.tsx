@@ -3,7 +3,9 @@ import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import type { CanvasEditor } from "../canvas/state/editor.ts";
 import { useEditorValue } from "../canvas/state/use-editor.ts";
 import type { CodeCursor } from "../canvas/view/Editor.tsx";
-import { footerItems, leftToDo, type FooterAction } from "../lib/footer-items.js";
+import { stepOfRun, useClock, useRun } from "../canvas/view/use-run.ts";
+import { footerItems, leftToDo, runItem, type FooterAction } from "../lib/footer-items.js";
+import type { RunDesk } from "../lib/run/desk.ts";
 import { useFooter } from "../lib/use-footer.js";
 import { MAIN, rowFor } from "../lib/workflow-parts.js";
 
@@ -18,7 +20,9 @@ export interface WorkflowFooterProps {
   cursor: CodeCursor | null;
   /** Why the workflow could not be saved; null when it could. */
   failed: string | null;
+  run: RunDesk;
   onRetry(): void;
+  onRun(): void;
   /** Shows the steps, when only the code is there. */
   onSteps(): void;
   /** Shows a line in the code. */
@@ -26,9 +30,13 @@ export interface WorkflowFooterProps {
 }
 
 /** The words in RightPlace's footer. It draws nothing here, and is a part of its own so that a typed letter does not draw the whole editor again. */
-export function WorkflowFooter({ ctx, editor, name, cursor, failed, onRetry, onSteps, onLine }: WorkflowFooterProps) {
+export function WorkflowFooter({ ctx, editor, name, cursor, failed, run: desk, onRetry, onRun, onSteps, onLine }: WorkflowFooterProps) {
   const state = useEditorValue(editor, (now) => now);
   const { notice, script, part } = state;
+  // Asked for anew only when the run goes over into another state, and with every second of it: not with each line it writes.
+  useRun(desk, stepOfRun);
+  const run = desk.get();
+  const now = useClock(run);
   useEffect(() => {
     if (!notice) return;
     const timer = setTimeout(() => editor.hush(), NOTICE_MS);
@@ -63,12 +71,13 @@ export function WorkflowFooter({ ctx, editor, name, cursor, failed, onRetry, onS
         onSteps();
         return editor.choose(next);
       }
+      case "run": return onRun();
       case "rename": return void editor.renameLeft();
       case "undo": return void editor.undo();
     }
   };
   const row = rowFor(script, part);
   const label = [name.trim(), ...(row.id === MAIN.id ? [] : [row.label])].filter(Boolean).join(" › ");
-  useFooter(ctx, label, footerItems(state, editor.ctx(), cursor, failed), (id) => act(id as FooterAction));
+  useFooter(ctx, label, footerItems(state, editor.ctx(), cursor, failed, run && runItem(run, state, desk.isOwn(run), now)), (id) => act(id as FooterAction));
   return null;
 }

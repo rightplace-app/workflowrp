@@ -24,7 +24,8 @@ export function WriteCard({ box }: { box: WriteBox }) {
     // A word that is still being composed (Korean, Japanese, Chinese) takes these keys itself.
     // WebKit says so only with the number 229 for the last key of a word.
     if (event.nativeEvent.isComposing || event.keyCode === 229) return;
-    if (event.key === "Enter") editor.pick(undefined, event.metaKey || event.ctrlKey ? "more" : "fill");
+    // Shift and Enter opens the next line. So do ⌘ and Enter where nothing can run: else they run the workflow (`run-press.ts`), and do not get this far.
+    if (event.key === "Enter") editor.pick(undefined, event.shiftKey || event.metaKey || event.ctrlKey ? "more" : "fill");
     else if (event.key === "Escape") editor.cancel();
     else if (event.key === "ArrowDown") editor.moveRow(1);
     else if (event.key === "ArrowUp") editor.moveRow(-1);

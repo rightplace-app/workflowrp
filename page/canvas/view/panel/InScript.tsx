@@ -12,8 +12,8 @@ import { around, groups, markFrom, ownLines, paint, spanOf } from "./paint.ts";
 import type { Mark } from "./paint.ts";
 import { Section } from "./Section.tsx";
 
-/** In a field for script Enter is a new line, so the key that saves has to be told. */
-export const HOW_TO_SAVE = `${isMac ? "⌘ Enter" : "Ctrl + Enter"} saves it, Escape leaves it as it was.`;
+/** In a field for script Enter is a new line, so the key that saves has to be told, and that the other one does more. */
+export const HOW_TO_SAVE = `Tab saves it, Escape leaves it as it was. ${isMac ? "⌘ Enter" : "Ctrl + Enter"} saves it and runs the workflow.`;
 
 /** More lines than this are only counted. */
 const MOST = 14;

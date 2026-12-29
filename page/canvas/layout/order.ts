@@ -6,6 +6,7 @@
  * start card), and the first heading of the workflow (it is the note of the start card). A place beside
  * one of them is the same place on the canvas as the one behind it.
  */
+import { isOff } from "../model/off.ts";
 import type { Item, Part, Place, Section, Step } from "../model/types.ts";
 import type { Unfinished } from "../state/types.ts";
 import type { Layout } from "./types.ts";
@@ -43,8 +44,6 @@ export interface Look {
   /** Whether a "Set" step says no more than "Set $a to 1", so that it can be a row. */
   joins(step: Step): boolean;
 }
-
-export const isOff = (step: Step): boolean => step.marks.some((mark) => mark.name === "disabled" && !/^(false|no|off)\b/i.test(mark.args.trim()));
 
 const ends = new WeakMap<Step, boolean>();
 

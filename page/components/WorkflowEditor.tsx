@@ -6,6 +6,8 @@ import type { CanvasEditor } from "../canvas/state/editor.ts";
 import { Editor, type CodeCursor, type EditorControls, type Mode, type Places, type Saving } from "../canvas/view/Editor.tsx";
 import { setView, type CanvasViews } from "../lib/canvas-views.js";
 import { firstMode, type EditorView } from "../lib/editor-view.js";
+import { deskOf } from "../lib/run/desk.ts";
+import type { Runner } from "../lib/run/runner.ts";
 import type { WorkflowDraft } from "../lib/use-workflow-draft.js";
 import { useWorkflowEditor } from "../lib/use-workflow-editor.js";
 import { rowFor, type Part } from "../lib/workflow-parts.js";
@@ -29,10 +31,11 @@ export interface WorkflowEditorProps {
   /** The other workflows, to begin an empty one with. */
   others: readonly { id: string; name: string }[];
   readScript(id: string): Promise<string>;
+  runner: Runner;
 }
 
 /** The one place where the editor meets the page: the workflow's name and saving above it, its footer below it. */
-export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, onCopyContext, onDetails, others, readScript }: WorkflowEditorProps) {
+export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, onCopyContext, onDetails, others, readScript, runner }: WorkflowEditorProps) {
   const toast = useToast();
   const { edit, flush } = draft;
   const onScript = useCallback((script: string, seen: number) => edit({ script }, seen), [edit]);
@@ -66,6 +69,7 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
   }), [views, id, editor]);
 
   const controls = useRef<EditorControls>(null);
+  const run = useMemo(() => deskOf(runner, id), [runner, id]);
   const [cursor, setCursor] = useState<CodeCursor | null>(null);
 
   /* ------------------------------------------- how it was saved, and an empty one */
@@ -122,8 +126,9 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
         onCursor={setCursor}
         begin={{ onPaste: () => void paste(), others, onCopyFrom: (other) => void copyFrom(other) }}
         controls={controls}
+        run={run}
       />
-      <WorkflowFooter ctx={ctx} editor={editor} name={shown.name} cursor={mode === "edit" ? null : cursor} failed={draft.state === "failed" && !draft.missing ? draft.error : null} onRetry={() => void flush()} onSteps={showSteps} onLine={(line) => controls.current?.openInCode(line)} />
+      <WorkflowFooter ctx={ctx} editor={editor} name={shown.name} cursor={mode === "edit" ? null : cursor} failed={draft.state === "failed" && !draft.missing ? draft.error : null} run={run} onRetry={() => void flush()} onRun={() => controls.current?.showRun()} onSteps={showSteps} onLine={(line) => controls.current?.openInCode(line)} />
     </>
   );
 }

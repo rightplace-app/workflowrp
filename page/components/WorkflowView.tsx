@@ -4,6 +4,7 @@ import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import type { Api, WorkflowRow } from "../api.js";
 import type { CanvasViews } from "../lib/canvas-views.js";
 import type { EditorView } from "../lib/editor-view.js";
+import type { Runner } from "../lib/run/runner.ts";
 import { useWorkflowDraft } from "../lib/use-workflow-draft.js";
 import type { Part } from "../lib/workflow-parts.js";
 import { WorkflowEditor } from "./WorkflowEditor.js";
@@ -26,10 +27,12 @@ export interface WorkflowViewProps {
   flushRef: RefObject<(() => Promise<void>) | null>;
   onCopyContext: (workflow: WorkflowRow) => void;
   onDetails: (workflow: WorkflowRow) => void;
+  /** Runs the workflows of this page. */
+  runner: Runner;
 }
 
 /** One workflow: what is wrong with saving it, if anything is, and its editor. */
-export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange, part, onPart, onParts, flushRef, onCopyContext, onDetails }: WorkflowViewProps) {
+export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange, part, onPart, onParts, flushRef, onCopyContext, onDetails, runner }: WorkflowViewProps) {
   const draft = useWorkflowDraft(ctx, methods, id);
   const { shown, flush } = draft;
   // RightPlace's footer says why it was not saved. Where there is none, a line above the editor does.
@@ -82,6 +85,7 @@ export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange
           onDetails={() => onDetails(shown)}
           others={rows.filter((row) => row.id !== id)}
           readScript={async (other) => (await methods.get(other)).script}
+          runner={runner}
         />
       </div>
     </section>

@@ -9,7 +9,7 @@ import { NONE } from "./marks.ts";
 import type { Marked } from "./marks.ts";
 import { addWayTo } from "./menu.ts";
 import { valueAt } from "./press.ts";
-import { Sign } from "./Frame.tsx";
+import { FailOf, Sign } from "./Frame.tsx";
 import { Lines, Rails, useSpot } from "./Words.tsx";
 
 /** The press was in a field on the label. */
@@ -49,7 +49,7 @@ export const Way = memo(function Way({ box, alone, marked }: { box: WayBox; alon
 }, isSameItem);
 
 /** A folded way: how many steps are in it, and which. */
-export const FoldedWay = memo(function FoldedWay({ box }: { box: FoldedBox }) {
+export const FoldedWay = memo(function FoldedWay({ box, inside }: { box: FoldedBox; inside: boolean }) {
   const { editor, hold } = useDesk();
   const open = () => {
     hold(box.id);
@@ -58,9 +58,9 @@ export const FoldedWay = memo(function FoldedWay({ box }: { box: FoldedBox }) {
   return (
     <>
       <div className="wf-edge" style={{ left: box.x + 6, top: box.y + box.h, width: box.w - 12 }} aria-hidden="true" />
-      <button type="button" className="wf-card wf-card--way" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} tabIndex={-1} data-own data-way={box.id} title={`${box.words.full}\nOpen this way`} aria-label={`Open this way: ${box.words.full}${box.sign ? ", something inside needs to be fixed" : ""}`} onClick={open}>
+      <button type="button" className="wf-card wf-card--way" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} tabIndex={-1} data-own data-way={box.id} title={`${box.words.full}\nOpen this way`} aria-label={`Open this way: ${box.words.full}${inside ? ", a step inside failed" : ""}${box.sign ? ", something inside needs to be fixed" : ""}`} onClick={open}>
         <span className="wf-card__text" style={{ left: box.words.x, top: box.words.y }}>{box.words.lines.join("\n")}</span>
-        {box.sign && <span className="wf-card__sign"><Sign /></span>}
+        {(box.sign || inside) && <span className="wf-card__sign">{inside ? <FailOf failed="" inside /> : <Sign />}</span>}
       </button>
     </>
   );

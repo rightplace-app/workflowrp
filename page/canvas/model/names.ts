@@ -168,6 +168,13 @@ export function numbersOf(script: Script): Map<string, number> {
   return numbers;
 }
 
+/** "in makeInvoice", when a step stands in another part than the one that is shown: every part counts its steps from 1. */
+export function inPart(script: Script, id: string, here: string | undefined): string {
+  const part = placeOfStep(script, id)?.part;
+  if (!part || part.id === here) return "";
+  return part.kind === "on" ? `on ${part.name}` : `in ${part.name}`;
+}
+
 /** "Deleted step 12", "Moved 3 steps": what was done to steps, for the footer and for undo. The number is the one the step had before, for that one was seen. */
 export function doneTo(script: Script, steps: readonly Step[], done: string): string {
   return `${done} ${steps.length === 1 ? `step ${numbersOf(script).get(steps[0].id)}` : `${steps.length} steps`}`;

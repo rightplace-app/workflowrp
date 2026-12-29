@@ -29,6 +29,8 @@ export const newId = (): string => `u${++last}`;
 export interface AddingActions extends Drafts {
   openAdd(place: Place, text?: string): boolean;
   typeAdd(text: string): void;
+  /** What stands in the card can not run: says why there and in the footer, and leaves it as it is. */
+  refuseAdd(why: string): void;
   /** Takes a row of the list, by its number, or a step of the catalog by its id. `more`: and opens the next line. */
   pick(what?: string | number, then?: "fill" | "more"): boolean;
   closeAdd(): boolean;
@@ -202,7 +204,14 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
 
     typeAdd(text) {
       const { adding } = core.state();
-      if (adding) core.set({ adding: { ...adding, text, row: 0 } });
+      if (adding) core.set({ adding: { place: adding.place, text, row: 0 } });
+    },
+
+    refuseAdd(why) {
+      const { adding } = core.state();
+      if (!adding) return;
+      core.set({ adding: { ...adding, why } });
+      core.say(why);
     },
 
     pick(what, then = "fill") {

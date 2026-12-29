@@ -3,7 +3,16 @@ import type { Box } from "../../layout/types.ts";
 import type { Marked } from "./marks.ts";
 import { isSameBox } from "./same.ts";
 
-export interface ItemProps<B extends Box> {
+/** What the last run says of a step or a block. */
+export interface Failure {
+  /** What went wrong in it; "" when nothing did. */
+  failed: string;
+  /** It went wrong in a step inside. */
+  inside: boolean;
+}
+export const NO_FAILURE: Failure = { failed: "", inside: false };
+
+export interface ItemProps<B extends Box> extends Failure {
   box: B;
   chosen: boolean;
   /** It is the only one chosen: it has its menu, and a press on a value types there. */

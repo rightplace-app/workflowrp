@@ -1,0 +1,125 @@
+/** Everything the page says about running, in one place. */
+import { plain } from "./plain.ts";
+import type { Result } from "./result.ts";
+import { isOver } from "./types.ts";
+import type { LeftOut, Problem, Run } from "./types.ts";
+
+export const RUN = "Run";
+export const STOP = "Stop";
+export const RUN_AGAIN = "Run again";
+export const LOG = "Log of the run";
+/** The language gives back its last value, `$`. It can be from the middle of the workflow, when the steps after it give none. */
+export const LAST_VALUE = "Last value";
+export const GO_TO_STEP = "Go to the step";
+export const SHOW_RUN = "Show the run";
+export const OPEN_CODE = "Open in Code";
+export const CHANGED = "Changed since this run";
+export const NOTHING_YET = "Nothing yet";
+export const NOTHING_LOGGED = "Nothing was logged";
+export const INSIDE = "Something inside went wrong";
+
+const many = (count: number, one: string, more: string): string => (count === 1 ? `1 ${one}` : `${count.toLocaleString("en-US")} ${more}`);
+
+/** `0.4 s`, `12.0 s`, `1 min 5 s`. */
+export function tookWords(ms: number): string {
+  const seconds = Math.max(0, ms) / 1000;
+  return seconds < 59.95 ? `${seconds.toFixed(1)} s` : wholeSeconds(Math.round(seconds));
+}
+const wholeSeconds = (seconds: number): string => (seconds < 60 ? `${seconds} s` : `${Math.floor(seconds / 60)} min ${seconds % 60} s`);
+const sinceWords = (run: Run, now: number): string => wholeSeconds(Math.max(0, Math.floor((now - run.startedAt) / 1000)));
+const took = (run: Run): string => tookWords((run.endedAt ?? run.startedAt) - run.startedAt);
+/** `10:42`. Not the way this computer writes it: a Korean or German word would stand in an English sentence. */
+export const clockWords = (at: number): string => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+
+/** The button in the header. What was refused has not run, so there is no "again". */
+export const buttonWords = (run: Run | null): string => (!run || run.state === "refused" ? RUN : isOver(run) ? RUN_AGAIN : STOP);
+
+/** The state above the log. `now` only counts while it runs. */
+export function stateWords(run: Run, now: number): string {
+  switch (run.state) {
+    case "starting": return "Starting";
+    case "running": return `Running, ${sinceWords(run, now)}`;
+    case "stopping": return "Stopping";
+    case "done": return `Done, ${clockWords(run.startedAt)}, ${took(run)}`;
+    case "failed": return `Failed, ${clockWords(run.startedAt)}, after ${took(run)}`;
+    case "stopped": return "Stopped";
+    case "refused": return "Not run";
+  }
+}
+
+/** The footer. `step`: "13" or "2 in makeInvoice", the step where it went wrong, when that step is still there. */
+export function footerWords(run: Run, now: number, step = ""): string {
+  if (run.state === "done") return `Ran ${clockWords(run.startedAt)}, ${took(run)}`;
+  if (run.state === "failed") return `Failed${step && ` at step ${step}`}, after ${took(run)}`;
+  if (run.state === "refused" && step) return `Not run, because of step ${step}`;
+  return stateWords(run, now);
+}
+
+/** For somebody who does not see the button change: without the seconds, which would be read aloud one by one. */
+export function toldWords(run: Run | null): string {
+  if (!run) return "";
+  const text = run.state === "running" ? "Running" : stateWords(run, 0);
+  return run.problem ? `${text}. ${problemWords(run.problem).text}` : text;
+}
+
+export function leftOutWords({ steps, values }: LeftOut): string {
+  const parts = [
+    ...(steps === 0 ? [] : [many(steps, "step that is not finished", "steps that are not finished")]),
+    ...(values === 0 ? [] : [many(values, "value that is not saved", "values that are not saved")]),
+  ];
+  return parts.length === 0 ? "" : `${parts.join(" and ")} ${steps + values === 1 ? "was" : "were"} left out`;
+}
+export const hiddenWords = (lines: number): string => (lines === 0 ? "" : `${many(lines, "line before is", "lines before are")} not shown`);
+export const CUT_LINE = "The rest of this line is not shown";
+export const CUT_RESULT = "Only the beginning is shown";
+
+/** What the script is told, and what stands in the log, when a step asks for something the runner does not have. */
+export const notAvailable = (name: string): string => `${name} is not available when a workflow runs here yet`;
+
+/** What came out. `isWords`: words of ours, not the value itself. */
+export function resultWords(result: Result): { text: string; isWords: boolean } {
+  if (result.type === "returned") return { text: "A step ended the workflow. If it returned a value, that can not be shown yet.", isWords: true };
+  if (result.type === "null") return { text: "Nothing", isWords: true };
+  // Both come as the same nothing.
+  if (result.type === "float" && result.text === "null") return { text: "Not a number, or one too large to show", isWords: true };
+  if (result.type === "string" && result.text === "") return { text: "An empty text", isWords: true };
+  return { text: result.text, isWords: false };
+}
+
+const SETTINGS = "Settings, Applets & Channels, Sidecars";
+const OFF = `Running is switched off. Switch on the program of Workflow in ${SETTINGS}.`;
+
+const WORDS: Record<string, string> = {
+  too_long: "This workflow is too long to run here yet.",
+  off: OFF,
+  changed: OFF,
+  key_missing: `Running is not allowed yet. Add the key of Workflow in ${SETTINGS}, and switch on its program.`,
+  // A build that is being developed has no key at all.
+  unsigned: "Workflows run only in the installed version of Workflow, not in Dev mode.",
+  unsupported_system: "Running is not available on this system yet.",
+  // RightPlace shows the button for it itself, above the page of every Applet that lacks one.
+  no_permission: "Workflow needs a permission before it can run. Choose Review above the page.",
+  not_heard: "The program that runs workflows does not answer. Close this tab, open it again and run the workflow once more.",
+  program_ended: "The program that runs workflows ended.",
+  no_answer: "The program that runs workflows did not answer any more.",
+  unreachable: "The program that runs workflows could not be reached.",
+  timeout: "It took too long and was ended.",
+  busy: "Too many workflows run at the same time. Try again in a moment.",
+  memory_limit_exceeded: "It needed too much memory and was ended.",
+  call_depth_exceeded: "A function calls itself again and again.",
+  result_too_large: "The last value is too large to show.",
+};
+
+/** What the language says of the script itself. Its words are meant for whoever wrote it. */
+const OF_SCRIPT = new Set(["syntax_error", "script_error", "fatal_error", "not_supported", "host_error"]);
+
+/**
+ * What went wrong, in one sentence. `reason` is for small print: what was said by whoever refused it, where the
+ * sentence can not say more than that it did not work. RightPlace has more reasons than a person can do
+ * something about: `not_verified`, `storage`, …
+ */
+export function problemWords({ code, message }: Problem): { text: string; reason: string } {
+  if (OF_SCRIPT.has(code) && message) return { text: plain(message), reason: "" };
+  if (Object.hasOwn(WORDS, code)) return { text: WORDS[code], reason: "" };
+  return { text: "Workflows can not run right now.", reason: (message || code).replace(/^sidecar_unavailable: /, "").replaceAll("_", " ") };
+}

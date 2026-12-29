@@ -125,7 +125,6 @@ test("what follows an end is kept, and said once", () => {
   assert.equal((one(every, "card Log 1") as Of<"card">).state, "never");
   const not = (text: string) => assert.ok(!says(draw(text)).includes("section Never reached"), text);
   not("if $a\n  return\nendif\nlog 1\n");
-  not("@disabled\nreturn\nlog 1\n");
   not("for $a in $b\n  break\nendfor\nlog 1\n");
 });
 
@@ -277,10 +276,17 @@ test("what is left to do makes a card higher, and says so on every frame around 
   assert.equal((one(draw("", { ctx, fixes: new Map() }), "card Log $gone") as Of<"card">).fix, null);
 });
 
-test("a step that is off keeps its place and makes nothing", () => {
-  const layout = draw("@disabled\nmath.add 1 2 into $b\n");
-  const card = all(layout, "card")[1];
-  assert.deepEqual([card.state, card.result, card.h], ["off", null, 36]);
+test("a step with “@disabled” is not shown as off while it runs, and says so", () => {
+  const layout = draw("@disabled\nmath.add 1 2 into $b\n@disabled\nif 1 == 1\n  log $b\nendif\n@disabled false\nlog 2\n");
+  const [card, last] = ["card Add 2 to 1", "card Log 2"].map((start) => one(layout, start) as Of<"card">);
+  assert.deepEqual([card.state, card.result !== null], ["", true]);
+  assert.match(card.fix!.text, /^It runs: /);
+  const [frame] = all(layout, "frame");
+  assert.equal(frame.state, "");
+  assert.match(frame.fix!.text, /^It runs: /);
+  assert.equal(last.fix, null);
+  // What stands after it is never reached, as it is for the program.
+  assert.ok(says(draw("@disabled\nreturn\nlog 1\n")).includes("section Never reached"));
 });
 
 test("many values: the first few, then how many more", () => {

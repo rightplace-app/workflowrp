@@ -18,7 +18,7 @@
 
 /* ------------------------------------------------------------ the header */
 
-.wf-head { display: flex; align-items: center; gap: 8px; min-width: 0; height: var(--toolbar-height); padding: 0 8px; border-bottom: 1px solid var(--header-border); white-space: nowrap; }
+.wf-head { container: wf-head / inline-size; display: flex; align-items: center; gap: 8px; min-width: 0; height: var(--toolbar-height); padding: 0 8px; border-bottom: 1px solid var(--header-border); white-space: nowrap; }
 .wf-head__button { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; }
 .wf-head__button:hover { background: var(--wf-hover); }
 .wf-head__button--on, .wf-head__button--on:hover, .wf-head__button[data-state="open"] { background: var(--secondary); }
@@ -32,6 +32,16 @@
 .wf-head__saving { flex: none; display: flex; align-items: center; gap: 5px; margin-left: 4px; color: var(--muted-foreground); }
 .wf-head__saving--bad { color: var(--destructive); }
 .wf-head__space { flex: 1; min-width: 0; }
+
+/* Left of what is shown. Its right end stays where it is, whatever it says. In a narrow window only the sign is left. */
+.wf-run { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 10px 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); }
+.wf-run:hover { background: color-mix(in oklab, var(--foreground) 7%, var(--background)); }
+.wf-run[aria-disabled="true"] { color: var(--muted-foreground); }
+.wf-run__told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@container wf-head (max-width: 940px) {
+  .wf-run { width: 26px; padding: 0; justify-content: center; }
+  .wf-run__words { display: none; }
+}
 
 .wf-modes { flex: none; display: flex; padding: 1px; border: 1px solid var(--border); border-radius: 7px; background: var(--muted); }
 .wf-modes__one { height: 22px; padding: 0 12px; border-radius: 5px; }
@@ -103,6 +113,7 @@
 .wf-code .wf-code__on { background: color-mix(in oklab, var(--ring) 20%, transparent); }
 .wf-code .wf-code__in { letter-spacing: 4.4px; }
 .wf-code .wf-code__bad { background: color-mix(in oklab, var(--destructive) 18%, transparent); }
+.wf-code .wf-code__failed { background: color-mix(in oklab, var(--destructive) 18%, transparent); box-shadow: inset 2px 0 0 var(--destructive); }
 .wf-code .wf-tip { width: max-content; max-width: 560px; min-height: 30px; margin: -4px 0 0 24px; white-space: normal; line-height: 18px; }
 .wf-code .wf-tip .wf-link { white-space: nowrap; }
 

@@ -2,8 +2,8 @@
  * The panel: the whole form of what is chosen. It keeps no text of its own. Every field shows the one
  * draft of the editor that the card shows, too, so a value is never typed in two places.
  */
-import { useEffect, useMemo, useRef, useState } from "react";
-import type { FocusEvent, KeyboardEvent, MouseEvent } from "react";
+import { useMemo, useRef, useState } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { ContextMenu } from "@rightplace/ui";
 import type { ContextMenuState } from "@rightplace/ui";
 import { usesOfPart } from "../../model/edit.ts";
@@ -13,14 +13,13 @@ import type { CanvasEditor } from "../../state/editor.ts";
 import { useEditor } from "../../state/use-editor.ts";
 import { stepMenu } from "../canvas/menu.ts";
 import { Icon, iconOf } from "../Icon.tsx";
-import { isComposing } from "../StepList.tsx";
 import { Thumb } from "../Thumb.tsx";
 import { ListBelow } from "../values/ListBelow.tsx";
 import { OutsideBar } from "../values/OutsideBar.tsx";
-import { focusedIn } from "../values/spots.ts";
 import { WordsField } from "../values/WordsField.tsx";
 import { runHere } from "./commands.ts";
 import { DraftForm } from "./DraftForm.tsx";
+import { escapeToCanvas, useKeptFocus } from "./kept-focus.ts";
 import { PartForm } from "./PartForm.tsx";
 import { GoRow, Section } from "./Section.tsx";
 import { useWholePress } from "./press.ts";
@@ -34,9 +33,11 @@ export interface PanelProps {
   ctx: Ctx;
   /** Shows the code, where the lines of the chosen step are marked. */
   onOpenCode?(): void;
+  /** Stands above everything else about the chosen step: that the last run failed there. */
+  above?: ReactNode;
 }
 
-export function Panel({ editor, ctx: given, onOpenCode }: PanelProps) {
+export function Panel({ editor, ctx: given, onOpenCode, above }: PanelProps) {
   const state = useEditor(editor);
   // The editor may be one change ahead of the page around it.
   const ctx = useMemo(() => (given.script === state.script ? given : { ...editor.ctx(), title: given.title }), [given, state.script, editor]);
@@ -66,14 +67,10 @@ export function Panel({ editor, ctx: given, onOpenCode }: PanelProps) {
 
   const onKeyDown = (event: KeyboardEvent) => {
     // One layer at a time: the list, the field, then the panel gives the keys back to the canvas.
-    if (event.key !== "Escape" || event.defaultPrevented || isComposing(event) || editor.get().typing) return;
+    if (editor.get().typing) return;
     // The menu takes its own Escape. It stands elsewhere on the page, and its keys come through here all the same.
     if (menu || !event.currentTarget.contains(event.target as Node)) return;
-    const canvas = root.current?.closest(".wf-editor")?.querySelector<HTMLElement>(".wf-canvas__view");
-    if (!canvas) return;
-    event.preventDefault();
-    event.stopPropagation();
-    canvas.focus({ preventScroll: true });
+    escapeToCanvas(event);
   };
 
   return (
@@ -89,6 +86,7 @@ export function Panel({ editor, ctx: given, onOpenCode }: PanelProps) {
       {/* With another step one begins at its top again. */}
       <div key={shown?.id ?? "gone"} className="wf-panel__body">
         <OutsideBar editor={editor} />
+        {above}
         {shown?.is === "part" && asks === shown.id && <Ask editor={editor} ctx={ctx} part={shown.part} onDone={() => setAsks(null)} />}
         {shown && <Form editor={editor} ctx={ctx} shown={shown} onOpenCode={onOpenCode} notes={{ open: isNotesOpen, onOpen: setNotesOpen }} />}
       </div>
@@ -99,7 +97,7 @@ export function Panel({ editor, ctx: given, onOpenCode }: PanelProps) {
   );
 }
 
-interface FormProps extends PanelProps { shown: Shown; notes: { open: boolean; onOpen(open: boolean): void } }
+interface FormProps extends Omit<PanelProps, "above"> { shown: Shown; notes: { open: boolean; onOpen(open: boolean): void } }
 
 function Form({ editor, ctx, shown, onOpenCode, notes }: FormProps) {
   switch (shown.is) {
@@ -150,37 +148,4 @@ function Ask({ editor, ctx, part, onDone }: { editor: CanvasEditor; ctx: Ctx; pa
       </div>
     </div>
   );
-}
-
-/**
- * A press can take away the very button that was pressed: the row of a way, a link to another step, or
- * the whole panel. The browser would leave the keys with nobody then, so the panel takes them, and when
- * there is none any more, the canvas.
- */
-function useKeptFocus(root: { current: HTMLElement | null }) {
-  const had = useRef(false);
-  const home = useRef<Element | null>(null);
-  const keep = () => {
-    if (!had.current || !home.current) return;
-    const panel = root.current;
-    const now = focusedIn(home.current);
-    if (now && now !== home.current.ownerDocument.body) return;
-    if (!panel) had.current = false;
-    (panel ?? home.current.querySelector<HTMLElement>(".wf-canvas__view"))?.focus({ preventScroll: true });
-  };
-  useEffect(() => {
-    if (!had.current) return;
-    // Later than the fields, which look for a better place first.
-    const timer = setTimeout(keep, 0);
-    return () => clearTimeout(timer);
-  });
-  useEffect(() => () => void setTimeout(keep, 0), []);
-  return {
-    onFocus: (event: FocusEvent) => {
-      had.current = true;
-      home.current = event.currentTarget.closest(".wf-editor");
-    },
-    // What is taken away sends no word of it here. So this is somebody who went elsewhere.
-    onBlur: (event: FocusEvent) => void (event.currentTarget.contains(event.relatedTarget) || (had.current = false)),
-  };
 }

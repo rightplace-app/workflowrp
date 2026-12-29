@@ -14,6 +14,7 @@ import type { FocusEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { ContextMenu } from "@rightplace/ui";
 import type { ContextMenuItem, ContextMenuState } from "@rightplace/ui";
 import type { CanvasView } from "../../lib/canvas-views.ts";
+import type { RunMarks } from "../../lib/run/marks.ts";
 import { boxesIn, fixesOf, layoutPart, measureInPage, watchFont } from "../layout/layout.ts";
 import type { Box, Layout, Measure } from "../layout/types.ts";
 import { functionOf } from "../model/sentence.ts";
@@ -33,6 +34,7 @@ import { DeskContext } from "./canvas/context.ts";
 import type { Desk } from "./canvas/context.ts";
 import { Folded, Frame, FrameHead } from "./canvas/Frame.tsx";
 import { itemId } from "./canvas/item.ts";
+import type { Failure } from "./canvas/item.ts";
 import { labelOfBox, labelOfStep, readAloud } from "./canvas/item-text.ts";
 import { commandOf, isLetter } from "./canvas/keys.ts";
 import type { CommandId } from "./canvas/keys.ts";
@@ -65,6 +67,8 @@ export interface CanvasProps {
   under?: ReactNode;
   /** Shows this line of the script. */
   onCode?(line: number): void;
+  /** Where the last run went wrong. Not the run itself: that changes with every line of its log. */
+  runMarks?: RunMarks | null;
 }
 
 /** The canvas of another part takes the place of this one: the keys go on working there. `pointed`: somebody works with the mouse, and no ring is shown. */
@@ -75,7 +79,7 @@ const NOTHING: readonly string[] = [];
 /** The window of the canvas on the page. */
 interface Window extends Size { left: number }
 
-export function Canvas({ editor, ctx: given, view, onView, under, onCode }: CanvasProps) {
+export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMarks = null }: CanvasProps) {
   const script = useEditorValue(editor, (state) => state.script);
   const partId = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
@@ -476,18 +480,21 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode }: Canv
   const lineOf = useMemo(() => new Map(shown?.lines.flatMap((line) => (line.gap === null ? [] : [[layout!.gaps[line.gap], line.arrow] as const]))), [shown, layout]);
   const active = cursor !== null && shown?.boxes.some((box) => box.id === cursor || (box.kind === "set" && box.rows.some((row) => row.id === cursor))) ? itemId(cursor) : undefined;
 
+  const failure = (id: string): Failure => ({ failed: runMarks?.step === id ? runMarks.words : "", inside: runMarks?.around.has(id) ?? false });
   const piece = (box: Box) => {
     const key = `${box.kind} ${box.id}`;
     const common = () => {
-      return { chosen: lit.includes(box.id), alone: isOnly(box.id), marked: lights(box.id), label: labelOfBox(box, ctx, part), aloud: readAloud(box, ctx, part, marks(box.id)) };
+      const fail = failure(box.id);
+      return { chosen: lit.includes(box.id), alone: isOnly(box.id), marked: lights(box.id), label: labelOfBox(box, ctx, part), aloud: readAloud(box, ctx, part, marks(box.id), undefined, fail), ...fail };
     };
     switch (box.kind) {
       case "card": return <Card key={key} box={box} {...common()} />;
       case "frame": return <FrameHead key={key} box={box} {...common()} />;
-      case "folded": return box.way ? <FoldedWay key={key} box={box} /> : <Folded key={key} box={box} {...common()} />;
+      case "folded": return box.way ? <FoldedWay key={key} box={box} inside={failure(box.id).inside} /> : <Folded key={key} box={box} {...common()} />;
       case "set": return (
         <SetCard key={key} box={box} rows={box.rows.map((row) => {
-          return { chosen: lit.includes(row.id), alone: isOnly(row.id), marked: lights(row.id), label: labelOfStep(row.step, ctx), aloud: readAloud(box, ctx, part, marks(row.id), row) };
+          const fail = failure(row.id);
+          return { chosen: lit.includes(row.id), alone: isOnly(row.id), marked: lights(row.id), label: labelOfStep(row.step, ctx), aloud: readAloud(box, ctx, part, marks(row.id), row, fail), ...fail };
         })} />
       );
       case "way": return <Way key={key} box={box} alone={box.step !== null && isOnly(box.step.id)} marked={box.step ? lights(box.step.id) : NONE} />;
@@ -514,7 +521,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode }: Canv
         <div className="wf-canvas__pan">
           {desk && layout && shown && (
             <DeskContext value={desk}>
-              {shown.boxes.map((box) => box.kind === "frame" && <Frame key={box.id} box={box} chosen={lit.includes(box.id)} />)}
+              {shown.boxes.map((box) => box.kind === "frame" && <Frame key={box.id} box={box} chosen={lit.includes(box.id)} failed={failure(box.id).failed} />)}
               <LinesBetween lines={shown.lines} />
               {shown.gaps.map((gap) => !gap.row && (
                 <Gap key={`${gap.list} ${gap.at}`} gap={gap} arrow={lineOf.get(gap) ?? null} open={canAdd} near={!several && chosen.length === 1 && (gap.above === chosen[0] || gap.below === chosen[0]) && !adding && !typingAt} />

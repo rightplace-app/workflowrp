@@ -91,12 +91,23 @@
 .wf-fix__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .wf-warn { color: var(--chart-3); display: flex; flex: none; }
 
+/* The last run failed here: a sign, never the colour alone, and a border twice as wide. The card stays as large as it was. */
+.wf-fail { flex: none; display: flex; color: var(--destructive); }
+.wf-card--failed, .wf-card--failed:hover, .wf-frame--failed, .wf-frame--failed:hover { border-color: var(--destructive); box-shadow: 0 0 0 1px var(--destructive); }
+.wf-card--chosen.wf-card--failed, .wf-frame--chosen.wf-frame--failed { border-color: transparent; box-shadow: none; }
+/* The sign and the menu share one place. Under the pointer it is the menu. */
+.wf-editor .wf-fail + .wf-dots { display: none; }
+.wf-editor :is(.wf-card, .wf-set__row, .wf-frame__head):hover .wf-fail + .wf-dots { display: grid; }
+.wf-editor :is(.wf-card, .wf-set__row, .wf-frame__head):hover .wf-fail:has(+ .wf-dots) { display: none; }
+
 /* A card of "Set" steps: each row is a step. */
 .wf-set__row { position: absolute; left: 0; right: 0; height: 26px; }
 .wf-set__row:hover { background: var(--wf-hover); }
 .wf-set__row--chosen, .wf-set__row--chosen:hover { background: color-mix(in oklab, var(--ring) 22%, transparent); box-shadow: inset 0 0 0 1px var(--ring); }
 .wf-set__row .wf-card__slot { top: 5px; }
 .wf-set__fix { position: absolute; right: 12px; top: 5px; }
+/* The value ends before the sign. */
+.wf-set__row--failed .wf-card__value:nth-child(2) { right: 30px; overflow: hidden; }
 
 .wf-editor .wf-dots { width: 22px; height: 22px; margin: -3px; padding: 0; border-radius: 5px; display: grid; place-items: center; color: var(--foreground); }
 .wf-dots:hover { background: var(--wf-hover); }

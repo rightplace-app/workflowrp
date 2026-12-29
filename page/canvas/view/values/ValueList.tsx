@@ -16,7 +16,6 @@ import type { Typing } from "../../state/types.ts";
 import { useEditor } from "../../state/use-editor.ts";
 import { heldAt, isNamePlace, readings, shown } from "../../state/values.ts";
 import type { Held } from "../../state/values.ts";
-import { isMac } from "../canvas/keys.ts";
 import { Icon } from "../Icon.tsx";
 import { Thumb } from "../Thumb.tsx";
 import { Message } from "./Message.tsx";
@@ -117,7 +116,8 @@ export function ValueList({ editor, ctx, anchor, bounds, beside, gap }: ValueLis
       <div ref={foot}>
         {names ? <RenameFoot editor={editor} places={names} row={rows[typing.row]} /> : (
           <div className="wf-value-list__foot">
-            {rows.length > 0 && <span><kbd>{hasLines(ctx, { unfinished }, typing.at) ? (isMac ? "⌘ ↩" : "Ctrl ↩") : "↩"}</kbd>Take it</span>}<span><kbd>Tab</kbd>Next value</span><span><kbd>Esc</kbd>Back</span>
+            {/* Where Enter makes a new line, Tab is the key that takes it: ⌘ and Enter runs the workflow, too. */}
+            {hasLines(ctx, { unfinished }, typing.at) ? <span><kbd>Tab</kbd>Take it</span> : <>{rows.length > 0 && <span><kbd>↩</kbd>Take it</span>}<span><kbd>Tab</kbd>Next value</span></>}<span><kbd>Esc</kbd>Back</span>
           </div>
         )}
       </div>

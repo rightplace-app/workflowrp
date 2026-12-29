@@ -13,6 +13,7 @@ import { useCanvasViews } from "./lib/use-canvas-views.js";
 import { copyWorkflowContext, placeOf } from "./lib/copy-context.js";
 import { CopyContextIcon } from "./lib/CopyContextIcon.js";
 import { useEditorView } from "./lib/use-editor-view.js";
+import { useRunner } from "./lib/use-runner.js";
 import { readScript } from "./canvas/model/read.ts";
 import { buildWorkflowSidebarModel, LIST_BLOCK, NEW_WORKFLOW, readRowId } from "./lib/workflow-host-sidebar.js";
 import { MAIN, partsOf, type Part } from "./lib/workflow-parts.js";
@@ -31,6 +32,7 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
   const [openId, keepOpenId] = useOpenWorkflow(ctx);
   const [view, keepView] = useEditorView(ctx);
   const views = useCanvasViews(ctx);
+  const runner = useRunner(ctx, rows);
   const [naming, setNaming] = useState<"new" | WorkflowRow | null>(null);
   /** The part of the open workflow that is shown. */
   const [part, setPart] = useState(MAIN.id);
@@ -176,6 +178,7 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
             flushRef={flushOpen}
             onCopyContext={(row) => void copyContext(row)}
             onDetails={setNaming}
+            runner={runner}
           />
         ) : !rows && error ? (
           <p className="page-workflow__message" role="alert">The workflows could not be read: {messageOf(error)}</p>

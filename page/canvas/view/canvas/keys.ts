@@ -43,11 +43,22 @@ export function commandOf(event: Pressed, mac = isMac): CommandId | null {
   return (Object.keys(KEYS) as CommandId[]).find((id) => KEYS[id].includes(wanted)) ?? null;
 }
 
+/** These two count in the whole editor and not only on the canvas, also in a field. Plain Enter never runs anything. */
+export const RUN_KEYS = "mod+Enter";
+export const STOP_KEYS = "mod+Period";
+
+export function runKeyOf(event: Pressed, mac = isMac): "run" | "stop" | null {
+  const wanted = pressed(event, mac);
+  // On some keyboards the full stop has another place.
+  const isStop = wanted === STOP_KEYS || (event.key === "." && wanted.replace(/[^+]*$/, "") === "mod+");
+  return wanted === RUN_KEYS ? "run" : isStop ? "stop" : null;
+}
+
 /** A letter without other keys: with it the card for a new step opens. */
 export const isLetter = ({ key, metaKey, ctrlKey, altKey }: Pressed): boolean => !metaKey && !ctrlKey && !altKey && /^\p{L}$/u.test(key);
 
-const SIGNS: Record<string, string> = { mod: "⌘", ctrl: "⌃", alt: "⌥", shift: "⇧", Enter: "↩", Backspace: "⌫", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Equal: "+", Minus: "−", Slash: "/" };
-const WORDS: Record<string, string> = { mod: "Ctrl", ctrl: "Win", alt: "Alt", shift: "Shift", Enter: "Enter", Backspace: "Backspace", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", Equal: "+", Minus: "−", Slash: "/" };
+const SIGNS: Record<string, string> = { mod: "⌘", ctrl: "⌃", alt: "⌥", shift: "⇧", Enter: "↩", Backspace: "⌫", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→", Equal: "+", Minus: "−", Slash: "/", Period: "." };
+const WORDS: Record<string, string> = { mod: "Ctrl", ctrl: "Win", alt: "Alt", shift: "Shift", Enter: "Enter", Backspace: "Backspace", ArrowUp: "Up", ArrowDown: "Down", ArrowLeft: "Left", ArrowRight: "Right", Equal: "+", Minus: "−", Slash: "/", Period: "." };
 
 /** As a menu shows it: "⇧⌥↩" on a Mac, "Alt+Shift+Enter" elsewhere. */
 export function shown(keys: string, mac = isMac): string {

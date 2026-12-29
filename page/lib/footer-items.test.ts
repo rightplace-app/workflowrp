@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { open } from "../canvas/state/testing.ts";
-import { footerItems } from "./footer-items.ts";
+import { footerItems, runItem } from "./footer-items.ts";
+import type { Run } from "./run/types.ts";
 
 const said = ({ editor }: ReturnType<typeof open>, cursor: { line: number; column: number } | null = null) =>
   footerItems(editor.get(), editor.ctx(), cursor).map(({ text, id }) => (id ? `[${text}]` : text));
@@ -59,8 +60,41 @@ test("RightPlace drops an item that is one too many, so there never is one, and 
   page.editor.choose(page.id("log 1"));
   page.editor.remove();
   const state = { ...page.editor.get(), notice: { text: "A very long text about the last thing that was done here ".repeat(5), undo: true, left: { name: "a", to: "b", steps: ["1", "2"] } } };
-  const items = footerItems(state, page.editor.ctx(), { line: 1, column: 1 });
+  const items = footerItems(state, page.editor.ctx(), { line: 1, column: 1 }, null, { text: "Stopped", id: "run" });
   assert.ok(items.length <= 6);
   assert.ok(items.every(({ text, title }) => [...text].length <= 48 && [...(title ?? "")].length <= 200));
   assert.ok(items.some(({ id }) => id === "undo"));
+});
+
+test("the last run stands before what was done and what is counted, and says at which step it failed", () => {
+  const page = open("log 0\nlog 1\nmath.divide 1 0\n");
+  const { script } = page.editor.get();
+  const run: Run = {
+    id: "a-1", workflow: "w", state: "running", script: script.text, leftOut: { steps: 0, values: 0 }, startedAt: 0, endedAt: null, lines: [], hidden: 0, result: null, problem: null,
+  };
+  const item = (more: Partial<Run> = {}, isOwn = true) => runItem({ ...run, ...more }, page.editor.get(), isOwn, 12_400);
+  assert.deepEqual(item(), { id: "run", text: "Running, 12 s" });
+  const problem = { code: "script_error", message: "Division by zero", line: 3, column: 1, step: page.id("math.divide") };
+  const failed: Partial<Run> = { state: "failed", endedAt: 2_100, problem };
+  assert.deepEqual(item(failed), { id: "run", text: "Failed at step 3, after 2.1 s", tone: "attention", icon: "CircleX", title: "Division by zero" });
+
+  page.editor.choose(page.id("log 0"));
+  page.editor.remove();
+  // It is the second step now, and the failure is one of an earlier script.
+  assert.deepEqual(item(failed), { id: "run", text: "Failed at step 2, after 2.1 s", title: "Division by zero. Changed since this run" });
+  assert.equal(item(failed, false).text, "Failed, after 2.1 s");
+  const words = footerItems(page.editor.get(), page.editor.ctx(), null, null, item(failed)).map(({ text }) => text);
+  assert.equal(words[0], "Failed at step 2, after 2.1 s");
+  assert.equal(words.at(-1), "2 steps");
+});
+
+test("a run that failed in a function says in which one, for every part counts its steps from 1", () => {
+  const page = open("def half $n\n  $x = 1\n  math.divide $n 0\nenddef\n\nhalf 4\n");
+  const run: Run = {
+    id: "a-1", workflow: "w", state: "failed", script: page.editor.get().script.text, leftOut: { steps: 0, values: 0 }, startedAt: 0, endedAt: 2_100, lines: [], hidden: 0, result: null,
+    problem: { code: "script_error", message: "Division by zero", line: 3, column: 3, step: null },
+  };
+  assert.equal(runItem(run, page.editor.get(), false, 0).text, "Failed at step 2 in half, after 2.1 s");
+  page.editor.openPart(page.editor.get().script.parts.find((part) => part.name === "half")!.id);
+  assert.equal(runItem(run, page.editor.get(), false, 0).text, "Failed at step 2, after 2.1 s");
 });

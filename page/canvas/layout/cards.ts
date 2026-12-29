@@ -4,7 +4,7 @@ import { partSentence, sentence } from "../model/sentence.ts";
 import type { Ctx, Row } from "../model/sentence.ts";
 import type { Step } from "../model/types.ts";
 import { keyOf, noteOf, titleOf } from "./memory.ts";
-import { isOff } from "./order.ts";
+import { isOff } from "../model/off.ts";
 import { CARD } from "./paper.ts";
 import type { Paper, Sized } from "./paper.ts";
 import { cardShape, RIGHT, setShape, TEXT } from "./shapes.ts";

@@ -54,6 +54,8 @@ export interface Typing {
   fresh: boolean;
   /** Which row of the list Enter takes. */
   row: number;
+  /** Somebody went to this row, and did not only find it marked. */
+  picked?: boolean;
   /** Where the cursor stands. */
   where: "card" | "panel";
   /** The step was changed or removed elsewhere since: nothing is written until the person decides. */
@@ -103,7 +105,13 @@ export interface Unfinished {
 }
 
 /** The card in which a new step is being written. */
-export interface Adding { place: Place; text: string; row: number }
+export interface Adding {
+  place: Place;
+  text: string;
+  row: number;
+  /** Why the workflow did not run while this stands here. It is said until something else is typed. */
+  why?: string;
+}
 
 /** What was typed in that card when one went elsewhere. The card has it again when it is opened at this place. */
 export interface Begun { place: Place; text: string }

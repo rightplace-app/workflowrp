@@ -17,9 +17,9 @@ The node view of a workflow. It shows a script as sentences on cards and writes 
 
 | Folder | What is in it |
 |---|---|
-| `model/` | `types.ts` the contract · `tokens.ts`, `expr.ts`, `read.ts` reading · `edit.ts` every change of the script · `identity.ts` the same step after a change · `names.ts` who makes and who reads a name · `catalog.ts` the steps that can be added, with their values · `sentence.ts` the one place that puts a step into words · `fields.ts` the values of a step for the panel |
+| `model/` | `types.ts` the contract · `tokens.ts`, `expr.ts`, `read.ts` reading · `edit.ts` every change of the script · `identity.ts` the same step after a change · `names.ts` who makes and who reads a name · `catalog.ts` the steps that can be added, with their values · `sentence.ts` the one place that puts a step into words · `fields.ts` the values of a step for the panel · `off.ts` why no step is shown as off yet |
 | `layout/` | Sizes and positions as a plain function: boxes, lines, gaps |
 | `state/` | Selection, folds, drafts, undo |
-| `view/` | React: canvas, cards, frames, panel, step list, menus |
+| `view/` | React: canvas, cards, frames, panel, step list, menus, and the run of the workflow (what runs it is `page/lib/run/`) |
 
 The code editor and its checks still come from `page/vendor/robinpath-react`.

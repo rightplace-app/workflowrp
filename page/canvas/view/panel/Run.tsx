@@ -1,0 +1,210 @@
+/**
+ * The run in the place of the panel: how it goes, what went wrong, the last value, and its log. It says
+ * only what the program told, and all its words come from `words.ts`.
+ */
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { ReactNode } from "react";
+import { calmed } from "../../../lib/run/calm.ts";
+import type { RunDesk } from "../../../lib/run/desk.ts";
+import type { LogLine } from "../../../lib/run/log.ts";
+import { failedStep, hasChanged } from "../../../lib/run/marks.ts";
+import type { Result } from "../../../lib/run/result.ts";
+import { isOver } from "../../../lib/run/types.ts";
+import type { Run, RunState } from "../../../lib/run/types.ts";
+import {
+  CHANGED, CUT_LINE, CUT_RESULT, GO_TO_STEP, hiddenWords, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, resultWords, RUN, stateWords,
+} from "../../../lib/run/words.ts";
+import { inPart, numbersOf } from "../../model/names.ts";
+import type { Script } from "../../model/types.ts";
+import type { CanvasEditor } from "../../state/editor.ts";
+import { useEditorValue } from "../../state/use-editor.ts";
+import { Fail } from "../canvas/Card.tsx";
+import { Icon } from "../Icon.tsx";
+import { Thumb } from "../Thumb.tsx";
+import { useClock } from "../use-run.ts";
+import { chunksOf } from "./chunks.ts";
+import type { Chunk } from "./chunks.ts";
+import { createFollow, STILL_MS } from "./follow.ts";
+import { escapeToCanvas, useKeptFocus } from "./kept-focus.ts";
+import { Section } from "./Section.tsx";
+import "../panel.css";
+
+const SIGNS: Record<RunState, string> = { starting: "Play", running: "Play", stopping: "Play", done: "Check", failed: "CircleX", refused: "CircleX", stopped: "Square" };
+
+export interface RunPanelProps {
+  editor: CanvasEditor;
+  desk: RunDesk;
+  /** Shows a step, with its own panel. */
+  onStep(id: string): void;
+  /** Shows a line of the script. */
+  onLine(line: number): void;
+  onClose(): void;
+}
+
+export function RunPanel({ editor, desk, onStep, onLine, onClose }: RunPanelProps) {
+  const from = performance.now();
+  const calm = useMemo(() => calmed(desk), [desk]);
+  const run = useSyncExternalStore(calm.subscribe, calm.get);
+  // The log below is in the page by then.
+  useLayoutEffect(() => calm.drawn(performance.now() - from));
+  const script = useEditorValue(editor, (state) => state.script);
+  const part = useEditorValue(editor, (state) => state.part);
+  const now = useClock(run);
+  const root = useRef<HTMLElement>(null);
+  const focus = useKeptFocus(root);
+  // It comes in the place of a field that had the cursor. Where no canvas takes the keys, it has them: ⌘. has to stop the run.
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const { activeElement, body } = document;
+      if (activeElement === null || activeElement === body) root.current?.focus({ preventScroll: true });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, []);
+  if (!run) return null;
+  const isBad = run.problem !== null;
+  const about = [leftOutWords(run.leftOut), hasChanged(run, script) ? CHANGED : ""].filter(Boolean);
+  return (
+    <aside ref={root} className="wf-panel" aria-label={RUN} tabIndex={-1} onKeyDown={escapeToCanvas} {...focus}>
+      <div className="wf-panel__head">
+        <span className={isBad ? "wf-fail" : undefined}><Icon name={SIGNS[run.state]} size={16} /></span>
+        <b className="wf-panel__title">{RUN}</b>
+        <span className="wf-panel__space" />
+        <span className="wf-panel__state">{stateWords(run, now)}</span>
+        <button type="button" className="wf-head__button" title="Close the run" aria-label="Close the run" onClick={onClose}><Icon name="X" /></button>
+      </div>
+      <div className="wf-panel__body wf-panel__body--run">
+        {isBad && <Wrong run={run} script={script} part={part} isOwn={desk.isOwn(run)} onStep={onStep} onLine={onLine} />}
+        {about.length > 0 && <Section>{about.map((text) => <div key={text} className="wf-run-said">{text}</div>)}</Section>}
+        {run.result && <LastValue key={run.id} result={run.result} />}
+        {run.state !== "refused" && <Log key={`log ${run.id}`} run={run} />}
+      </div>
+    </aside>
+  );
+}
+
+/** What went wrong and where. In the panel of the step itself `more` stands in the place of all that leads there. */
+export function Wrong({ run, script, part, isOwn, onStep, onLine, more }: { run: Run; script: Script; /** The part that is shown. */ part?: string; isOwn: boolean; onStep?(id: string): void; onLine?(line: number): void; more?: ReactNode }) {
+  if (!run.problem) return null;
+  const { text, reason } = problemWords(run.problem);
+  const { line } = run.problem;
+  const step = failedStep(run, script, isOwn);
+  // The line is one of the script that ran. After a change it says nothing about the step, which has moved.
+  const isSame = !hasChanged(run, script);
+  const where = more ? "" : [step === null ? "" : `step ${numbersOf(script).get(step)} ${inPart(script, step, part)}`.trim(), line > 0 && (isSame || step === null) ? `line ${line}` : ""].filter(Boolean).join(", ");
+  return (
+    <Section>
+      <div className="wf-run-what"><Fail /><b>{text}</b></div>
+      {reason && <div className="wf-run-why">{reason}</div>}
+      {(where || more) && (
+        <div className="wf-run-where">
+          {where && <span>{where[0].toUpperCase() + where.slice(1)}</span>}
+          {more || (step !== null && onStep ? <button type="button" className="wf-link" onClick={() => onStep(step)}>{GO_TO_STEP}</button>
+            : isSame && line > 0 && onLine && <button type="button" className="wf-link" onClick={() => onLine(line)}>{OPEN_CODE}</button>)}
+        </div>
+      )}
+    </Section>
+  );
+}
+
+function LastValue({ result }: { result: Result }) {
+  const { text, isWords } = useMemo(() => resultWords(result), [result]);
+  return (
+    <Section title={LAST_VALUE}>
+      {isWords ? <div className="wf-run-said">{text}</div> : (
+        <div className="wf-run-box">
+          <div className="wf-run-value" tabIndex={0} role="group" aria-label={LAST_VALUE}>{text}</div>
+          <Thumb />
+        </div>
+      )}
+      {result.isCut && <div className="wf-run-note">{CUT_RESULT}</div>}
+    </Section>
+  );
+}
+
+function Log({ run }: { run: Run }) {
+  const { lines } = run;
+  const chunks = useMemo(() => chunksOf(lines), [lines]);
+  const box = useRef<HTMLDivElement>(null);
+  /** The newest line stays in sight until one looks further up; then the line one reads stays where it is. */
+  const reading = useRef<{ row: HTMLElement; top: number } | null>(null);
+  const [follow] = useState(createFollow);
+  const note = (element: HTMLElement) => {
+    const row = rowAt(element);
+    reading.current = row && { row, top: topIn(element, row) };
+  };
+  /** Brings the newest line into sight, or the line one reads back to its place. */
+  const settle = useCallback(() => {
+    const element = box.current;
+    if (!element) return;
+    const { current: at } = reading;
+    if (follow.isMoving(element.scrollTop, performance.now())) {
+      // Lines that were dropped above moved it on. It is not pulled back under somebody's fingers.
+      if (at) note(element);
+    } else if (!at) element.scrollTop = element.scrollHeight;
+    else if (at.row.isConnected) {
+      const off = topIn(element, at.row) - at.top;
+      if (Math.abs(off) >= 1) element.scrollTop += off;
+    }
+    follow.placed(element.scrollTop, endOf(element), performance.now());
+  }, [follow]);
+  useLayoutEffect(settle, [chunks, settle]);
+  // The last line may have come while one was scrolling. Then no other one asks for it any more.
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const onMove = () => {
+    clearTimeout(timer.current);
+    timer.current = setTimeout(settle, STILL_MS + 20);
+  };
+  const onTouch = () => {
+    follow.touched(performance.now());
+    onMove();
+  };
+  const onScroll = () => {
+    const element = box.current!;
+    const isMoving = follow.isMoving(element.scrollTop, performance.now());
+    if (follow.scrolled(element.scrollTop, endOf(element), performance.now())) reading.current = null;
+    else note(element);
+    if (isMoving) onMove();
+  };
+  return (
+    <section className="wf-panel__section wf-run-log">
+      <h4 className="wf-panel__heading">{LOG}</h4>
+      {run.hidden > 0 && <div className="wf-run-said">{hiddenWords(run.hidden)}</div>}
+      {lines.length === 0 ? <div className="wf-run-said">{isOver(run) ? NOTHING_LOGGED : NOTHING_YET}</div> : (
+        <div className="wf-run-box">
+          <div ref={box} className="wf-run-lines" tabIndex={0} role="group" aria-label={LOG} onScroll={onScroll} onWheel={onTouch} onKeyDown={onTouch}>
+            {chunks.map((chunk) => <Some key={chunk.key} chunk={chunk} />)}
+          </div>
+          <Thumb />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/** Some neighbouring lines. Only those at the two ends change while the workflow runs. */
+const Some = memo(function Some({ chunk: { lines } }: { chunk: Chunk }) {
+  return <div className="wf-run-lines__some">{lines.map((line) => <Line key={line.number} line={line} />)}</div>;
+}, (before, after) => before.chunk.first === after.chunk.first && before.chunk.last === after.chunk.last);
+
+const Line = memo(function Line({ line: { kind, text, isCut } }: { line: LogLine }) {
+  // A line without a letter in it is still a line.
+  const words = <>{text === "" ? " " : text}{isCut && <span className="wf-run-lines__rest"> … {CUT_LINE}</span>}</>;
+  return kind === "log" ? <div className="wf-run-lines__one" data-line>{words}</div> : (
+    <div className="wf-run-lines__one wf-run-lines__one--warning" data-line>
+      <span className="wf-warn"><Icon name="TriangleAlert" size={15} /></span>
+      <span>{words}</span>
+    </div>
+  );
+});
+
+const endOf = (box: HTMLElement): number => box.scrollHeight - box.clientHeight;
+const topIn = (box: HTMLElement, row: HTMLElement): number => row.getBoundingClientRect().top - box.getBoundingClientRect().top;
+
+/** The first line in sight. */
+function rowAt(box: HTMLElement): HTMLElement | null {
+  const { top } = box.getBoundingClientRect();
+  const isIn = (one: HTMLElement) => one.getBoundingClientRect().bottom > top;
+  const some = ([...box.children] as HTMLElement[]).find(isIn);
+  return (some && ([...some.children] as HTMLElement[]).find(isIn)) ?? null;
+}

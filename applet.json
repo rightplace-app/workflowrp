@@ -22,8 +22,8 @@
   "icon": "Workflow",
   "color": "#f59e0b",
   "category": "Operations",
-  "description": "Keep RobinPath workflows in a project: create, read, find, change, copy and delete them.",
-  "agent_instruction": "A Workflow Applet holds workflows. Each workflow is one RobinPath script plus a name, a description and an icon. Use list to see them, search to find one by words in its name, description or script, outline to see its parts, and get to read it with its script. Use create, update and duplicate to write one, and delete to remove one for good. Every call names the Workflow Resource with resourceId. This Applet stores workflows; it does not run them.",
+  "description": "Keep RobinPath workflows in a project: create, read, find, change, copy, delete and run them.",
+  "agent_instruction": "A Workflow Applet holds workflows. Each workflow is one RobinPath script plus a name, a description and an icon. Use list to see them, search to find one by words in its name, description or script, outline to see its parts, and get to read it with its script. Use create, update and duplicate to write one, and delete to remove one for good. Every call names the Workflow Resource with resourceId. A person runs a workflow with the Run button in its editor; an agent can not run one.",
   "maturity": "stable",
   "resourceTypes": [
     "rightplace.workflow.collection"
@@ -32,13 +32,15 @@
     "workflow:read",
     "workflow:write",
     "workflow:delete",
+    "workflow:run",
     "fs:project",
     "fs:project:write",
     "resources:read",
     "applet:state",
     "places:write",
     "context_ids:create",
-    "clipboard:write"
+    "clipboard:write",
+    "sidecars:run"
   ],
   "features": [
     "keep-alive"
@@ -835,6 +837,159 @@
         "kind:getter",
         "safety:read-only"
       ]
+    },
+    {
+      "name": "@rightplace/workflow.startRunner",
+      "category": "system",
+      "permission": "workflow:run",
+      "scope": "global",
+      "defaultEnabled": true,
+      "description": "For the editor's Run button: start the program that runs workflows, or name the one that runs already. What it writes reaches the page as events.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "boolean",
+            "description": "False while it is ending, too."
+          },
+          "processKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Another one after the program was started again."
+          }
+        },
+        "required": [
+          "running",
+          "processKey"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.sendToRunner",
+      "category": "system",
+      "permission": "workflow:run",
+      "scope": "global",
+      "defaultEnabled": true,
+      "description": "For the editor's Run button: write whole lines to the program that runs workflows.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 60000,
+            "description": "One or more lines, each with its line feed; at most 60,000 bytes of UTF-8."
+          }
+        },
+        "required": [
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "written": {
+            "type": "integer",
+            "description": "In bytes."
+          }
+        },
+        "required": [
+          "written"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.runnerStatus",
+      "category": "system",
+      "permission": "workflow:run",
+      "scope": "global",
+      "defaultEnabled": true,
+      "description": "For the editor's Run button: whether the program that runs workflows is running. Asking also keeps it from ending on its own.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "running": {
+            "type": "boolean",
+            "description": "False while it is ending, too."
+          },
+          "processKey": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Another one after the program was started again."
+          }
+        },
+        "required": [
+          "running",
+          "processKey"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.stopRunner",
+      "category": "system",
+      "permission": "workflow:run",
+      "scope": "global",
+      "defaultEnabled": true,
+      "description": "For the editor's Run button: end the program that runs workflows, for every window. Only for one that does not answer any more.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "stopped": {
+            "type": "boolean",
+            "description": "False when none was running."
+          }
+        },
+        "required": [
+          "stopped"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
     }
   ],
   "tools": [
@@ -849,9 +1004,26 @@
     "@rightplace/workflow.outline"
   ],
   "events": {
-    "publishes": [],
-    "subscribes": []
+    "publishes": [
+      "@rightplace/workflow.runFrame"
+    ],
+    "subscribes": [
+      "@rightplace/workflow.runFrame"
+    ]
   },
+  "sidecars": [
+    {
+      "id": "host",
+      "source": "own",
+      "entryByTarget": {
+        "darwin-arm64": "sidecars/host/darwin-arm64/rp-robinpath-host"
+      },
+      "args": [
+        "--interface",
+        "rp-script-host:1"
+      ]
+    }
+  ],
   "outboundUrl": [],
   "folderTemplate": "rightplace/workflows/{slug}",
   "addForm": {

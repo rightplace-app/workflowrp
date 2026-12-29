@@ -5,6 +5,7 @@
  * such as "Sort $list" without a name for its result does nothing at all, unless a step behind it reads
  * `$`, or the end of a function hands it out. In doubt the answer here is yes.
  */
+import { isOff } from "./off.ts";
 import { listsOf, placeOfStep, walk } from "./read.ts";
 import { isRoom } from "./scopes.ts";
 import { tokensOf } from "./tokens.ts";
@@ -16,8 +17,6 @@ const PURE = /^(?:(?:math|string|object|crypto|random)\.|array\.(?!push$)|json\.
 const MAY_FAIL = /^(?:json\.(?:parse|stringify)|math\.(?:divide|mod|modulo)|divide|object\.clone|random\.|time\.|file\.read)/;
 /** These give something back whatever they get. */
 const ALWAYS = /^(?:math\.|string\.(?!charAt$)|add$|subtract$|multiply$|array\.(?:length|contains|indexOf|join|sort|reverse|unique|concat|create|range|flatten|slice)$|json\.stringify$)/;
-
-const isOff = (step: Step): boolean => step.marks.some((mark) => mark.name === "disabled");
 
 const reads = new WeakMap<Step, boolean>();
 

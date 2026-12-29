@@ -1,7 +1,6 @@
 # Workflow
 
-Keep RobinPath workflows in a project: create, read, find, change, copy and delete them.
-Running a workflow is not part of this Applet yet.
+Keep RobinPath workflows in a project: create, read, find, change, copy, delete and run them.
 
 One Resource (`rightplace.workflow.collection`) is one folder, with one folder per workflow:
 
@@ -11,19 +10,58 @@ One Resource (`rightplace.workflow.collection`) is one folder, with one folder p
 ```
 
 `backend/` holds the Rust methods and `page/` the screen; both use the same methods agents use.
-The script editor is behind `page/components/WorkflowEditor.tsx`: the RobinPath node editor, copied
-into `page/vendor/robinpath-react/` (its `LOCAL-EDITS.md` lists what differs from the source).
-The parts of a script (main, its functions and events, and blocks opened on their own) are rows under their
-workflow in RightPlace's left sidebar (`page/lib/workflow-host-sidebar.ts`); what the page says in the footer is
-in `page/components/WorkflowView.tsx`.
-`page/lib/robinpath-language.ts` writes a changed step into the script and keeps the rest as it is.
+The editor is in `page/canvas/` (see its README): the steps on a canvas, the step list, the panel and the code, all of
+one script. `page/components/WorkflowEditor.tsx` is the one place where it meets the page. Only the code editor and the
+list of modules still come from the RobinPath node editor, copied into `page/vendor/robinpath-react/` (its
+`LOCAL-EDITS.md` lists what differs from the source).
+The parts of a script (main, its functions and events) are rows under their workflow in RightPlace's left sidebar
+(`page/lib/workflow-host-sidebar.ts`). What the page says in the footer is in `page/lib/footer-items.ts`.
 
-Where a person left each part's canvas, and which blocks are open on their own, is in Applet State, not in the
-workflow's files (`page/lib/canvas-views.ts`).
+Where a person left each part's canvas, which blocks are folded, and what is not finished or not saved yet is in Applet
+State, not in the workflow's files (`page/lib/canvas-views.ts`).
 `backend/src/parts.rs` names the parts of a script for agents, line by line and without the language's parser. After a
 change of it or of `page/lib/workflow-parts.ts`, add a script to `backend/src/outline-fixtures.json` and write the page's
 answer with `OUTLINE_WRITE=1 pnpm test`.
+
+## Running
+
+The Run button (⌘↩, and ⌘. to stop) runs the script as the editor shows it. The work is done by a program of its own,
+`sidecars/host/darwin-arm64/rp-robinpath-host`, one for all windows of the Applet. RightPlace starts it only when a
+person has switched it on in Settings, Applets & Channels, Sidecars. That switch belongs to these exact bytes, so the
+file is never rebuilt or changed by the way.
+
+| Where | What |
+|---|---|
+| `backend/src/run.rs` | Four methods for the page: start the program, write to it, ask for it, end it. They are no tools for agents |
+| `page/lib/run/` | The runs of this page, without a screen: what is sent, what comes back, and every word about it (`words.ts`) |
+| `page/canvas/view/panel/Run.tsx` | The run in the place of the panel: its state, the error, the last value, the log |
+
+The page hears the program over an event that every page of the Applet gets. RightPlace never takes a listener away, so a
+page that was closed and opened again hears each piece several times, all copies in a row. So before a run the page asks
+the program about a run that nobody has, and counts how often the answer comes (`hearing.ts`). No answer at all within
+ten seconds means that the page can not hear, and nothing is run. Reading and sending events needs no permission, so
+none is asked for.
+
+The program tells log lines and one end: the result, or an error with its line. It does not tell which step runs or what a
+step gave, so nothing on the screen says it does. A `return` in the main steps ends the workflow well; the program calls
+that an error without a line and leaves out the value, so the page says that it can not show it. Steps that need
+something outside the language (files, the web, a model) end the run with "is not available when a workflow runs here
+yet". The program knows no `@disabled` either: such a step runs, and its card says so (`page/canvas/model/off.ts`). A
+script that the editor can not read does not run at all, for the program would leave out what it can not read and call
+the rest done. A run may take 60 seconds, a script about 60,000 bytes. The last run of each workflow is kept until the page is
+closed, and is written nowhere.
+
+Before a release:
+
+- `minHostVersion` has to name the first version of which every RightPlace can start such a program. 1.0.0-rc.21 is not
+  that one: those built before 2026-12-28 refuse the Applet with a technical message, or install it and Run does nothing.
+- A browser that is paired with RightPlace can not open an Applet that asks for a `sidecars:` permission. So whoever uses
+  Workflow there loses all of it with this version, not only Run. That is for the owner to decide, and to be told.
+- What a run writes is on that event, so another page that RightPlace itself has signed can read it, too.
+
 `skills/` tells agents how to work with workflows. How to write RobinPath is another skill, not here.
+
+## Checks
 
 ```bash
 cd backend && cargo test

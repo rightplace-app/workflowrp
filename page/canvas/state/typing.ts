@@ -293,7 +293,7 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
     type(text) {
       const { typing } = core.state();
       if (!typing) return;
-      const next: Typing = { ...typing, text, fresh: false, open: null };
+      const next: Typing = { ...typing, text, fresh: false, open: null, picked: false };
       core.set({ typing: { ...next, row: firstRow(core.desk(), next, rowsFor(next)) } });
     },
 
@@ -302,7 +302,7 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       const count = typing ? rowsFor(typing).length : addRowsNow().length;
       if (count === 0) return;
       const step = (row: number) => (row < 0 ? (by > 0 ? 0 : count - 1) : (row + by + count) % count);
-      if (typing) core.set({ typing: { ...typing, row: step(typing.row) } });
+      if (typing) core.set({ typing: { ...typing, row: step(typing.row), picked: true } });
       else if (adding) core.set({ adding: { ...adding, row: step(adding.row) } });
     },
 
@@ -310,7 +310,7 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       const { typing } = core.state();
       if (!typing) return;
       const next = { ...typing, open: typing.open === name ? null : name };
-      core.set({ typing: { ...next, row: name === null ? typing.row : rowsFor(next).findIndex((row) => row.text === name && row.part === undefined) } });
+      core.set({ typing: { ...next, picked: true, row: name === null ? typing.row : rowsFor(next).findIndex((row) => row.text === name && row.part === undefined) } });
     },
 
     take(what, then = "gap", seen) {

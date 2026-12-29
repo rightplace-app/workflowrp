@@ -1,6 +1,6 @@
 /** The pieces every part of the panel is made of. */
 import type { ReactNode } from "react";
-import { findStep, placeOfStep } from "../../model/read.ts";
+import { findStep } from "../../model/read.ts";
 import { numbersOf } from "../../model/names.ts";
 import { draftSentence, say, sentence, tell } from "../../model/sentence.ts";
 import type { Ctx } from "../../model/sentence.ts";
@@ -57,11 +57,4 @@ export function GoRow({ editor, ctx, id, text, quiet = "", still = false }: { ed
       <Icon name="ChevronRight" size={14} />
     </button>
   );
-}
-
-/** "in main", when a step stands in another part than the one that is shown. */
-export function partWords({ script }: Ctx, id: string, here: string | undefined): string {
-  const part = placeOfStep(script, id)?.part;
-  if (!part || part.id === here) return "";
-  return part.kind === "on" ? `on ${part.name}` : `in ${part.name}`;
 }

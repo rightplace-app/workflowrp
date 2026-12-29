@@ -8,6 +8,8 @@ import { partSentence, sentence, tell } from "../../model/sentence.ts";
 import type { Ctx } from "../../model/sentence.ts";
 import type { Part, Step } from "../../model/types.ts";
 import type { Box, TextLine } from "../../layout/types.ts";
+import { NO_FAILURE } from "./item.ts";
+import type { Failure } from "./item.ts";
 import type { Marked } from "./marks.ts";
 
 const STATES = { "": "", unfinished: "not finished yet", off: "turned off", never: "never reached" };
@@ -31,13 +33,15 @@ export function labelOfBox(box: Box, ctx: Ctx, part: Part): string {
 }
 
 /** `row`: the step of a "Set" card that is meant. */
-export function readAloud(box: Box, ctx: Ctx, part: Part, marked: Marked, row?: { id: string; step: Step; fix: string | null }): string {
+export function readAloud(box: Box, ctx: Ctx, part: Part, marked: Marked, row?: { id: string; step: Step; fix: string | null }, { failed, inside }: Failure = NO_FAILURE): string {
   const parts = [row ? labelOfStep(row.step, ctx) : labelOfBox(box, ctx, part)];
   if (box.kind === "section") return `Heading: ${parts[0]}`;
   if (box.kind === "card" && box.result) parts.push(`gives ${box.result.word.full ?? box.result.word.s}`);
   if (box.kind === "frame" && box.count) parts.push(`${box.count} inside`);
   if (box.kind === "folded") parts.push(`folded, ${box.words.full}`);
   if ("state" in box && box.state) parts.push(STATES[box.state]);
+  if (failed) parts.push(`failed in the last run: ${failed.replace(/\.$/, "")}`);
+  else if (inside) parts.push("a step inside failed in the last run");
   if (marked.made) parts.push(`makes ${names(marked.made)} for the chosen step`);
   if (marked.read) parts.push(`reads ${names(marked.read)} of the chosen step`);
   const fix = row ? row.fix : "fix" in box ? box.fix?.text : null;

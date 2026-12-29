@@ -43,6 +43,7 @@ export const heightOf = (rows: number, isFirst: boolean): number => (isFirst ? H
 export function AddList({ editor, ctx, anchor, bounds, below }: AddListProps) {
   const text = useEditorValue(editor, ({ adding }) => adding?.text ?? "").trim();
   const marked = useEditorValue(editor, ({ adding }) => adding?.row ?? -1);
+  const why = useEditorValue(editor, ({ adding }) => adding?.why);
   const rows = editor.addRows();
   const most = useMemo(() => common(ctx.catalog).length, [ctx.catalog]);
   const list = useRef<HTMLDivElement>(null);
@@ -74,7 +75,7 @@ export function AddList({ editor, ctx, anchor, bounds, below }: AddListProps) {
   // Under the card its middle is the middle of the card.
   const from = isBeside ? anchor : { ...anchor, x: anchor.x + (anchor.w - WIDTH) / 2 };
   const box = placeList(from, bounds, { w: WIDTH, h: height }, isBeside, below ? UNDER : undefined);
-  const pick = (index: number) => ({ metaKey, ctrlKey }: MouseEvent) => editor.pick(index, metaKey || ctrlKey ? "more" : "fill");
+  const pick = (index: number) => ({ shiftKey, metaKey, ctrlKey }: MouseEvent) => editor.pick(index, shiftKey || metaKey || ctrlKey ? "more" : "fill");
 
   return (
     <div ref={list} className="wf-value-list wf-add-list" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} {...KEEP} {...KEEP_FOCUS}>
@@ -89,7 +90,8 @@ export function AddList({ editor, ctx, anchor, bounds, below }: AddListProps) {
       </div>
       <Thumb />
       <div className="wf-value-list__foot">
-        <span><kbd>↩</kbd>Add</span><span><kbd>{isMac ? "⌘" : "Ctrl"}</kbd><kbd>↩</kbd>Add and go on</span>
+        {why ? <span role="status"><span className="wf-warn"><Icon name="TriangleAlert" size={15} /></span>{why}</span>
+          : <><span><kbd>↩</kbd>Add</span><span><kbd>{isMac ? "⇧" : "Shift"}</kbd><kbd>↩</kbd>Add and go on</span></>}
       </div>
     </div>
   );

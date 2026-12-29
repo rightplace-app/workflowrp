@@ -1,13 +1,17 @@
 // What the open workflow says in RightPlace's footer. What asks for something
 // comes first, and can be pressed; what only tells something stands behind it.
 import { fixesOf } from "../canvas/layout/fixes.ts";
+import { inPart, numbersOf } from "../canvas/model/names.ts";
 import type { Ctx } from "../canvas/model/sentence.ts";
 import { notFinished, notSaved } from "../canvas/state/editor.ts";
 import type { EditorState } from "../canvas/state/types.ts";
+import { failedStep, hasChanged } from "./run/marks.ts";
+import type { Run } from "./run/types.ts";
+import { CHANGED, footerWords, problemWords } from "./run/words.ts";
 import type { FooterItem } from "./use-footer.ts";
 import { rowFor } from "./workflow-parts.ts";
 
-export type FooterAction = "retry" | "problem" | "unsaved" | "unfinished" | "fix" | "undo" | "rename";
+export type FooterAction = "retry" | "problem" | "unsaved" | "unfinished" | "fix" | "run" | "undo" | "rename";
 
 /** RightPlace shows six at most, and cuts a text after 48 letters. The whole of it is in the title. */
 const MOST = 6;
@@ -25,8 +29,20 @@ const item = (text: string, more: Omit<FooterItem, "text" | "id"> & { id?: Foote
 /** The steps and functions with an amber line, in the order of the script. */
 export const leftToDo = (ctx: Ctx): string[] => [...fixesOf(ctx).keys()];
 
-/** `failed`: why the workflow could not be saved, when it could not. */
-export function footerItems(state: EditorState, ctx: Ctx, cursor: { line: number; column: number } | null, failed: string | null = null): FooterItem[] {
+/** The last run, in one item that leads to it. `isOwn`: it began in this editor, so its steps are known by their ids. */
+export function runItem(run: Run, { script, part }: Pick<EditorState, "script" | "part">, isOwn: boolean, now: number): FooterItem {
+  const step = failedStep(run, script, isOwn);
+  const isChanged = hasChanged(run, script);
+  // What went wrong in an earlier script asks for nothing any more.
+  const isBad = run.problem !== null && !isChanged;
+  const title = [run.problem ? problemWords(run.problem).text : "", isChanged ? CHANGED : ""].filter(Boolean).join(". ").replace("..", ".");
+  return item(footerWords(run, now, step === null ? "" : `${numbersOf(script).get(step)} ${inPart(script, step, part)}`.trim()), {
+    id: "run", ...(isBad ? { tone: "attention" as const, icon: "CircleX" } : {}), ...(title ? { title } : {}),
+  });
+}
+
+/** `failed`: why the workflow could not be saved, when it could not. `run`: what `runItem` made of the last run. */
+export function footerItems(state: EditorState, ctx: Ctx, cursor: { line: number; column: number } | null, failed: string | null = null, run: FooterItem | null = null): FooterItem[] {
   const { script, chosen, notice } = state;
   const items: FooterItem[] = [];
   if (failed !== null) items.push(item(failed || "The workflow could not be saved", { tone: "attention", icon: "TriangleAlert" }), item("Try again", { id: "retry" }));
@@ -38,6 +54,7 @@ export function footerItems(state: EditorState, ctx: Ctx, cursor: { line: number
   if (unfinished) items.push(item(unfinished, { id: "unfinished", tone: "attention", icon: "TriangleAlert" }));
   const left = lock ? 0 : leftToDo(ctx).length;
   if (left > 0) items.push(item(left === 1 ? "1 step has something left to do" : `${left} steps have something left to do`, { id: "fix", tone: "attention", icon: "TriangleAlert" }));
+  if (run) items.push(run);
   if (notice) {
     items.push(item(notice.text));
     const more = notice.left?.to ? notice.left.steps.length : 0;

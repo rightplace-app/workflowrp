@@ -1,8 +1,15 @@
 /** The one row above the work: which workflow and part it is, whether it is saved, and how it is looked at. */
-import type { ReactNode } from "react";
+import { useLayoutEffect, useRef } from "react";
+import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, HeaderTooltip } from "@rightplace/ui";
 import { CopyContextIcon } from "../../lib/CopyContextIcon.js";
+import type { RunDesk } from "../../lib/run/desk.ts";
+import { buttonWords, STOP, toldWords } from "../../lib/run/words.ts";
+import { RUN_KEYS, shown, STOP_KEYS } from "./canvas/keys.ts";
 import { Icon } from "./Icon.tsx";
+import { pressOf } from "./run-press.ts";
+import { stepOfRun, useRun } from "./use-run.ts";
+import { KEEP_FOCUS } from "./values/ValueInput.tsx";
 
 /** What is shown: the canvas, the code, or both side by side. */
 export type Mode = "edit" | "both" | "code";
@@ -28,9 +35,12 @@ export interface HeaderProps {
   panel: boolean;
   onPanel(): void;
   onCopyContext(): void;
+  /** The runs of this workflow. Without them there is no button. */
+  run?: RunDesk;
+  onRun(): void;
 }
 
-export function Header({ name, onName, part, saving, mode, onMode, list, onList, panel, onPanel, onCopyContext }: HeaderProps) {
+export function Header({ name, onName, part, saving, mode, onMode, list, onList, panel, onPanel, onCopyContext, run, onRun }: HeaderProps) {
   return (
     <header className="wf-head">
       <HeadButton label="Step list" isOn={list} onPress={onList}><Icon name="ListTree" /></HeadButton>
@@ -44,6 +54,7 @@ export function Header({ name, onName, part, saving, mode, onMode, list, onList,
         {saving.text}
       </span>
       <span className="wf-head__space" />
+      {run && <RunButton run={run} onRun={onRun} />}
       <div className="wf-modes" role="group" aria-label="What is shown">
         <ModeButton label="Edit" title="The steps" isOn={mode !== "code"} onPress={() => onMode("edit")} />
         <ModeButton label="Code" title="The code" isOn={mode === "code"} onPress={() => onMode("code")} />
@@ -57,6 +68,39 @@ export function Header({ name, onName, part, saving, mode, onMode, list, onList,
 const ModeButton = ({ label, title, isOn, onPress }: { label: string; title: string; isOn: boolean; onPress(): void }) => (
   <button type="button" className={`wf-modes__one${isOn ? " wf-modes__one--on" : ""}`} aria-pressed={isOn} title={title} onClick={onPress}>{label}</button>
 );
+
+/** One button for all of it: Run, then Stop, then Run again. */
+function RunButton({ run, onRun }: { run: RunDesk; onRun(): void }) {
+  const words = useRun(run, buttonWords);
+  const told = useRun(run, stepOfRun);
+  const isStop = words === STOP;
+  const isStopping = told.endsWith(" stopping");
+  const turnedAt = useRef(-Infinity);
+  useLayoutEffect(() => {
+    if (isStop) return () => void (turnedAt.current = performance.now());
+  }, [isStop]);
+  const press = ({ detail, timeStamp }: MouseEvent) => {
+    const what = pressOf({ isStop, isStopping, count: detail, at: timeStamp, turnedAt: turnedAt.current });
+    if (what === "stop") run.stop();
+    else if (what === "run") onRun();
+  };
+  // Enter that is held down presses a button again and again.
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.repeat && event.key === "Enter") event.preventDefault();
+  };
+  return (
+    <>
+      <HeaderTooltip label={words} shortcut={shown(isStop ? STOP_KEYS : RUN_KEYS)}>
+        {/* The cursor stays in its field: what is typed there is taken first, or the field says why it can not be. */}
+        <button type="button" className="wf-run" aria-label={words} aria-disabled={isStopping || undefined} {...KEEP_FOCUS} onClick={press} onKeyDown={onKeyDown}>
+          <Icon name={isStop ? "Square" : "Play"} size={13} />
+          <span className="wf-run__words">{words}</span>
+        </button>
+      </HeaderTooltip>
+      <span className="wf-run__told" role="status">{toldWords(run.get())}</span>
+    </>
+  );
+}
 
 /** Everything that changes how the workflow is looked at. A panel that was closed comes back from here, too. */
 function Settings({ mode, onMode, list, onList, panel, onPanel }: Pick<HeaderProps, "mode" | "onMode" | "list" | "onList" | "panel" | "onPanel">) {

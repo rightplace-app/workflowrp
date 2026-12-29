@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { commandOf, isLetter, keysOf, shown } from "./keys.ts";
+import { commandOf, isLetter, keysOf, RUN_KEYS, runKeyOf, shown, STOP_KEYS } from "./keys.ts";
 
 const press = (code: string, more: Partial<Parameters<typeof commandOf>[0]> = {}) => ({ key: "", code, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...more });
 
@@ -24,4 +24,18 @@ test("the menus show the keys as the system does", () => {
   assert.equal(shown("mod+shift+KeyZ", true), "⇧⌘Z");
   assert.equal(shown("mod+shift+KeyZ", false), "Ctrl+Shift+Z");
   assert.notEqual(keysOf("fit"), "");
+});
+
+test("⌘↩ runs and ⌘. stops, and nothing that is near to them does", () => {
+  assert.equal(runKeyOf(press("Enter", { key: "Enter", metaKey: true }), true), "run");
+  assert.equal(runKeyOf(press("NumpadEnter", { key: "Enter", metaKey: true }), true), "run");
+  assert.equal(runKeyOf(press("Enter", { key: "Enter", ctrlKey: true }), false), "run");
+  assert.equal(runKeyOf(press("Period", { key: ".", metaKey: true }), true), "stop");
+  assert.equal(runKeyOf(press("KeyV", { key: ".", metaKey: true }), true), "stop", "another keyboard");
+  for (const none of [{}, { shiftKey: true }, { altKey: true }, { ctrlKey: true }, { metaKey: true, shiftKey: true }, { metaKey: true, altKey: true }, { metaKey: true, ctrlKey: true }]) {
+    assert.equal(runKeyOf(press("Enter", { key: "Enter", ...none }), true), null, JSON.stringify(none));
+  }
+  for (const none of [{}, { shiftKey: true }, { metaKey: true, shiftKey: true }]) assert.equal(runKeyOf(press("Period", { key: ".", ...none }), true), null, JSON.stringify(none));
+  assert.equal(commandOf(press("Enter", { metaKey: true }), true), null, "the canvas has nothing of its own there");
+  assert.deepEqual([shown(RUN_KEYS, true), shown(STOP_KEYS, true), shown(RUN_KEYS, false), shown(STOP_KEYS, false)], ["⌘↩", "⌘.", "Ctrl+Enter", "Ctrl+."]);
 });

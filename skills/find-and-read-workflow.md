@@ -1,7 +1,7 @@
 # Find a workflow and read it
 
 Find one workflow among those a Workflow Applet keeps, and read what it says. Nothing here changes a workflow, and nothing
-runs one: this Applet only keeps them.
+runs one: only a person can, with the Run button in the editor.
 
 ## The Workflow Applet
 

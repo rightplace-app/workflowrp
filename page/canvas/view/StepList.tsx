@@ -5,6 +5,8 @@
  */
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
+import type { RunMarks } from "../../lib/run/marks.ts";
+import { INSIDE } from "../../lib/run/words.ts";
 import { fixesOf } from "../layout/fixes.ts";
 import type { Ctx } from "../model/sentence.ts";
 import type { CanvasEditor } from "../state/editor.ts";
@@ -36,12 +38,14 @@ export interface StepListProps {
   onSeek?(): void;
   /** The canvas beside the list. A bar at the edge of the list shows what is in sight there. */
   canvas?: HTMLElement | null;
+  /** Where the last run went wrong. */
+  runMarks?: RunMarks | null;
 }
 
 /** The commands that need a step and no canvas. */
 const OF_STEPS: ReadonlySet<CommandId> = new Set<CommandId>(["edit", "title", "above", "below", "group", "open", "pasteAbove"]);
 
-export function StepList({ editor, ctx, seek = false, onSeek, canvas = null }: StepListProps) {
+export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, runMarks = null }: StepListProps) {
   const partId = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
   const cursor = useEditorValue(editor, (state) => state.cursor);
@@ -175,6 +179,7 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null }: S
   };
 
   const fixes = fixesOf(ctx);
+  const failed = (id: string) => (runMarks?.step === id ? runMarks.words : runMarks?.around.has(id) ? INSIDE : undefined);
   const on = new Set(chosen);
   return (
     <aside className="wf-list" aria-label="Step list">
@@ -216,7 +221,7 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null }: S
           {rows.map((row, index) => (isNear(index) || index === marked) && (
             <Row
               key={row.key} row={row} top={tops.list[index]} ctx={ctx} looked={looked} isOn={row.kind !== "words" && row.kind !== "way" && on.has(row.id)}
-              fix={row.kind === "step" ? fixes.get(row.id) : undefined} onPress={press} onFold={(id, folded) => (folded ? editor.unfold(id) : editor.fold(id))}
+              fix={row.kind === "step" ? fixes.get(row.id) : undefined} failed={row.kind === "step" || (row.kind === "way" && row.folded) ? failed(row.id) : undefined} onPress={press} onFold={(id, folded) => (folded ? editor.unfold(id) : editor.fold(id))}
             />
           ))}
         </div>
@@ -244,11 +249,13 @@ interface RowProps {
   looked: string;
   isOn: boolean;
   fix: string | undefined;
+  /** What went wrong here in the last run. */
+  failed: string | undefined;
   onPress(event: MouseEvent, id: string): void;
   onFold(id: string, folded: boolean): void;
 }
 
-function Row({ row, top, ctx, looked, isOn, fix, onPress, onFold }: RowProps) {
+function Row({ row, top, ctx, looked, isOn, fix, failed, onPress, onFold }: RowProps) {
   const place = { top, height: heightOf(row) };
   const depth = "depth" in row ? row.depth : 0;
   const indent = Array.from({ length: depth }, (_, index) => <span key={index} className="wf-row__in" />);
@@ -268,6 +275,7 @@ function Row({ row, top, ctx, looked, isOn, fix, onPress, onFold }: RowProps) {
         {indent}
         {isFolded && <Fold folded onPress={() => onFold(row.id, true)} />}
         <span className="wf-row__text">{marks(row.text, looked)}</span>
+        {failed !== undefined && <span className="wf-fail" title={failed}><Icon name="CircleX" size={15} /></span>}
       </div>
     );
   }
@@ -276,7 +284,7 @@ function Row({ row, top, ctx, looked, isOn, fix, onPress, onFold }: RowProps) {
   const use = row.kind === "step" ? row.use : null;
   // A step that makes the name does not always say it in its sentence.
   const makes = (use === "made" || use === "both") && words.result ? words.result : null;
-  const said = [row.kind === "step" ? `Step ${row.number}` : "", words.all, words.isOff ? "Turned off" : "", fix ?? ""].filter(Boolean).join(". ");
+  const said = [row.kind === "step" ? `Step ${row.number}` : "", words.all, words.isOff ? "Turned off" : "", failed ? `In the last run: ${failed}` : "", fix ?? ""].filter(Boolean).join(". ");
   return (
     <div
       id={id} role="treeitem" aria-level={depth + 1} aria-selected={isOn} aria-expanded={fold === null ? undefined : fold === "open"} aria-label={said}
@@ -296,6 +304,7 @@ function Row({ row, top, ctx, looked, isOn, fix, onPress, onFold }: RowProps) {
       </span>
       {makes && <span className="wf-row__makes">{marks(makes, looked)}</span>}
       {fix !== undefined && <span className="wf-row__fix" title={fix}><Icon name="TriangleAlert" size={15} /></span>}
+      {failed !== undefined && <span className="wf-fail" title={failed}><Icon name="CircleX" size={15} /></span>}
     </div>
   );
 }

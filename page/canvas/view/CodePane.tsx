@@ -8,11 +8,13 @@ import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { CodeView } from "../../vendor/robinpath-react/entry.js";
 import { codeTheme } from "../../lib/robinpath-theme.js";
+import type { RunMarks } from "../../lib/run/marks.ts";
 import type { MissingEnd } from "../model/edit.ts";
 import type { CanvasEditor } from "../state/editor.ts";
 import { useEditorValue } from "../state/use-editor.ts";
 import { idAtLine, linesOfIds } from "./code-lines.ts";
 import type { Lines } from "./code-lines.ts";
+import { Icon } from "./Icon.tsx";
 import { lockOf, ProblemTip } from "./Problem.tsx";
 
 const CodeEditor = lazy(async () => ({ default: (await import("../../vendor/robinpath-react/entry.js")).RobinPathEditor }));
@@ -45,6 +47,8 @@ export interface CodePaneProps {
   editor: CanvasEditor;
   /** What is missing in the script, when it is certain where. */
   missing: MissingEnd | null;
+  /** Where the last run went wrong. */
+  runMarks?: RunMarks | null;
   /** A line to go to; `onThere` says that the cursor is in it. */
   goTo: { line: number } | null;
   onThere(): void;
@@ -77,7 +81,7 @@ const indents = (text: string): Mark[] =>
 /** The code editor writes all line breaks alike. That alone is no change a person made. */
 const flat = (text: string): string => text.replace(/\r\n?/g, "\n");
 
-export function CodePane({ editor, missing, goTo, onThere, onCursor }: CodePaneProps) {
+export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCursor }: CodePaneProps) {
   const script = useEditorValue(editor, (state) => state.script);
   const part = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
@@ -132,21 +136,21 @@ export function CodePane({ editor, missing, goTo, onThere, onCursor }: CodePaneP
     if (!view) return;
     const lines = linesOfIds(script, chosen);
     const bad = lock ? [lock.line, ...(missing?.next ? [missing.next] : [])] : [];
-    marks.current?.set([...(lock ? [] : lines.map((one) => mark(one, "wf-code__on"))), ...bad.map((line) => mark({ from: line, to: line }, "wf-code__bad"))]);
-  }, [view, script, chosen, lock, missing]);
+    marks.current?.set([...(lock ? [] : lines.map((one) => mark(one, "wf-code__on"))), ...bad.map((line) => mark({ from: line, to: line }, "wf-code__bad")), ...(runMarks && !lock ? [mark({ from: runMarks.line, to: runMarks.line }, "wf-code__failed")] : [])]);
+  }, [view, script, chosen, lock, missing, runMarks]);
 
   // What is wrong stands beside the line.
   const [tip] = useState(() => document.createElement("div"));
-  const lockLine = lock?.line;
+  const tipLine = lock?.line ?? runMarks?.line;
   useEffect(() => {
-    if (!view || lockLine === undefined) return;
+    if (!view || tipLine === undefined) return;
     const beside: Beside = {
       getId: () => "wf-problem", getDomNode: () => tip,
-      getPosition: () => ({ position: { lineNumber: lockLine, column: Number.MAX_SAFE_INTEGER }, preference: [0] }),
+      getPosition: () => ({ position: { lineNumber: tipLine, column: Number.MAX_SAFE_INTEGER }, preference: [0] }),
     };
     view.addContentWidget(beside);
     return () => view.removeContentWidget(beside);
-  }, [view, tip, lockLine, script]);
+  }, [view, tip, tipLine, script]);
 
   useLayoutEffect(() => {
     if (view) spaces.current?.set(indents(script.text));
@@ -175,7 +179,8 @@ export function CodePane({ editor, missing, goTo, onThere, onCursor }: CodePaneP
       <Suspense fallback={null}>
         <CodeEditor value={script.text} onChange={changed} onReady={ready} height="100%" />
       </Suspense>
-      {lock && createPortal(<ProblemTip problem={lock} missing={missing} onAdd={() => editor.closeBlock()} />, tip)}
+      {lock ? createPortal(<ProblemTip problem={lock} missing={missing} onAdd={() => editor.closeBlock()} />, tip)
+        : runMarks && createPortal(<div className="wf-tip wf-tip--bad"><Icon name="CircleX" /><span>{runMarks.words}</span></div>, tip)}
     </div>
   );
 }

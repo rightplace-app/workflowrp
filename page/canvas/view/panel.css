@@ -97,3 +97,31 @@ button.wf-panel__go:hover { background: var(--wf-hover); }
 
 .wf-panel :is(button.wf-panel__go, .wf-panel__fold, .wf-panel__code, .wf-link, .wf-head__button):focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
 .wf-panel .wf-link:focus-visible { outline-offset: 2px; }
+
+/* ------------------------------------------------------------- the run */
+
+/* The error and what came out stay in sight; the log takes what is left, and moves on its own. */
+.wf-panel__body--run { display: flex; flex-direction: column; }
+.wf-panel__body--run > .wf-panel__section { flex: none; }
+.wf-panel__state { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.wf-run-what { display: flex; align-items: flex-start; gap: 8px; }
+.wf-run-what > b { min-width: 0; max-height: 162px; overflow: hidden auto; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+.wf-run-what > .wf-fail { margin-top: 1px; }
+.wf-run-why { margin: 2px 0 0 24px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.wf-run-where { display: flex; align-items: center; gap: 12px; margin: 6px 0 0 24px; color: var(--muted-foreground); }
+.wf-run-where > .wf-link { color: var(--foreground); }
+.wf-run-said { color: var(--muted-foreground); }
+.wf-run-box { position: relative; min-height: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--background); overflow: hidden; }
+.wf-run-value { max-height: 200px; padding: 6px 9px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.wf-run-note { margin-top: 6px; color: var(--muted-foreground); }
+.wf-panel__body--run > .wf-run-log { flex: 1 0 auto; display: flex; flex-direction: column; height: 180px; min-height: 180px; }
+.wf-run-log > .wf-run-box { flex: 0 1 auto; display: flex; flex-direction: column; }
+.wf-run-log > .wf-run-said + .wf-run-box { margin-top: 6px; }
+.wf-run-lines { min-height: 0; padding: 4px 0; overflow: hidden auto; overflow-anchor: none; overscroll-behavior: contain; scrollbar-width: none; user-select: text; -webkit-user-select: text; }
+.wf-run-lines__some { contain: content; }
+.wf-run-lines__one { padding: 2px 9px 2px 21px; text-indent: -12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wf-run-lines__one--warning { display: flex; gap: 6px; padding-left: 9px; text-indent: 0; }
+.wf-run-lines__one--warning > span:last-child { min-width: 0; }
+.wf-run-lines__one:hover { background: var(--wf-hover); }
+.wf-run-lines__rest { color: var(--muted-foreground); }
+:is(.wf-run-value, .wf-run-lines):focus-visible { outline: 2px solid var(--ring); outline-offset: -2px; border-radius: 6px; }

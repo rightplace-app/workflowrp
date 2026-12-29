@@ -9,16 +9,17 @@ import type { ItemProps } from "./item.ts";
 import { Lines, useSpot, WordView } from "./Words.tsx";
 import type { WordsOf } from "./Words.tsx";
 
-export const Card = memo(function Card({ box, chosen, alone, marked, label, aloud }: ItemProps<CardBox>) {
+export const Card = memo(function Card({ box, chosen, alone, marked, label, aloud, failed }: ItemProps<CardBox>) {
   const typing = useTyping(box.id);
   const { measure } = useDesk();
   const { body, ...typed } = useSpot(box, typing);
   const { spot } = typed;
   const isStart = box.shape === "start";
   const of: WordsOf = { open: alone && !isStart, marked, inputs: isStart, ...typed };
+  const isResultTyped = box.result !== null && spot !== null && spot.word === box.result.word;
   return (
     <div
-      className={classes("wf-card", box.shape !== "step" && `wf-card--${box.shape}`, box.state && `wf-card--${box.state}`, chosen && "wf-card--chosen")}
+      className={classes("wf-card", box.shape !== "step" && `wf-card--${box.shape}`, box.state && `wf-card--${box.state}`, chosen && "wf-card--chosen", failed && "wf-card--failed")}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h }} {...itemOf(box.id, { chosen, label, aloud, depth: box.depth, marked })}
     >
       <div className="wf-card__icon"><Icon name={box.icon} size={14} /></div>
@@ -38,23 +39,37 @@ export const Card = memo(function Card({ box, chosen, alone, marked, label, alou
         </div>
       ))}
       {box.more && <div className="wf-card__text" style={{ left: 40, top: box.more.y }}>{box.more.text}</div>}
-      {box.result && (
+      {box.result && (failed && !isResultTyped ? (
+        // Nothing came out, so what went wrong stands there. The card stays as high as it was.
+        <div className="wf-card__result" style={{ top: box.result.y }} title={failed}>
+          <Fail />
+          <span className="wf-fix__text">{failed}</span>
+        </div>
+      ) : (
         <div className="wf-card__result" style={{ top: box.result.y }}>
           <Icon name="ArrowRight" />
           <WordView word={box.result.word} of={of} />
-          {box.result.used && !(spot && spot.word === box.result.word) && <span className="wf-card__used">{box.result.used}</span>}
+          {box.result.used && !isResultTyped && <span className="wf-card__used">{box.result.used}</span>}
         </div>
-      )}
+      ))}
       {box.fix && (
         <div className="wf-card__fix" style={{ top: box.fix.y }} title={box.fix.text}>
           <span className="wf-warn"><Icon name="TriangleAlert" /></span>
           <span className="wf-fix__text">{box.fix.text}</span>
         </div>
       )}
-      {box.state === "off" ? <div className="wf-card__off">Off</div> : alone && !isStart && <div className="wf-card__slot"><Dots id={box.id} /></div>}
+      {box.state === "off" ? <div className="wf-card__off">Off</div> : !isStart && (alone || failed) && (
+        <div className="wf-card__slot">
+          {failed && <Fail words={failed} />}
+          {alone && <Dots id={box.id} />}
+        </div>
+      )}
     </div>
   );
 }, isSameItem);
+
+/** The last run failed here. Where the menu stands too, it comes in the place of the sign with the pointer. */
+export const Fail = ({ words }: { words?: string }) => <span className="wf-fail" title={words}><Icon name="CircleX" /></span>;
 
 /** "..." at the right end of the chosen step. The same menu comes with the right button and with the keys. */
 export function Dots({ id }: { id: string }) {

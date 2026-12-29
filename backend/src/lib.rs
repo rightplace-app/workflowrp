@@ -2,22 +2,27 @@
 //!
 //! A workflow is one RobinPath script plus a little metadata. These methods keep
 //! them (create, read, update, duplicate, delete) and look into them (search,
-//! outline). Nothing here runs a script.
+//! outline). `run.rs` starts the program that runs a script and passes lines to
+//! it; the page's Run button does the rest.
 //!
-//! Every method but `health` works on one Workflow Resource, named by
+//! Every other method but `health` works on one Workflow Resource, named by
 //! `resourceId` in the params or, without it, by the Resource the call is
 //! bound to.
 
 mod find;
 mod model;
 mod parts;
+mod run;
 mod store;
 
+#[cfg(test)]
+mod run_tests;
 #[cfg(test)]
 mod tests;
 
 use model::{check_script, clean_description, clean_name, copy_name, fail, icon_param, limit_param, object, opt_str, req_str, sort_newest_first, Icon, Meta};
 use rp_applet_guest::{Ctx, MethodError};
+use run::{runner_status, send_to_runner, start_runner, stop_runner};
 use serde_json::{json, Map, Value};
 use store::Folder;
 
@@ -31,6 +36,10 @@ rp_applet_guest::methods! {
     duplicate => duplicate,
     search => search,
     outline => outline,
+    startRunner => start_runner,
+    sendToRunner => send_to_runner,
+    runnerStatus => runner_status,
+    stopRunner => stop_runner,
 }
 
 type R = Result<Value, MethodError>;

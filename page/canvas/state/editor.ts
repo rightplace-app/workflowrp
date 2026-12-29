@@ -50,7 +50,7 @@ export interface EditorOptions extends CoreOptions {
 
 export interface CanvasEditor extends
   Pick<TypingActions, "startTyping" | "type" | "moveRow" | "openName" | "leave" | "keepTyped" | "useNew" | "rows" | "addRows" | "preview">,
-  Pick<AddingActions, "openAdd" | "typeAdd" | "pick">,
+  Pick<AddingActions, "openAdd" | "typeAdd" | "refuseAdd" | "pick">,
   StepActions {
   /** Stays the same object while nothing changed. */
   get(): EditorState;
@@ -118,6 +118,8 @@ export interface CanvasEditor extends
   setList(open: boolean): void;
   /** Marks every step that makes or reads a name; `null` for none. */
   find(name: string | null): void;
+  /** Puts words into the footer, for something that could not be done. */
+  say(text: string): void;
   /** Takes the words out of the footer. */
   hush(): void;
 
@@ -208,6 +210,7 @@ export function createEditor(options: EditorOptions): CanvasEditor {
 
     openAdd: one(adding.openAdd),
     typeAdd: one(adding.typeAdd),
+    refuseAdd: one(adding.refuseAdd),
     pick: one(adding.pick),
     wrap: one((kind: WrapKind, ids?: readonly string[]) => {
       typing.depart();
@@ -288,6 +291,7 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     }),
     setList: one((open: boolean) => core.set({ list: open })),
     find: one((name: string | null) => core.set({ finding: name })),
+    say: one((text: string) => core.say(text)),
     hush: one(() => core.set({ notice: null })),
 
     kept() {

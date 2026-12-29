@@ -14,6 +14,7 @@ import { readValue } from "./expr.ts";
 import { fieldsOf } from "./fields.ts";
 import { isLost } from "./last-value.ts";
 import { constBefore, kindOfCall, numbersOf } from "./names.ts";
+import { runsThough } from "./off.ts";
 import { listsOf, placeOfStep, textOf, walk } from "./read.ts";
 import { stopsOf } from "./runner.ts";
 import type { Stop } from "./runner.ts";
@@ -46,6 +47,7 @@ export function problemsOf(step: Step, ctx: Ctx): StepProblem[] {
     ...leaving(step, script),
     ...rounds(step),
     ...conditions(step, script),
+    ...(runsThough(step) ? [{ key: "", text: "It runs: “@disabled” does nothing yet." }] : []),
   ];
   const kept = constBefore(script, step.id);
   if (kept) {

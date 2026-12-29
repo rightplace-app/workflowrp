@@ -4,25 +4,26 @@
  */
 import { memo } from "react";
 import type { CSSProperties } from "react";
+import { INSIDE } from "../../../lib/run/words.ts";
 import type { FoldedBox, FrameBox } from "../../layout/types.ts";
 import { Icon } from "../Icon.tsx";
-import { Dots } from "./Card.tsx";
+import { Dots, Fail } from "./Card.tsx";
 import { useDesk, useTyping } from "./context.ts";
 import { classes, isSameItem, itemOf } from "./item.ts";
-import type { ItemProps } from "./item.ts";
+import type { Failure, ItemProps } from "./item.ts";
 import { Lines, Rails, useSpot } from "./Words.tsx";
 
-export const Frame = memo(function Frame({ box, chosen }: { box: FrameBox; chosen: boolean }) {
+export const Frame = memo(function Frame({ box, chosen, failed }: { box: FrameBox; chosen: boolean; failed: string }) {
   return (
     <div
-      className={classes("wf-frame", box.state && `wf-frame--${box.state}`, chosen && "wf-frame--chosen")}
+      className={classes("wf-frame", box.state && `wf-frame--${box.state}`, chosen && "wf-frame--chosen", failed && "wf-frame--failed")}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h, "--wf-depth": box.depth + 1 } as CSSProperties}
       data-step={box.id} aria-hidden="true"
     />
   );
 }, isSameItem);
 
-export const FrameHead = memo(function FrameHead({ box, chosen, alone, marked, label, aloud }: ItemProps<FrameBox>) {
+export const FrameHead = memo(function FrameHead({ box, chosen, alone, marked, label, aloud, failed, inside }: ItemProps<FrameBox>) {
   const typing = useTyping(box.id);
   const { body: _, ...typed } = useSpot(box, typing);
   return (
@@ -40,6 +41,7 @@ export const FrameHead = memo(function FrameHead({ box, chosen, alone, marked, l
         {box.sign && <Sign />}
         {box.state === "off" && <span className="wf-frame__off">Off</span>}
         {box.count && <span>{box.count}</span>}
+        <FailOf failed={failed} inside={inside} />
         {alone && <Dots id={box.id} />}
         <Fold id={box.id} folded={false} />
       </div>
@@ -48,7 +50,7 @@ export const FrameHead = memo(function FrameHead({ box, chosen, alone, marked, l
 }, isSameItem);
 
 /** Folded: a card that says in words what is in it. */
-export const Folded = memo(function Folded({ box, chosen, alone, marked, label, aloud }: ItemProps<FoldedBox>) {
+export const Folded = memo(function Folded({ box, chosen, alone, marked, label, aloud, failed, inside }: ItemProps<FoldedBox>) {
   const typing = useTyping(box.id);
   const { body: _, ...typed } = useSpot(box, typing);
   return (
@@ -56,7 +58,7 @@ export const Folded = memo(function Folded({ box, chosen, alone, marked, label, 
       <div className="wf-edge" style={{ left: box.x + 6, top: box.y + box.h, width: box.w - 12 }} aria-hidden="true" />
       <div className="wf-edge wf-edge--low" style={{ left: box.x + 12, top: box.y + box.h + 4, width: box.w - 24 }} aria-hidden="true" />
       <div
-        className={classes("wf-card wf-card--folded", box.state && `wf-card--${box.state}`, chosen && "wf-card--chosen")}
+        className={classes("wf-card wf-card--folded", box.state && `wf-card--${box.state}`, chosen && "wf-card--chosen", failed && "wf-card--failed")}
         style={{ left: box.x, top: box.y, width: box.w, height: box.h }} {...itemOf(box.id, { chosen, label, aloud, depth: box.depth, marked })} aria-expanded="false"
       >
         <div className="wf-card__icon"><Icon name={box.icon} size={14} /></div>
@@ -67,6 +69,7 @@ export const Folded = memo(function Folded({ box, chosen, alone, marked, label, 
         <div className="wf-frame__right">
           {box.sign && <Sign />}
           {box.state === "off" && <span className="wf-frame__off">Off</span>}
+          <FailOf failed={failed} inside={inside} />
           {alone && <Dots id={box.id} />}
           <Fold id={box.id} folded />
         </div>
@@ -76,6 +79,9 @@ export const Folded = memo(function Folded({ box, chosen, alone, marked, label, 
 }, isSameItem);
 
 export const Sign = () => <span className="wf-warn" title="Something inside needs to be fixed"><Icon name="TriangleAlert" size={15} /></span>;
+
+/** The head keeps room for its menu always, so the sign has room there, too. */
+export const FailOf = ({ failed, inside }: Failure) => (failed || inside) && <Fail words={failed || INSIDE} />;
 
 function FixLine({ fix }: { fix: { y: number; text: string } | null }) {
   if (!fix) return null;

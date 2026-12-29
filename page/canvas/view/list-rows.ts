@@ -12,7 +12,8 @@ import { countSteps, listsOf, textOf } from "../model/read.ts";
 import { draftSentence, foldedSentence, say, sentence, tell, waySentence } from "../model/sentence.ts";
 import type { Atom, Ctx } from "../model/sentence.ts";
 import type { Part, Script, Step, Way } from "../model/types.ts";
-import { hiddenIn, isOff, runOf } from "../layout/order.ts";
+import { hiddenIn, runOf } from "../layout/order.ts";
+import { isOff } from "../model/off.ts";
 import type { Run } from "../layout/order.ts";
 import type { Unfinished } from "../state/types.ts";
 

@@ -11,6 +11,10 @@ RightPlace's left sidebar, creates one, edits it in the RobinPath node editor
 (or as code), renames it and deletes it. An agent can do the same through
 `rprp call`. What an agent changes shows in the open page without a reload.
 
+> Since then (2026-12-29): the node view of section 2 was replaced by the editor in
+> `page/canvas/`, and a workflow can be run (see "Running" in the README). What
+> follows is the plan as it was.
+
 Not in this cut: running a workflow. A Rust runner (`rp-robinpath-host`,
 design in `rightplace-project/docs/proposals/2026-12-28-robinpath-rust-sidecar.md`)
 is being built in another session. Add no run path; hide the UI's run
