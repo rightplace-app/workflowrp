@@ -1,0 +1,220 @@
+/**
+ * New steps: the card in which one is written, and the steps that are not finished.
+ *
+ * A step that still needs a value would stop the whole workflow, so it is not in the script yet. It has
+ * its place there, holds on to it, and is written with the last value it needs. "Put into" is the same:
+ * the steps stay in the script as they were until the condition around them is there.
+ */
+import type { CatalogStep } from "../model/catalog.ts";
+import { insert } from "../model/edit.ts";
+import type { WrapKind } from "../model/edit.ts";
+import { rootsOf } from "../model/edit-lines.ts";
+import { placeAfter, placeBefore } from "../model/identity.ts";
+import { listsOf } from "../model/read.ts";
+import type { Place, Script } from "../model/types.ts";
+import type { Core } from "./core.ts";
+import { nextGap } from "./fields.ts";
+import { hold } from "./places.ts";
+import type { AddRow } from "./rows.ts";
+import { canWrap, finishEdit, itemNameFor, missingIn } from "./statement.ts";
+import type { EditorState, Unfinished } from "./types.ts";
+import type { Drafts, TypingActions } from "./typing.ts";
+import { freeName } from "./values.ts";
+
+let last = 0;
+/** Never the id of a step: those begin with "s" and "n". */
+export const newId = (): string => `u${++last}`;
+
+export interface AddingActions extends Drafts {
+  openAdd(place: Place, text?: string): boolean;
+  typeAdd(text: string): void;
+  /** Takes a row of the list, by its number, or a step of the catalog by its id. `more`: and opens the next line. */
+  pick(what?: string | number, then?: "fill" | "more"): boolean;
+  closeAdd(): boolean;
+  /** Writes what was typed, and tells where a place is after that. */
+  departTo(place: Place): Place;
+  wrap(kind: WrapKind, ids: readonly string[]): boolean;
+}
+
+/** `typing` is asked for when it is needed: the two know each other. */
+export function addingActions(core: Core, typing: () => TypingActions): AddingActions {
+  /** What was chosen before the card was opened. */
+  let earlier: string[] = [];
+
+  const draftOf = (id: string): Unfinished | undefined => core.state().unfinished.find((one) => one.id === id);
+  const entryOf = (draft: Unfinished): CatalogStep | undefined => core.ctx().catalog.byId.get(draft.entry);
+
+  /** The first field one types in. The item of a loop gets its name from the list, so the list comes first. */
+  const startGap = (id: string): void => {
+    const draft = draftOf(id);
+    const at = draft?.entry === "for" && !draft.values.list ? { step: id, key: "list" } : nextGap(core.desk(), id);
+    if (at) typing().begin(at, "card");
+  };
+
+  /** The state when a step came into the script: it takes the place of the unfinished one everywhere. */
+  const arrived = (draft: Unfinished, key: string, after: Script, id: string | undefined): Partial<EditorState> => {
+    const { unfinished, unsaved, chosen, part } = core.state();
+    const index = unfinished.findIndex((one) => one.id === draft.id);
+    const rest = unfinished.filter((one) => one.id !== draft.id);
+    if (id === undefined) return { unfinished: rest };
+    if (index >= 0) core.turn(draft.id, id);
+    const [before, behind] = [placeBefore(after, id)!, placeAfter(after, id)!];
+    const isBehind = (one: Unfinished) => index >= 0 && unfinished.indexOf(one) > index && one.around.length === 0 && one.place.list === before.list && one.place.at === before.at;
+    const isPart = after.parts.some((one) => one.id === id);
+    return {
+      // Those that stood behind it at the same place stand behind it now, too.
+      unfinished: rest.map((one) => (isBehind(one) ? { ...one, place: behind } : one)),
+      unsaved: unsaved.flatMap((one) => (one.at.step !== draft.id ? [one] : one.at.key === key ? [] : [{ ...one, at: { ...one.at, step: id } }])),
+      chosen: index < 0 ? [id] : chosen.map((one) => (one === draft.id ? id : one)),
+      // A new function opens at once: its steps are not on this page.
+      ...(isPart && id !== part ? { part: id, chosen: [id] } : {}),
+    };
+  };
+
+  /** Puts a finished step into the script. The reason when that can not be. `key` is the value that was the last one. */
+  const finish = (draft: Unfinished, key = ""): string | null => {
+    const edit = finishEdit(core.ctx(), draft);
+    if (!edit.ok) return edit.why;
+    core.write(edit, { also: (after, made) => arrived(draft, key, after, made[0]) });
+    return null;
+  };
+
+  const fill = (id: string, key: string, text: string | null): string | null => {
+    const draft = draftOf(id);
+    const entry = draft && entryOf(draft);
+    if (!draft || !entry) return "This step is not known any more. Nothing was changed.";
+    const values = { ...draft.values };
+    let { result } = draft;
+    if (key === "result") result = text;
+    else if (text === null) delete values[key];
+    else values[key] = text;
+    if (draft.entry === "for" && key === "list" && text !== null && !values.name) values.name = freeName(core.ctx().script, itemNameFor(text));
+    const next: Unfinished = { ...draft, values, result };
+    if (missingIn(entry, values).length > 0) {
+      core.note(text === null ? `Value removed from ${entry.name}` : `Value of ${entry.name} filled in`, {
+        unfinished: core.state().unfinished.map((one) => (one.id === id ? next : one)), unsaved: core.state().unsaved.filter((one) => one.at.step !== id || one.at.key !== key),
+      });
+      return null;
+    }
+    if (core.isLocked()) return "The script can not be read right now. The step is written when it can.";
+    return finish(next, key);
+  };
+
+  /** A step from the catalog, at a place. */
+  const start = (entry: CatalogStep, place: Place, then: "fill" | "more"): boolean => {
+    const { script } = core.state();
+    if (entry.adds === "note") {
+      const items = listsOf(script).get(place.list)?.list.items ?? [];
+      const step = [items[place.at], items[place.at - 1]].find((item) => item?.type === "step");
+      if (step) return typing().begin({ step: step.id, key: "note" }, "panel");
+      core.say("A note belongs to a step, and there is none here yet. A heading can stand alone.");
+      return false;
+    }
+    const values: Record<string, string> = entry.id === "count" ? { name: freeName(script, "i") } : {};
+    const draft: Unfinished = { id: newId(), place, entry: entry.id, values, result: null, around: [] };
+    if (missingIn(entry, values).length === 0) {
+      const why = finish(draft);
+      if (why !== null) {
+        core.say(why);
+        return false;
+      }
+    } else core.note(`${entry.name} added`, { unfinished: [...core.state().unfinished, draft], chosen: [draft.id] });
+    const [id] = core.state().chosen;
+    if (then === "more") {
+      // The next line stands behind an unfinished step at the same place, for that one takes no room in the script.
+      const next = draftOf(id) ? place : placeAfter(core.state().script, id);
+      if (next) return openAdd(next);
+    } else startGap(id);
+    return true;
+  };
+
+  const departTo = (place: Place): Place => {
+    const { script, typing: typed, unfinished } = core.state();
+    const draft = unfinished.find((one) => one.id === typed?.at.step);
+    typing().depart();
+    const { script: now } = core.state();
+    if (now === script) return place;
+    const id = draft && core.idNow(draft.id);
+    // The step one was typing in is in the script now. The next one is meant to stand behind it.
+    const behind = id !== undefined && id !== draft?.id && draft?.place.list === place.list && draft.place.at === place.at ? placeAfter(now, id) : null;
+    return behind ?? hold(script, place, now);
+  };
+
+  const openAdd = (wanted: Place, text = ""): boolean => {
+    const place = departTo(wanted);
+    if (core.isLocked()) return false;
+    const block = draftOf(core.idNow(place.list));
+    if (block) {
+      startGap(block.id);
+      core.say("This block is not finished yet. When it has what it needs, steps can go into it.");
+      return false;
+    }
+    const known = listsOf(core.state().script).get(place.list);
+    if (!known || place.at < 0 || place.at > known.list.items.length) {
+      core.say("This place is not there any more. Nothing was added.");
+      return false;
+    }
+    earlier = core.state().chosen;
+    core.set({ adding: { place, text, row: 0 }, chosen: [], part: known.part.id });
+    return true;
+  };
+
+  return {
+    fill, openAdd, departTo,
+
+    typeAdd(text) {
+      const { adding } = core.state();
+      if (adding) core.set({ adding: { ...adding, text, row: 0 } });
+    },
+
+    pick(what, then = "fill") {
+      const { adding } = core.state();
+      if (!adding || core.isLocked()) return false;
+      const rows = typing().addRows();
+      const entry = typeof what === "string" ? core.ctx().catalog.byId.get(what) : undefined;
+      const row: AddRow | undefined = entry ? { kind: "step", entry } : typeof what === "string" ? undefined : rows[what ?? adding.row];
+      if (!row) {
+        core.say(`Nothing is called "${typeof what === "string" ? what : adding.text.trim()}".`);
+        return false;
+      }
+      core.set({ adding: null });
+      if (row.kind === "step") return start(row.entry, adding.place, then);
+      const done = core.write(insert(core.state().script, adding.place, row.text), { also: (_, made) => ({ chosen: made }) });
+      const next = then === "more" && done ? placeAfter(core.state().script, core.state().chosen.at(-1) ?? "") : null;
+      return next ? openAdd(next) : done;
+    },
+
+    closeAdd() {
+      if (!core.state().adding) return false;
+      core.set({ adding: null, chosen: earlier });
+      return true;
+    },
+
+    wrap(kind, ids) {
+      const ctx = core.ctx();
+      const entry = ctx.catalog.byId.get(kind);
+      if (core.isLocked() || !entry) return false;
+      if (ids.some((id) => draftOf(id))) {
+        core.say("Finish the step first. Then it can go into a block.");
+        return false;
+      }
+      const roots = rootsOf(ctx.script, ids).map((step) => step.id);
+      const trial = canWrap(ctx, roots, kind);
+      if (!trial.ok) {
+        core.say(trial.why);
+        return false;
+      }
+      const place = placeBefore(ctx.script, roots[0])!;
+      const values: Record<string, string> = kind === "count" ? { name: freeName(ctx.script, "i") } : {};
+      const draft: Unfinished = { id: newId(), place, entry: kind, values, result: null, around: roots };
+      if (missingIn(entry, values).length === 0) {
+        const why = finish(draft);
+        if (why !== null) core.say(why);
+        return why === null;
+      }
+      core.note(`${roots.length === 1 ? "1 step" : `${roots.length} steps`} put into ${entry.name}`, { unfinished: [...core.state().unfinished, draft], chosen: [draft.id] });
+      startGap(draft.id);
+      return true;
+    },
+  };
+}

@@ -1,0 +1,276 @@
+/**
+ * One value of one step: what stands there now, how it is shown in a field, what typed letters can
+ * mean there, and the edit that writes it. The card, the panel and the editor all ask here, so a value
+ * is never read in one way and written in another.
+ */
+import { entryOf, valueAt } from "../model/catalog.ts";
+import type { ValueType } from "../model/catalog.ts";
+import {
+  addSection, addWay, asName, asText, childrenOf, guess, removeSection, removeValue, renameName, renamePart, replaceStep, replaceTest, setDescription, setName, setNamed, setNote,
+  setParams, setResult, setSection, setTitle, setValue, setWayName, statementText, whyNot,
+} from "../model/edit.ts";
+import type { Edit, Guess } from "../model/edit.ts";
+import { NO_STEP, refuse } from "../model/edit-base.ts";
+import { asWritten, BAD_NAME } from "../model/edit-text.ts";
+import { draftFields, fieldsOf, resultField } from "../model/fields.ts";
+import type { Field } from "../model/fields.ts";
+import { itemOf, saidBy } from "../model/identity.ts";
+import { makesOf } from "../model/names.ts";
+import { findStep, readValue, walk } from "../model/read.ts";
+import type { Ctx } from "../model/sentence.ts";
+import type { Expr, Part, Script, Step } from "../model/types.ts";
+import type { Unfinished, ValueAt } from "./types.ts";
+
+/** What has to be known to say what stands in a field. The script is that of `ctx`. */
+export interface Desk { ctx: Ctx; unfinished: readonly Unfinished[] }
+
+/** What stands at one place. */
+export interface Held {
+  /** As the script writes it; "" when it is empty. */
+  text: string;
+  type: ValueType;
+  /** Words that are meant as they are typed, without quotes: a note, a title, the lines for the model. */
+  plain: boolean;
+  required: boolean;
+  /** It can be taken away. */
+  removable: boolean;
+  /** The language takes only a text in quotes, or a list as it is written. */
+  written: boolean;
+  choices: readonly string[];
+  /** A name to offer that is not in use yet; "" for none. */
+  proposed: string;
+}
+
+const HELD: Held = { text: "", type: "any", plain: false, required: false, removable: false, written: false, choices: [], proposed: "" };
+const words = (text: string, more: Partial<Held> = {}): Held => ({ ...HELD, text, type: "text", plain: true, removable: true, ...more });
+
+/** Whether two places are the same one. */
+export const isSame = (a: ValueAt, b: ValueAt): boolean => a.step === b.step && a.key === b.key && (a.path ?? []).join() === (b.path ?? []).join();
+
+/* ------------------------------------------------------- what stands there */
+
+/** What stands there; `null` when the step has no such place, or is gone. */
+export function heldAt({ ctx, unfinished }: Desk, { step: id, key, path }: ValueAt): Held | null {
+  const { script } = ctx;
+  const draft = unfinished.find((one) => one.id === id);
+  const step = draft ? null : findStep(script, id);
+  const whole = draft ? inDraft(ctx, draft, key) : step ? inStep(ctx, step, key) : inOthers(script, id, key);
+  return whole && path && path.length > 0 ? inside(whole, path) : whole;
+}
+
+const fromField = (field: Field): Held => ({
+  text: field.text, type: field.type, required: field.required, removable: field.removable, written: field.written === true, choices: field.choices ?? [], proposed: field.proposed ?? "",
+  // What the model is told stands on lines of its own, and the name of a file is a bare word.
+  plain: field.key === "alias" || field.key === "as" || field.slot?.expr.type === "code" && field.key === "text",
+});
+
+function inDraft(ctx: Ctx, draft: Unfinished, key: string): Held | null {
+  const entry = ctx.catalog.byId.get(draft.entry);
+  if (!entry) return null;
+  // A block that will be put around steps can give its result a name when it is there.
+  if (key === "result") return draft.around.length > 0 ? null : { ...HELD, type: "name", text: draft.result ?? "", removable: draft.result !== null, proposed: entry.gives ? freeName(ctx.script, entry.result ?? "result") : "" };
+  const field = draftFields(entry, draft.values).find((one) => one.key === key);
+  if (!field) return null;
+  const plain = key === "alias" || (key === "text" && ["think", "remember", "heading"].includes(entry.id)) || (key === "name" && entry.id === "def");
+  // Until the step is in the script every value can be emptied again.
+  return { ...fromField(field), plain, removable: field.text !== "" };
+}
+
+function inStep(ctx: Ctx, step: Step, key: string): Held | null {
+  const mark = (...names: string[]) => step.marks.find((one) => names.includes(one.name));
+  const said = (one: ReturnType<typeof mark>) => one && (one.text ?? one.args);
+  if (key === "note") return words(step.note?.text ?? "");
+  if (key === "desc") return words(said(mark("desc", "description")) ?? "");
+  if (key === "title") {
+    const slot = step.slots.find((one) => one.key === "title")?.expr;
+    return words(said(mark("title")) ?? (slot?.type === "text" ? slot.value : ""));
+  }
+  if (key === "code") return words(statementText(ctx.script, step.id) ?? "", { required: true, removable: false });
+  if (key === "elseif") return step.kind === "if" ? { ...HELD, type: "condition", required: true } : null;
+  const field = key === "result" ? resultField(step, ctx) : fieldsOf(step, ctx).find((one) => one.key === key);
+  if (field) return fromField(field);
+  // The place behind the last value, where one more can be added.
+  const count = step.slots.filter((slot) => slot.key.startsWith("arg:")).length;
+  const entry = entryOf(ctx.catalog, step);
+  if (key !== `arg:${count}` || (step.kind !== "call" && step.kind !== "emit")) return null;
+  return { ...HELD, type: (entry && valueAt(entry, key)?.type) ?? "any" };
+}
+
+function inOthers(script: Script, id: string, key: string): Held | null {
+  const part = script.parts.find((one) => one.id === id);
+  if (!part) {
+    const item = itemOf(script, id)?.item;
+    return item?.type === "section" && key === "text" ? words(item.text, { required: true, removable: false }) : null;
+  }
+  if (key === "note") return words(noteOf(part));
+  if (key === "name") return part.kind === "main" ? null : words(part.name, { required: true, removable: false });
+  const index = /^param:(\d+)$/.exec(key);
+  if (!index || part.kind !== "def" || Number(index[1]) > part.params.length) return null;
+  const param = part.params[Number(index[1])];
+  return { ...HELD, type: "name", text: param ? param.name : "", removable: param !== undefined };
+}
+
+/** The note of the start card. That of the workflow is its first heading: a comment there touches no step. */
+function noteOf(part: Part): string {
+  const [first] = part.list.items;
+  return part.kind === "main" ? (first?.type === "section" ? first.text : "") : (part.note?.text ?? "");
+}
+
+function inside(whole: Held, path: readonly number[]): Held | null {
+  let expr: Expr | undefined = readValue(whole.text) ?? undefined;
+  for (const index of path) expr = expr && childrenOf(expr)[index];
+  if (!expr) return null;
+  const isTest = whole.type === "condition" && (expr.type === "not" || (expr.type === "binary" && !["+", "-", "*", "/", "%"].includes(expr.op)));
+  return { ...HELD, text: whole.text.slice(expr.span.from, expr.span.to), type: isTest ? "condition" : "any", required: true };
+}
+
+/** What the step says now. While a value is typed this must not change, or one is asked first. `null` when the step is gone. */
+export function statementOf(desk: Desk, at: ValueAt): string | null {
+  if (desk.unfinished.some((one) => one.id === at.step)) return "";
+  const step = findStep(desk.ctx.script, at.step);
+  if (step && !["note", "title", "desc"].includes(at.key)) return saidBy(desk.ctx.script, step);
+  // A note is no part of the statement: it alone counts.
+  return heldAt(desk, { step: at.step, key: at.key })?.text ?? null;
+}
+
+/** What a field shows: a text without its quotes. */
+export function shown({ text, plain }: Pick<Held, "text" | "plain">): string {
+  const expr = plain || text === "" ? null : readValue(text);
+  return expr?.type === "text" ? expr.value : expr?.type === "flag" ? (expr.value ? "Yes" : "No") : text;
+}
+
+/** `$count`, or `$count2` when a step of the workflow makes a `$count` already. */
+export function freeName(script: Script, wanted: string): string {
+  const used = new Set<string>();
+  for (const part of script.parts) {
+    for (const param of part.params) used.add(param.name);
+    walk(part, (step) => makesOf(step).forEach((name) => used.add(name)));
+  }
+  let name = `$${wanted}`;
+  for (let number = 2; used.has(name); number++) name = `$${wanted}${number}`;
+  return name;
+}
+
+/* ------------------------------------------------- what typed letters mean */
+
+export interface Reading {
+  /** Everything it can stand for, the best first. */
+  list: Guess[];
+  /** What is written when one just goes on; `null` when nothing is certain enough. */
+  first: Guess | null;
+  /** Why nothing is, in one sentence. */
+  why: string;
+}
+
+const FITS: Partial<Record<ValueType, readonly Guess["kind"][]>> = {
+  number: ["number", "name", "formula"], flag: ["flag", "name", "formula"], list: ["list", "name", "formula"], object: ["object", "name", "formula"], condition: ["formula", "name", "flag"],
+};
+const NEEDS: Partial<Record<ValueType, string>> = {
+  number: "A number is needed here, or a name that holds one.",
+  flag: "Yes or no is needed here, or a name that holds one of them.",
+  list: "A list is needed here: a name, or values such as [\"a\", \"b\"].",
+  object: "An object is needed here: a name, or entries such as {id: 1}.",
+  condition: "This is not a condition yet. One looks like $count > 0.",
+};
+
+/** Whether somebody seems to be in the middle of a list, an object, a formula or a text with quotes. */
+const isHalf = (typed: string): boolean => /^[[{"'`]/.test(typed) || (/\$[A-Za-z_(]/.test(typed) && /^(?:[$(!-]|not\b)/.test(typed));
+
+/**
+ * What typed letters stand for in this field. A text stays a text, whatever is typed into it, and in a
+ * field for a number nothing else becomes a text without being asked: the kind of a value never changes
+ * by itself. The other kinds are in the list, for the one who chooses them.
+ */
+export function readings(typed: string, held: Held): Reading {
+  const was = held.text === "" ? null : readValue(held.text);
+  const own: Guess = { kind: "text", text: asText(typed, was?.type === "text" ? was.quote : undefined) };
+  const bare = asText(typed);
+  let list = guess(typed).map((one) => (one.text === bare ? own : one));
+  const raw = typed.trim();
+  if (/\$[A-Za-z_]/.test(raw) && list[0].kind !== "name" && !own.text.startsWith("`")) {
+    const filled = asText(typed, "`");
+    if (whyNot(filled) === null) list.push({ kind: "text", text: filled });
+  }
+  if (/^(?:yes|no)$/i.test(raw)) list.push({ kind: "flag", text: /^yes$/i.test(raw) ? "true" : "false" });
+  if (held.written) list = list.filter((one) => one.kind === (held.type === "list" ? "list" : "text") && one.text[0] !== "`");
+
+  const lead = (test: (one: Guess) => boolean) => {
+    const best = list.findIndex(test);
+    if (best > 0) list.unshift(...list.splice(best, 1));
+  };
+  const isText = was?.type === "text" || held.type === "text" || held.type === "date";
+  const fits = isText ? undefined : FITS[held.type];
+  if (was?.type === "text" ? list[0]?.kind !== "name" : isText && list[0]?.kind !== "name" && list[0]?.kind !== "text") lead((one) => one === own);
+  if (fits) lead((one) => fits.includes(one.kind));
+  if (was?.type === "flag" || held.type === "flag") lead((one) => one.kind === "flag");
+
+  const reads = readValue(asWritten(typed)) !== null;
+  const built = was !== null && !["text", "number", "name", "flag", "empty"].includes(was.type);
+  const [best] = list;
+  // `{state: draft}` can be read, but would call something named "draft".
+  if (fits && reads && list.every((one) => one.kind === "text") && /[\s[{(]/.test(raw)) return { list, first: null, why: "A word in it stands alone. A text needs quotes around it, a name begins with \"$\"." };
+  if (!best) return { list, first: null, why: (held.type === "list" && !reads ? whyNot(typed) : null) ?? NEEDS.list! };
+  if (fits && !fits.includes(best.kind)) return { list, first: null, why: (!reads && (isHalf(raw) || built) ? whyNot(typed) : null) ?? NEEDS[held.type]! };
+  if (!isText && !reads && (isHalf(raw) || built)) return { list, first: null, why: whyNot(typed) ?? NEEDS.condition! };
+  const { choices } = held;
+  if (choices.length > 0 && best.kind === "text" && !choices.some((one) => asText(one) === asText(typed))) return { list, first: null, why: `Choose one of these: ${choices.slice(0, 8).join(", ")}${choices.length > 8 ? ", …" : ""}.` };
+  return { list, first: best, why: "" };
+}
+
+/** Whether this place holds a name that a step makes, and no value. */
+export const isNamePlace = (held: Held): boolean => held.type === "name" && !held.plain;
+
+/** Whether the name here can also be a place in a value: `$order.total`. */
+export const takesPath = (key: string): boolean => key === "name" || key === "result" || /^\d+:result$/.test(key);
+
+/** What was typed as a name; `null` when it can not be one. */
+export const nameFrom = (typed: string, key: string): string | null => asName(typed, takesPath(key));
+
+/* -------------------------------------------------------------- writing it */
+
+/** The edit that writes a value, or takes it away with `null`. `text` is as the script writes it; what is `plain` is as it was typed. */
+export function editOf(ctx: Ctx, at: ValueAt, text: string | null): Edit {
+  const { script } = ctx;
+  const { step: id, key, path } = at;
+  const step = findStep(script, id);
+  if (!step) return otherEdit(script, at, text);
+  if (path && path.length > 0) {
+    const whole = inStep(ctx, step, key);
+    const next = whole && text !== null ? replaceTest(whole.text, path, asWritten(text)) : null;
+    return next === null ? refuse(whyNot(text ?? "") ?? "This can not stand here.") : setValue(script, id, key, next);
+  }
+  switch (key) {
+    case "note": return setNote(script, id, text);
+    case "title": return setTitle(script, id, text);
+    case "desc": return setDescription(script, id, text);
+    case "code": return replaceStep(script, id, text ?? "");
+    case "result": return setResult(script, id, text);
+    case "elseif": return addWay(script, id, "elseif", text ?? "");
+  }
+  const [, way, index] = /^(\d+):(?:result|name:(\d+))$/.exec(key) ?? [];
+  if (way !== undefined) return index === undefined ? setResult(script, id, text, Number(way)) : setWayName(script, id, Number(way), Number(index), text);
+  if (key === "name") return setName(script, id, text);
+  if (key === "error" || (key === "key" && step.kind !== "remember" && step.kind !== "forget")) return setName(script, id, text, key);
+  if (text === null) return removeValue(script, id, key);
+  return key.startsWith("named:") ? setNamed(script, id, key.slice(6), text) : setValue(script, id, key, text);
+}
+
+/** The same for a heading and for the start card of a part. */
+function otherEdit(script: Script, { step: id, key }: ValueAt, text: string | null): Edit {
+  const part = script.parts.find((one) => one.id === id);
+  if (!part) return key === "text" && itemOf(script, id)?.item.type === "section" ? setSection(script, id, text ?? "") : refuse(NO_STEP);
+  if (key === "name") return renamePart(script, id, text ?? "");
+  if (key === "note" && part.kind !== "main") return setNote(script, id, text);
+  if (key === "note") {
+    const [first] = part.list.items;
+    if (first?.type === "section") return (text ?? "").trim() === "" ? removeSection(script, first.id) : setSection(script, first.id, text!);
+    return addSection(script, { list: part.list.id, at: 0 }, text ?? "");
+  }
+  const index = Number(/^param:(\d+)$/.exec(key)?.[1] ?? NaN);
+  const names = part.params.map((param) => param.name);
+  if (Number.isNaN(index) || index > names.length) return refuse(NO_STEP);
+  if (text === null) return setParams(script, id, names.filter((_, place) => place !== index));
+  const name = asName(text);
+  if (!name) return refuse(BAD_NAME);
+  return index === names.length ? setParams(script, id, [...names, name]) : renameName(script, id, names[index], name);
+}

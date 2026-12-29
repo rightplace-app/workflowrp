@@ -1,0 +1,112 @@
+/**
+ * What was done, so that it can be taken back.
+ *
+ * An entry is one thing a person did, with its name. It keeps the moment before and the moment after:
+ * the text, what was chosen, and the steps that were not finished. The text and the ids alone are kept,
+ * not the steps that were read from it: with 2,000 steps and 200 entries that would fill the memory.
+ */
+import { withIds } from "../model/identity.ts";
+import { readScript } from "../model/read.ts";
+import type { List, Script } from "../model/types.ts";
+import type { Unfinished, Unsaved } from "./types.ts";
+
+/** A script in short: its text, and the ids in the order in which the reader finds what they belong to. */
+interface Memo { text: string; ids: string[] }
+
+export interface Moment {
+  memo: Memo;
+  part: string;
+  chosen: string[];
+  unfinished: Unfinished[];
+  unsaved: Unsaved[];
+}
+
+export interface Entry {
+  label: string;
+  /** `elsewhere`: somebody else changed the script. `code`: the person did, in the code view. */
+  by: "canvas" | "code" | "elsewhere";
+  before: Moment;
+  after: Moment;
+}
+
+export interface History { past: readonly Entry[]; future: readonly Entry[] }
+
+export const EMPTY: History = { past: [], future: [] };
+const MOST = 200;
+
+/** Every id, a block before what is in it. Two readings of the same text give the same order. */
+function idsOf(script: Script): string[] {
+  const ids: string[] = [];
+  const go = (list: List): void => {
+    for (const item of list.items) {
+      ids.push(item.id);
+      if (item.type !== "step") continue;
+      for (const way of item.ways) {
+        ids.push(way.id);
+        go(way.list);
+      }
+    }
+  };
+  for (const part of script.parts) {
+    ids.push(part.id);
+    go(part.list);
+  }
+  return ids;
+}
+
+const memos = new WeakMap<Script, Memo>();
+
+export function memoOf(script: Script): Memo {
+  let memo = memos.get(script);
+  if (!memo) memos.set(script, (memo = { text: script.text, ids: idsOf(script) }));
+  return memo;
+}
+
+/** The script again, with every step under the id it had. */
+export function recall(memo: Memo): Script {
+  const script = readScript(memo.text);
+  const now = idsOf(script);
+  const again = withIds(script, new Map(now.map((id, index) => [id, memo.ids[index] ?? id])));
+  memos.set(again, memo);
+  return again;
+}
+
+/** One more thing done. What was taken back before can not be done again after it. */
+export function added({ past }: History, entry: Entry): History {
+  const last = past.at(-1);
+  // Typing in the code comes letter by letter, and an agent writes many times. As long as the one goes on
+  // at one place, and nobody here did anything while the other was at work, it is one thing.
+  if (last && last.by === entry.by && (entry.by === "elsewhere" || (entry.by === "code" && last.after.memo.text === entry.before.memo.text && touches(last, entry)))) {
+    return { past: [...past.slice(0, -1), { ...entry, before: last.before }], future: [] };
+  }
+  return { past: [...past.slice(-(MOST - 1)), entry], future: [] };
+}
+
+/** Where two texts are not the same: how many letters are the same before and behind it. */
+function between(before: string, after: string): { start: number; end: number } {
+  const most = Math.min(before.length, after.length);
+  let start = 0;
+  while (start < most && before[start] === after[start]) start++;
+  let end = 0;
+  while (end < most - start && before[before.length - 1 - end] === after[after.length - 1 - end]) end++;
+  return { start, end };
+}
+
+function touches(last: Entry, entry: Entry): boolean {
+  const text = last.after.memo.text;
+  const [a, b] = [between(last.before.memo.text, text), between(text, entry.after.memo.text)];
+  // Both are told in the text between the two: what the first one wrote, and what the second one took away.
+  return b.start <= text.length - a.end && a.start <= text.length - b.end;
+}
+
+/** One entry back. The caller goes to its `before`. */
+export function back({ past, future }: History): { entry: Entry; history: History } | null {
+  const entry = past.at(-1);
+  return entry ? { entry, history: { past: past.slice(0, -1), future: [entry, ...future] } } : null;
+}
+
+/** One entry on. The caller goes to its `after`. */
+export function on({ past, future }: History): { entry: Entry; history: History } | null {
+  const [entry, ...rest] = future;
+  return entry ? { entry, history: { past: [...past, entry], future: rest } } : null;
+}

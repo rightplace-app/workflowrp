@@ -1,0 +1,101 @@
+/**
+ * The text of a step that was picked from the list, once the values it needs are there.
+ *
+ * It is not put together from pieces of text here. The shortest right statement is written, and each
+ * value goes into it through the same edit that writes it into a script. So quotes, brackets and the
+ * place of a value are decided in one place only, the model.
+ */
+import type { CatalogStep } from "../model/catalog.ts";
+import { addPart, addSection, asName, insert, remove, setNamed, setResult, setValue, wrap } from "../model/edit.ts";
+import type { WrapKind } from "../model/edit.ts";
+import { refuse } from "../model/edit-base.ts";
+import { draftFields } from "../model/fields.ts";
+import { follow } from "../model/identity.ts";
+import { readScript, readValue, stepsOf } from "../model/read.ts";
+import type { Ctx } from "../model/sentence.ts";
+import type { Edit, Script } from "../model/types.ts";
+import type { Unfinished } from "./types.ts";
+
+export const isWrap = (id: string): id is WrapKind => ["if", "for", "count", "while", "repeat", "group", "try", "together"].includes(id);
+
+/** What a step says before anything is filled in. */
+const START: Record<string, string> = {
+  set: "set $x as 0", default: "default $x as 0", think: "think\n  x\nendthink", emit: 'emit "x"', return: "return", break: "break", continue: "continue", import: 'import "x"',
+  ask: 'ask "x"', approve: 'approve "x"', remember: 'remember "x"\nendremember', forget: 'unremember "x"\nendunremember',
+};
+
+/** The keys of the values it still needs, in the order of the sentence. */
+export const missingIn = (entry: CatalogStep, values: Readonly<Record<string, string>>): string[] =>
+  draftFields(entry, values).filter((field) => field.required && field.text.trim() === "").map((field) => field.key);
+
+type Turn = (script: Script, id: string) => Edit;
+
+/** One edit after the other on a script of one step. */
+function through(start: string, turns: readonly Turn[]): { text: string } | { why: string } {
+  let script = readScript(start);
+  const { id } = stepsOf(script.parts[0].list)[0];
+  for (const turn of turns) {
+    const edit = turn(script, id);
+    if (!edit.ok) return { why: edit.why };
+    script = follow(script, readScript(edit.text), edit);
+  }
+  return { text: script.text };
+}
+
+/** The values by the keys of the catalog. A field calls the item of a loop its `name`. */
+function byCatalog(entry: CatalogStep, values: Readonly<Record<string, string>>): Record<string, string> {
+  const known = (key: string) => entry.values.some((one) => one.key === key);
+  return Object.fromEntries(Object.entries(values).filter(([, text]) => text.trim() !== "").map(([key, text]) => [key === "name" && !known("name") ? "item" : key === "0:cond" ? "cond" : key, text]));
+}
+
+/** The statement, or why it can not be written. */
+export function statementFor(entry: CatalogStep, values: Readonly<Record<string, string>>, result: string | null): { text: string } | { why: string } {
+  const given = byCatalog(entry, values);
+  const ending: Turn[] = result ? [(script, id) => setResult(script, id, result)] : [];
+  if (isWrap(entry.id)) {
+    const kind = entry.id;
+    // A block is put around a step, and the step is taken out again: an empty block has to look in a way the language can read.
+    const built = through("log 0\n", [(script, id) => wrap(script, [id], { kind, values: given }), (script, id) => remove(script, [id])]);
+    return "why" in built || ending.length === 0 ? built : through(built.text, ending);
+  }
+  const start = START[entry.id];
+  const keys = [...entry.values.map((one) => one.key), ...Object.keys(given)].filter((key, index, all) => given[key] !== undefined && all.indexOf(key) === index);
+  const args = keys.filter((key) => key.startsWith("arg:")).sort((a, b) => Number(a.slice(4)) - Number(b.slice(4)));
+  const turns = [...keys.filter((key) => !key.startsWith("arg:")), ...args].map((key): Turn => (script, id) => {
+    if (key === "name") return setResult(script, id, given[key]);
+    return key.startsWith("named:") ? setNamed(script, id, key.slice(6), given[key]) : setValue(script, id, key, given[key]);
+  });
+  return through(`${start ?? entry.id.replace(/^own:/, "")}\n`, [...turns, ...ending]);
+}
+
+/** The edit that puts a finished step where it was begun: new at its place, or around the steps it is to hold. */
+export function finishEdit(ctx: Ctx, draft: Unfinished): Edit {
+  const { script, catalog } = ctx;
+  const entry = catalog.byId.get(draft.entry);
+  if (!entry) return refuse("This step is not known any more. Nothing was changed.");
+  const { values, place, around, result } = draft;
+  switch (entry.adds) {
+    case "heading": return addSection(script, place, values.text ?? "");
+    case "function": return addPart(script, "def", values.name ?? "");
+    case "event": {
+      const event = readValue(values.event ?? "");
+      return addPart(script, "on", event?.type === "text" ? event.value : (values.event ?? ""));
+    }
+  }
+  if (around.length > 0 && isWrap(entry.id)) return wrap(script, around, { kind: entry.id, values: byCatalog(entry, values) });
+  const statement = statementFor(entry, values, result);
+  return "why" in statement ? refuse(statement.why) : insert(script, place, statement.text);
+}
+
+/** Whether steps can be put into a block of this kind at all. Its condition is asked for only when they can. */
+export function canWrap(ctx: Ctx, ids: readonly string[], kind: WrapKind): Edit {
+  const sample = { cond: "true", item: "$item", list: "[]", from: "1", to: "2", times: "2" };
+  return wrap(ctx.script, ids, { kind, values: sample });
+}
+
+/** The name for one item of a list: $orders gives $order, $order.lines gives $line, anything else $item. */
+export function itemNameFor(list: string): string {
+  const word = /([A-Za-z_]\w*)$/.exec(list.trim())?.[1] ?? "";
+  const one = word.replace(/ies$/, "y").replace(/(?<=ss|sh|ch|x)es$/, "").replace(/(?<=[^sui])s$/, "");
+  return one !== word && asName(one) ? one : "item";
+}
