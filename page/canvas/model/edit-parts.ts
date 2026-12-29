@@ -1,0 +1,169 @@
+/**
+ * Headings, functions and events: what stands in a list but is no step.
+ */
+import { finish, indentAt, NO_PLACE, read, refuse, unchanged } from "./edit-base.ts";
+import { insert, putIn, withInside, without } from "./edit-lines.ts";
+import { callsOf, counted, NO_PART, touchedBy } from "./edit-names.ts";
+import type { Spot, Use } from "./edit-names.ts";
+import { commentLines } from "./edit-notes.ts";
+import { asName, asText, BAD_NAME, isPlainName } from "./edit-text.ts";
+import { follow, itemOf, thingsOf } from "./identity.ts";
+import { textOf } from "./read.ts";
+import type { Edit, Item, Part, Place, Script, Section, Span } from "./types.ts";
+
+/* ---------------------------------------------------------------- headings */
+
+const NO_SECTION = "This heading is not in the script any more. Nothing was changed.";
+const NO_TEXT = "Write what the heading says first.";
+
+/** A heading at a place, with the empty line that makes it one. */
+export function addSection(script: Script, place: Place, text: string): Edit {
+  const lines = commentLines(text);
+  if (lines.length === 0) return refuse(NO_TEXT);
+  const edit = insert(script, place, lines.join(script.eol));
+  if (!edit.ok) return edit;
+  const known = new Set(thingsOf(script).map((thing) => thing.id));
+  const after = follow(script, read(edit.text), edit);
+  return { ...edit, made: thingsOf(after).filter((thing) => !known.has(thing.id)).map((thing) => thing.lines.from) };
+}
+
+function sectionOf(script: Script, id: string): Section | null {
+  const item = itemOf(script, id)?.item;
+  return item?.type === "section" ? item : null;
+}
+
+export function setSection(script: Script, id: string, text: string): Edit {
+  const section = sectionOf(script, id);
+  if (!section) return refuse(NO_SECTION);
+  const lines = commentLines(text);
+  if (lines.length === 0) return refuse(NO_TEXT);
+  const label = "Heading changed";
+  const wanted = lines.map((line) => line.slice(2)).join("\n");
+  if (wanted === section.text) return unchanged(script, label);
+  const { at } = thingsOf(script).find((thing) => thing.id === id)!;
+  const span: Span = { from: at, to: section.lines.from + textOf(script, section.lines).trimEnd().length };
+  return finish(script, { label, splices: [{ span, text: lines.join(script.eol + indentAt(script.text, at)) }], changed: [id], proof: (after) => sectionOf(after, id)?.text === wanted });
+}
+
+/** Takes a heading away. The steps below it stay. */
+export function removeSection(script: Script, id: string): Edit {
+  const found = itemOf(script, id);
+  if (found?.item.type !== "section") return refuse(NO_SECTION);
+  const { list, item } = found;
+  return finish(script, { label: "Heading deleted", splices: without(script.text, list.inside, [item.lines], list === script.parts[0].list ? null : script.eol), gone: [id] });
+}
+
+/* ------------------------------------------------------ functions, events */
+
+/** Plain words that are steps already. */
+const TAKEN = new Set(["log", "repeat"]);
+const WORD = { def: "Function", on: "Event" } as const;
+
+const partOf = (script: Script, id: string): (Part & { kind: "def" | "on"; nameSpan: Span }) | null =>
+  (script.parts.find((part) => part.id === id && part.kind !== "main") as (Part & { kind: "def" | "on"; nameSpan: Span }) | undefined) ?? null;
+
+/** Why a function or an event can not have this name; `null` when it can. */
+function whyNoName(script: Script, kind: "def" | "on", name: string): string | null {
+  if (name === "") return "A name is missing here.";
+  if (kind === "on") return null;
+  if (!isPlainName(name)) return BAD_NAME;
+  if (TAKEN.has(name.toLowerCase())) return `"${name}" is a step already.`;
+  return script.parts.some((part) => part.kind === "def" && part.name === name) ? `There is a function "${name}" already.` : null;
+}
+
+/** The names a function gets, or why they can not be that. */
+function inputsOf(typed: readonly string[]): string[] | string {
+  const names = typed.map((name) => asName(name));
+  if (names.some((name) => name === null)) return BAD_NAME;
+  const twice = names.find((name, index) => names.indexOf(name) !== index);
+  return twice ? `${twice} is there twice.` : (names as string[]);
+}
+
+/** What has to stay at the very top of a script: other files it takes in, and a `---` block. */
+const isTop = (script: Script, item: Item): boolean => item.type === "step" && (item.kind === "import" || (item.kind === "code" && script.text.startsWith("---", item.text.from)));
+
+/**
+ * A new function or event, still empty. It stands behind the last one in the main list; the first one
+ * stands above all steps, because a function has to be read before it is called.
+ */
+export function addPart(script: Script, kind: "def" | "on", name: string, params: readonly string[] = []): Edit {
+  const wanted = name.trim();
+  const why = whyNoName(script, kind, wanted);
+  if (why) return refuse(why);
+  const inputs = inputsOf(params);
+  if (typeof inputs === "string") return refuse(inputs);
+  if (kind === "on" && inputs.length > 0) return refuse("An event has no list of what it gets.");
+  const { id, items } = script.parts[0].list;
+  let at = items.reduce((last, item, index) => (item.type === "definition" ? index + 1 : last), 0);
+  while (at < items.length && isTop(script, items[at])) at++;
+  const head = kind === "def" ? ["def", wanted, ...inputs].join(" ") : `on ${asText(wanted)}`;
+  return putIn(script, { list: id, at }, [head, "", kind === "def" ? "enddef" : "endon", ""].join(script.eol), `${WORD[kind]} "${wanted}" added`);
+}
+
+/** Every place that calls the function or sends the event. */
+function callersOf(script: Script, part: Part): Spot[] {
+  const { calls, events } = callsOf(script);
+  return (part.kind === "def" ? calls : events).filter((spot) => spot.name === part.name);
+}
+
+/** The steps that call the function or send the event. */
+export function usesOfPart(script: Script, partId: string): Use[] {
+  const part = partOf(script, partId);
+  return part ? counted(callersOf(script, part)) : [];
+}
+
+/** Another name for a function with all its calls, or for an event with all steps that send it. `alone`: only here. */
+export function renamePart(script: Script, partId: string, name: string, options: { alone?: boolean } = {}): Edit {
+  const part = partOf(script, partId);
+  if (!part) return refuse(NO_PART);
+  const wanted = name.trim();
+  const label = `${WORD[part.kind]} "${part.name}" renamed to "${wanted}"`;
+  if (wanted === part.name) return unchanged(script, label);
+  const why = whyNoName(script, part.kind, wanted);
+  if (why) return refuse(why);
+  if (part.kind === "on" && !options.alone) {
+    if (script.parts.some((other) => other !== part && other.kind === "on" && other.name === part.name)) return refuse(`The script waits for "${part.name}" in several places. Nothing was changed.`);
+    if (script.parts.some((other) => other.kind === "on" && other.name === wanted) || callsOf(script).events.some((spot) => spot.name === wanted)) return refuse(`There is an event "${wanted}" already. The two would become one. Nothing was changed.`);
+  }
+  /** An event keeps its quotes. Without them it can be one word only. */
+  const written = (span: Span): string => {
+    const quote = textOf(script, span)[0];
+    if (part.kind === "def") return wanted;
+    if (quote === '"' || quote === "'" || quote === "`") return asText(wanted, quote);
+    return isPlainName(wanted) ? wanted : asText(wanted);
+  };
+  const spans = [part.nameSpan, ...(options.alone ? [] : callersOf(script, part).map((spot) => spot.span))];
+  const splices = spans.map((span) => ({ span, text: written(span) }));
+  const count = options.alone ? 0 : spans.length - 1;
+  const proof = (after: Script) => partOf(after, partId)?.name === wanted && (options.alone === true || callersOf(after, partOf(after, partId)!).length >= count);
+  return finish(script, { label, splices, changed: touchedBy(script, splices), proof });
+}
+
+/** What a function gets, in this order. The steps that call it stay as they are: `usesOfPart` tells which. */
+export function setParams(script: Script, partId: string, params: readonly string[]): Edit {
+  const part = partOf(script, partId);
+  if (!part) return refuse(NO_PART);
+  if (part.kind !== "def") return refuse("An event has no list of what it gets.");
+  const inputs = inputsOf(params);
+  if (typeof inputs === "string") return refuse(inputs);
+  const label = `Inputs of "${part.name}" changed`;
+  const names = (one: Part): string => one.params.map((param) => param.name + param.path).join(" ");
+  const wanted = inputs.join(" ");
+  if (names(part) === wanted) return unchanged(script, label);
+  const from = part.nameSpan.to;
+  const to = part.params.length > 0 ? part.params[part.params.length - 1].span.to : from;
+  return finish(script, { label, splices: [{ span: { from, to }, text: wanted === "" ? "" : ` ${wanted}` }], changed: [partId], proof: (after) => names(partOf(after, partId)!) === wanted });
+}
+
+/** Deletes a function or an event with its steps. While others still call it, `lose` has to say that this is meant. */
+export function removePart(script: Script, partId: string, options: { lose?: boolean } = {}): Edit {
+  const part = partOf(script, partId);
+  const found = itemOf(script, partId);
+  if (!part) return refuse(NO_PART);
+  if (!found) return refuse(NO_PLACE);
+  const gone = withInside(script, [part]);
+  const left = usesOfPart(script, partId).filter((use) => !gone.includes(use.id)).length;
+  if (left > 0 && !options.lose) return refuse(`${left === 1 ? "One step" : `${left} steps`} still ${part.kind === "def" ? (left === 1 ? "calls" : "call") : left === 1 ? "sends" : "send"} "${part.name}". Nothing was changed.`);
+  const splices = without(script.text, found.list.inside, [found.item.lines], found.list === script.parts[0].list ? null : script.eol);
+  return finish(script, { label: `${WORD[part.kind]} "${part.name}" deleted`, splices, gone });
+}
