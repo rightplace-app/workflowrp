@@ -94,7 +94,7 @@ export function putIn(script: Script, place: Place, lines: string, label: string
   const { text, eol } = script;
   let body = applySplices(lines, shifts(lines, 0, indent, list.indent));
   // An empty block holds an empty line at most. It makes room.
-  if (list.items.length === 0) return finish(script, { label, splices: [{ span: { from: behindMark(text, list.inside.from), to: list.inside.to }, text: body }] });
+  if (list.items.length === 0) return finish(script, { label, written: true, splices: [{ span: { from: behindMark(text, list.inside.from), to: list.inside.to }, text: body }] });
 
   const above = list.items[place.at - 1] as Item | undefined;
   const below = list.items[place.at] as Item | undefined;
@@ -109,13 +109,19 @@ export function putIn(script: Script, place: Place, lines: string, label: string
   const touches = last.type !== "step" && next.trim() !== "" && (below !== undefined || next.trimStart().startsWith("#"));
   if (touches) body += eol;
   else if (open) body = body.slice(0, body.length - eol.length);
-  return finish(script, { label, splices: [{ span: { from: at, to: at }, text: lead + body }] });
+  return finish(script, { label, written: true, splices: [{ span: { from: at, to: at }, text: lead + body }] });
 }
 
 /** The text as whole lines, without empty ones around it. */
 function tidy(text: string, eol: string): string {
   const kept = text.replace(/^\uFEFF/, "").replace(/\r?\n/g, eol).replace(/^(?:[ \t]*\r?\n)+/, "").trimEnd();
-  return kept.trim() === "" ? "" : kept + eol;
+  if (kept.trim() === "") return "";
+  // Marked from the middle of a line on: only the first line has lost its indentation.
+  const lines = kept + eol;
+  const [first, second] = read(lines).parts[0].list.items;
+  const next = first?.type === "step" && first.end && first.end.from > first.head.to ? first.end.from : second?.lines.from;
+  const indent = first && next !== undefined && indentAt(lines, first.lines.from) === "" ? indentAt(lines, next) : "";
+  return shifted(lines, indent, "");
 }
 
 function addedLabel(lines: string): string {

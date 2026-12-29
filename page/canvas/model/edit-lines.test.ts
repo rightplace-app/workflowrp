@@ -34,6 +34,24 @@ test("what is put in gets the indentation of its list, and texts over several li
   assert.equal(take(tabs, insert(tabs, { list: listOf(tabs, "if"), at: 0 }, "  log 0")).text, lines("if $a then", "\tlog 0", "\tlog 1", "endif"));
 });
 
+test("lines that were marked from the middle of a line on get their indentation back", () => {
+  const script = read("log 1", "if $a then", "  log 5", "endif");
+  const put = (text: string, at = main(1)) => take(script, insert(script, at, text)).text;
+  assert.equal(put("show 2\n    show 3\n    if $b then\n      show 4\n    endif"), lines("log 1", "show 2", "show 3", "if $b then", "  show 4", "endif", "if $a then", "  log 5", "endif"));
+  assert.equal(put("for $x in $l\n      show $x\n    endfor\n    show 3", { list: listOf(script, "if"), at: 1 }), lines("log 1", "if $a then", "  log 5", "  for $x in $l", "    show $x", "  endfor", "  show 3", "endif"));
+  assert.equal(put("set $x as [\n  1\n]\nshow 3"), lines("log 1", "set $x as [", "  1", "]", "show 3", "if $a then", "  log 5", "endif"));
+});
+
+test("steps with places that are still empty can be put in, others that the runner can not read are not made", () => {
+  const script = read("log 1", "set $a [1, 2]");
+  const after = take(script, insert(script, main(1), "if  then\nendif"));
+  assert.equal(after.text, lines("log 1", "if  then", "endif", "set $a [1, 2]"));
+  // What was wrong before may be moved and copied like all others.
+  const wrong = idOf(after, "set $a");
+  assert.equal(take(after, move(after, [wrong], main(0))).text, lines("set $a [1, 2]", "log 1", "if  then", "endif"));
+  take(after, duplicate(after, [wrong]));
+});
+
 test("a script with \\r\\n gets no other line breaks", () => {
   const script = readScript(lines("if $a then", "  log 1", "endif").replace(/\n/g, "\r\n"));
   const after = take(script, insert(script, { list: listOf(script, "if"), at: 1 }, "log 2\nlog 3"));
@@ -75,7 +93,7 @@ test("a step below a heading does not take the heading as its note", () => {
 test("a step behind then or in a lane of its own gets room for a second one", () => {
   const script = read("if $a then log 1 else log 2 # c");
   const after = take(script, insert(script, { list: listOf(script, "if"), at: 1 }, "log 3"));
-  assert.equal(after.text, lines("if $a then", "  log 1", "  log 3", "else", "  log 2 # c", "endif"));
+  assert.equal(after.text, lines("# c", "if $a then", "  log 1", "  log 3", "else", "  log 2", "endif"));
   for (const start of ["if", "log 1", "log 2"]) assert.equal(idOf(after, start), idOf(script, start));
   const lanes = read("together", "  log 1", "  log 2", "endtogether");
   assert.equal(

@@ -97,7 +97,9 @@ export interface Step {
   /**
    * How it is written, where the language has more than one way:
    * set: `set`, `assign` (`$x = 5`), `default`, `const`, `var` · call: `command`, `brackets` ·
-   * emit: `emit`, `trigger` · if: `block`, `inline` (`if … then …`), `iftrue`, `iffalse`.
+   * emit: `emit`, `trigger` · if: `block`, `inline` (`if … then …`), `iftrue`, `iffalse` ·
+   * repeat: `with` (`repeat 3 with … endwith`), `endrepeat` (many write it, but the language does not
+   * know it; `mendRepeat` in `edit-blocks.ts` writes it the right way) · try: `do`, `head`, `catch`.
    */
   form: string;
   slots: Slot[];
@@ -210,6 +212,11 @@ export type Edit =
       moved: { from: number; to: number }[];
       /** Where the new steps begin, for the selection. */
       made: number[];
+      /**
+       * After a name was changed or taken away: the old one, and the ids of the steps that still read it.
+       * Not there when nobody does. `renameName` gives the new name to them, too.
+       */
+      left?: { name: string; steps: string[] };
     }
   /** Nothing is written, and the person reads why. */
   | { ok: false; why: string };

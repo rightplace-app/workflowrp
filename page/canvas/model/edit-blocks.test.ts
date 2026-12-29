@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { addWay, moveWay, removeWay, unwrap, wrap } from "./edit-blocks.ts";
+import { addWay, mendRepeat, moveWay, removeWay, unwrap, wrap } from "./edit-blocks.ts";
 import type { Wrapping } from "./edit-blocks.ts";
+import { move, remove } from "./edit-lines.ts";
 import { idOf, lines, listOf, read, take, whyOf } from "./edit-testing.ts";
 import { findStep, readScript } from "./read.ts";
 
@@ -17,7 +18,10 @@ test("steps are put into every kind of block, and come out of it as they were", 
     [{ kind: "for", values: { item: "$x", list: "get 1", key: "i" } }, "for $x in (get 1) key $i", "endfor"],
     [{ kind: "count", values: { item: "$i", from: "1", to: "$n", by: "2" } }, "for $i from 1 to $n by 2", "endfor"],
     [{ kind: "while", values: { cond: "$a" } }, "while $a", "endwhile"],
-    [{ kind: "repeat", values: { times: "3" } }, "repeat 3", "endrepeat"],
+    [{ kind: "repeat", values: { times: "3" } }, "repeat 3 with", "endwith"],
+    [{ kind: "repeat", values: { times: "math.max 1 2" } }, "repeat (math.max 1 2) with", "endwith"],
+    [{ kind: "if", values: { cond: "math.max 1 2" } }, "if (math.max 1 2) then", "endif"],
+    [{ kind: "count", values: { item: "i", from: "f 1", to: "f 2", by: "f 3" } }, "for $i from (f 1) to (f 2) by f 3", "endfor"],
     [{ kind: "group" }, "do", "enddo"],
     [{ kind: "try" }, "do", "catch $error", "", "enddo"],
   ];
@@ -82,6 +86,81 @@ test("a block on one line and a lane that is one step are opened first", () => {
   assert.equal(take(lanes, unwrap(lanes, idOf(lanes, "if"))).text, lines("together", "  do", "    log 1", "    log 2", "  enddo", "  log 3", "endtogether"));
 });
 
+test("a block that would hold a step back is not put around it", () => {
+  const script = read("for $x in $l", "  if $x > 1 then", "    break", "  endif", "  return 1", "endfor", "forget $a", 'emit "done"', "do", "  return 2", "enddo");
+  const [loop, deep, forget, emit, group] = ["for", "if", "forget", "emit", "do"].map((start) => idOf(script, start));
+  const why = (id: string, kind: Wrapping["kind"]) => whyOf(wrap(script, [id], { kind, values: { times: "3", cond: "$a" } }));
+  for (const kind of ["group", "try", "together", "repeat"] as const) assert.match(why(loop, kind), /"return"/);
+  for (const kind of ["group", "try", "together"] as const) assert.match(why(forget, kind), /forgotten/);
+  for (const kind of ["try", "repeat"] as const) assert.match(why(deep, kind), /"break"/);
+  assert.match(why(emit, "repeat"), /event/);
+  // An "If" and a loop hold nothing back. A group holds its own "return" back already, a loop its own "break".
+  for (const [id, kind] of [[loop, "if"], [loop, "while"], [forget, "repeat"], [emit, "try"], [deep, "group"], [group, "try"], [group, "repeat"]] as const) {
+    take(script, wrap(script, [id], { kind, values: { times: "3", cond: "$a" } }));
+  }
+  const left = read("while $a", "  do", "    break", "  enddo", "endwhile");
+  assert.match(whyOf(addWay(left, idOf(left, "do"), "catch")), /"break"/);
+});
+
+test("what belongs to a block is not lost without a word when its steps are taken out", () => {
+  const why = (match: RegExp, ...all: string[]) => {
+    const script = read(...all);
+    const id = idOf(script, all[0].startsWith("@") || all[0].startsWith("#") ? all[1] : all[0]);
+    assert.match(whyOf(unwrap(script, id)), match);
+    take(script, unwrap(script, id, { lose: true }));
+  };
+  why(/\$sum/, "do into $sum", "  log 1", "enddo");
+  why(/\$sum/, "together", "  do into $sum", "    log 1", "  enddo", "endtogether");
+  why(/\$r/, "repeat 1 with $i into $r", "  log 1", "endwith");
+  why(/\$a/, "do $a", "  $a = 2", "enddo");
+  why(/@title/, '@title "Load"', "do", "  log 1", "enddo");
+  why(/@title/, "together", '  @title "Load"', "  do", "    log 1", "  enddo", "endtogether");
+  why(/comment/, "do # c", "  log 1", "enddo");
+  why(/comment/, "do", "  log 1", "enddo # c");
+  why(/comment/, "if $a then", "  log 1", "else # c", "endif");
+  why(/"return"/, "do", "  return 1", "enddo");
+  why(/forgotten/, "do", "  forget $a", "enddo");
+  why(/"break"/, "do", "  break", "catch $e", "enddo");
+  why(/event/, "repeat 3 with", '  emit "x"', "endwith");
+  // A comment above the block stays, as a heading, and those inside go with their steps.
+  const script = read("# Load", "do", "  # one", "  log 1 # c", "  # last", "enddo");
+  assert.equal(take(script, unwrap(script, idOf(script, "do"))).text, lines("# Load", "", "# one", "log 1 # c", "# last"));
+});
+
+test("a repeat that ends with endrepeat is written the way the language wants it", () => {
+  const mend = (...all: string[]) => {
+    const script = read(...all);
+    const id = idOf(script, "repeat");
+    const after = take(script, mendRepeat(script, id));
+    assert.deepEqual(after.problems, []);
+    assert.equal(findStep(after, id)?.kind, findStep(script, id)?.kind);
+    whyOf(mendRepeat(after, id));
+    return after.text;
+  };
+  assert.equal(mend("repeat 3 # c", "  log 1", "endrepeat # d"), lines("repeat 3 with # c", "  log 1", "endwith # d"));
+  assert.equal(mend("repeat f 1", "  log 1", "endrepeat"), lines("repeat (f 1) with", "  log 1", "endwith"));
+  assert.equal(mend("repeat 3 into $r", "  log 1", "endrepeat"), lines("repeat 3 into $r with", "  log 1", "endwith"));
+  assert.equal(mend("repeat 3 with $i", "  log 1", "endrepeat"), lines("repeat 3 with $i", "  log 1", "endwith"));
+  assert.equal(mend("repeat(3) with $i", "  log 1", "endrepeat"), lines("repeat(3) with $i", "  log 1", "endwith"));
+  const script = read("repeat 2 with", "  repeat 3", "    log 1", "  endrepeat", "endwith", "log 1");
+  assert.equal(take(script, mendRepeat(script, idOf(script, "repeat 3"))).text, lines("repeat 2 with", "  repeat 3 with", "    log 1", "  endwith", "endwith", "log 1"));
+  whyOf(mendRepeat(script, idOf(script, "repeat 2")));
+  whyOf(mendRepeat(script, idOf(script, "log 1", 1)));
+});
+
+test("a comment at the end of a one-line if speaks of the whole line and stays with the if", () => {
+  const script = read("# first", "if $s then log(1) else log(2) # Ann wants this", "log(3)");
+  const [one, two] = ["log(1)", "log(2)"].map((start) => idOf(script, start));
+  const note = lines("# first", "# Ann wants this", "if $s then", "  log(1)");
+  assert.equal(take(script, removeWay(script, idOf(script, "if"), 1)).text, `${note}endif\nlog(3)\n`);
+  assert.equal(take(script, remove(script, [two])).text, `${note}else\n\nendif\nlog(3)\n`);
+  const moved = take(script, move(script, [two], { list: script.parts[0].list.id, at: 2 }));
+  assert.equal(moved.text, `${note}else\n\nendif\nlog(3)\nlog(2)\n`);
+  assert.deepEqual([idOf(moved, "log(1)"), idOf(moved, "log(2)")], [one, two]);
+  const only = readScript("if $a then log 1 # c");
+  assert.equal(take(only, remove(only, [idOf(only, "log 1")])).text, "# c\nif $a then\n\nendif");
+});
+
 /* -------------------------------------------------------------------- ways */
 
 test("a way is added where it belongs", () => {
@@ -136,6 +215,8 @@ test("ways change places with everything in them", () => {
   assert.deepEqual([listOf(up, "if", 0), listOf(up, "if", 1)], [listOf(script, "if", 1), listOf(script, "if", 0)]);
   assert.equal(take(script, moveWay(script, id, 1, 2)).text, lines("if $a then", "  log 1", "elseif $c then", "  log 3", "elseif $b then", "  log 2", "  log 2", "else", "  log 4", "endif"));
   whyOf(moveWay(script, id, 3, 0));
+  const said = read("if $a then # one", "  log 1", "elseif $b then # two", "  log 2", "elseif $c then", "  log 3", "endif # end");
+  assert.equal(take(said, moveWay(said, idOf(said, "if"), 0, 2)).text, lines("if $b then # two", "  log 2", "elseif $c then", "  log 3", "elseif $a then # one", "  log 1", "endif # end"));
   const lanes = read("together", "  do", "    log 1", "  enddo", "", "  log 1", "endtogether");
   const swapped = take(lanes, moveWay(lanes, idOf(lanes, "together"), 0, 1));
   assert.equal(swapped.text, lines("together", "  log 1", "", "  do", "    log 1", "  enddo", "endtogether"));

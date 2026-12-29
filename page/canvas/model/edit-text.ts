@@ -4,7 +4,8 @@
  */
 import { childrenOf } from "./edit-condition.ts";
 import { readValue } from "./expr.ts";
-import { KEYWORDS, tokensOf } from "./tokens.ts";
+import { stopsOf } from "./runner.ts";
+import { KEYWORDS, plainTokens, tokensOf } from "./tokens.ts";
 import type { Expr } from "./types.ts";
 
 const ESCAPES: Record<string, string> = { "\n": "\\n", "\r": "\\r", "\t": "\\t" };
@@ -19,19 +20,53 @@ export function asText(value: string, quote: '"' | "'" | "`" = '"'): string {
   return quote + value.replace(/[\\\n\r\t"']/g, (letter) => ESCAPES[letter] ?? (letter === "\\" || letter === quote ? `\\${letter}` : letter)) + quote;
 }
 
+/**
+ * A typed value as it is written into the script: without blanks around it, and on one line where the
+ * language wants that. A list, an object and a text keep their lines, round brackets can not have any.
+ */
+export function asWritten(typed: string): string {
+  const text = typed.trim();
+  const tokens = text.includes("\n") ? plainTokens(text, 0, text.length) : null;
+  if (!tokens || tokens.some((token) => token.kind === "comment")) return text;
+  /** For each open bracket whether lines may stand in it. */
+  const open: boolean[] = [];
+  let out = "";
+  let at = 0;
+  tokens.forEach((token, index) => {
+    const before = tokens[index - 1];
+    if (token.kind === "sign" && "([{$(".includes(token.word)) open.push(token.word === "{" || (token.word === "[" && !(before && before.to === token.from && (["name", "text"].includes(before.kind) || ")]".includes(before.word)))));
+    else if (token.kind === "sign" && ")]}".includes(token.word)) open.pop();
+    if (token.kind !== "line" || open.length === 0 || before.kind === "line") return;
+    const next = tokens.slice(index).find((one) => one.kind !== "line")!;
+    const [opens, ends] = [before.kind === "sign" && "([{$(,:".includes(before.word), next.kind === "sign" && ")]},".includes(next.word)];
+    if (open.at(-1) && (opens || ends)) return;
+    out += text.slice(at, before.to) + ((opens && !",:".includes(before.word)) || ends ? "" : " ");
+    at = next.from;
+  });
+  return out + text.slice(at);
+}
+
 export type ValueKind = "text" | "number" | "name" | "flag" | "empty" | "list" | "object" | "formula";
 export interface Guess { kind: ValueKind; /** As it would stand in the script. */ text: string }
 
 /** What typed letters can stand for, the best first. It is always also a text, so nothing typed is ever useless. */
 export function guess(typed: string): Guess[] {
-  const raw = typed.trim();
+  const raw = asWritten(typed);
   const expr = readValue(raw);
   if (expr?.type === "text") return [{ kind: "text", text: raw }, { kind: "text", text: asText(typed) }];
   const text: Guess = { kind: "text", text: asText(typed) };
   // A word without quotes would call a function of that name: `[draft]` is what a person calls a text.
-  if (!expr || hasWord(expr)) return [text];
+  if (!expr || hasWord(expr) || whyNot(raw) !== null) return [text];
   switch (expr.type) {
-    case "number": case "name": case "flag": case "list": case "object":
+    case "number": {
+      const digits = raw.replace(/^-|\./g, "");
+      // A telephone number, the number of an account: as a number it would lose letters.
+      if (digits.length > 15 && !raw.includes(".")) return [text];
+      return digits.length > 16 || /^-?0\d/.test(raw) ? [text, { kind: "number", text: raw }] : [{ kind: "number", text: raw }, text];
+    }
+    case "name":
+      return /^\$\d/.test(raw) ? [text, { kind: "name", text: raw }] : [{ kind: "name", text: raw }, text]; // `$100` is an amount
+    case "flag": case "list": case "object":
       return [{ kind: expr.type, text: raw }, text];
     case "empty":
       return [text, { kind: "empty", text: raw }];
@@ -71,9 +106,13 @@ const QUOTES = "A text needs quotes around it.";
 
 /** Why this is not one value, in one sentence; `null` when it is one. */
 export function whyNot(typed: string): string | null {
-  const text = typed.trim();
+  const text = asWritten(typed);
   if (text === "") return "A value is missing here.";
-  if (readValue(text)) return null;
+  if (readValue(text)) {
+    const twice = tokensOf(text).find((token) => token.kind === "number" && token.word !== "");
+    if (twice) return `"${text.slice(twice.from, twice.to)}" is a number and a word behind it for the language. Write the number in digits, or put quotes around it.`;
+    return stopsOf(`$x = ${text}`)[0]?.why ?? null;
+  }
   const tokens = tokensOf(text);
   const closing = new Set(tokens.map((token) => token.mate));
   for (const [index, token] of tokens.entries()) {

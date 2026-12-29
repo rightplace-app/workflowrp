@@ -4,7 +4,7 @@
  * comes from the description of the modules; how it is said comes from `words.ts`.
  */
 import type { Step } from "./types.ts";
-import { MODULES, parseTemplate, STEP_WORDS } from "./words.ts";
+import { isBuiltIn, MODULES, parseTemplate, STEP_WORDS } from "./words.ts";
 import type { StepWords, ValueWords } from "./words.ts";
 
 export type ValueType = "any" | "text" | "number" | "flag" | "list" | "object" | "name" | "condition" | "date";
@@ -28,6 +28,8 @@ export interface CatalogValue {
   example?: string;
   /** What is taken when nothing is written; the bare value, as in `choices`. */
   default?: string;
+  /** The language takes it as it is written: a text in quotes, or what else its `type` says, but no name and no calculation. */
+  written?: true;
 }
 
 export interface CatalogStep {
@@ -88,6 +90,7 @@ type Value = Omit<CatalogValue, "required"> & { required?: boolean };
 const value = (key: string, label: string, type: ValueType, help: string, more: Partial<Value> = {}): Value => ({ key, label, type, help, ...more });
 const maybe = { required: false } as const;
 const asked = { required: false, offered: true } as const;
+const fixed = { written: true } as const;
 
 const ITEM = "The name the steps inside use for it";
 
@@ -97,26 +100,26 @@ type CoreStep = Omit<CatalogStep, "id" | "verb" | "module" | "group" | "words" |
 const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
   ["Values", {
     set: {
-      name: "Set a value", icon: "Variable", sentence: "*Set* {name} to {value}[, or to {fallback} if that is empty]", help: "Gives a name to a value, or a new value to a name.",
+      name: "Set a value", icon: "Variable", sentence: "*Set* {name} to {value}[, or to {fallback} if that is nothing or an empty text]", help: "Gives a name to a value, or a new value to a name.",
       words: "variable name = let var const assign store formula calculate",
-      values: [value("name", "Name", "name", "How the other steps call the value", { example: "$total" }), value("value", "Value", "any", "A text, a number, a list, another name or a formula", { example: "0" }), value("fallback", "If empty", "any", "What to take when the value is empty", maybe)],
+      values: [value("name", "Name", "name", "How the other steps call the value", { example: "$total" }), value("value", "Value", "any", "A text, a number, a list, another name or a formula", { example: "0" }), value("fallback", "If empty", "any", "What to take when the value is nothing or an empty text. No, 0 and an empty list are kept", maybe)],
     },
     default: {
-      name: "Set, only if empty", icon: "Variable", sentence: "*Set* {name} to {value} if it is empty", help: "Gives a value to a name that has none yet. A name that holds something keeps it.",
+      name: "Set, only if empty", icon: "Variable", sentence: "*Set* {name} to {value} if it is nothing or an empty text", help: "Gives a value to a name that has none yet. A name that holds something keeps it, also when that is no, 0 or an empty list.",
       words: "default variable unless missing",
       values: [value("name", "Name", "name", "The name that may be empty", { example: "$rate" }), value("value", "Value", "any", "What it holds when it was empty", { example: "0.1" })],
     },
     remember: {
       name: "Remember", icon: "Bookmark", sentence: "*Remember* {key}[: {text}]", help: "Keeps a text under a name, for the model.", words: "memory store keep save",
-      values: [value("key", "Name", "text", "Under which name it is kept", { example: "\"tax rate\"" }), value("text", "Text", "text", "What is kept", asked)],
+      values: [value("key", "Name", "text", "Under which name it is kept", { ...fixed, example: "\"tax rate\"" }), value("text", "Text", "text", "What is kept", { ...asked, ...fixed })],
     },
-    forget: { name: "Forget", icon: "Bookmark", sentence: "*Forget* {key}", help: "Removes what was remembered under a name.", words: "unremember memory remove delete", values: [value("key", "Name", "text", "The name it was kept under", { example: "\"tax rate\"" })] },
+    forget: { name: "Forget", icon: "Bookmark", sentence: "*Forget* {key}", help: "Removes what was remembered under a name.", words: "unremember memory remove delete", values: [value("key", "Name", "text", "The name it was kept under", { ...fixed, example: "\"tax rate\"" })] },
   }],
   ["Decide", {
     if: {
       name: "If", icon: "GitBranch", sentence: "*If* {cond}", help: "Does steps only when something is true, and other steps when it is not.", block: true,
       words: "else otherwise elseif when then decide choose condition case switch branch check",
-      values: [value("cond", "Condition", "condition", "What has to be true", { example: "$count > 0" })],
+      values: [value("cond", "Condition", "condition", "What has to be true. A name alone counts as yes, unless it is no, 0, nothing, an empty text or an empty list", { example: "$count > 0" })],
     },
   }],
   ["Repeat", {
@@ -126,15 +129,15 @@ const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
     },
     count: {
       name: "Count from one number to another", icon: "Repeat", sentence: "*Count* {item} from {from} to {to}[, by {by}]", help: "Does the same steps for each number. The last number is one of them.", block: true, words: "for loop repeat range numbers",
-      values: [value("item", "Number", "name", ITEM, { example: "$i" }), value("from", "From", "number", "The first number", { example: "1" }), value("to", "To", "number", "The last number", { example: "10" }), value("by", "By", "number", "How far it is from one number to the next. Left empty: 1", { ...maybe, example: "2" })],
+      values: [value("item", "Number", "name", ITEM, { example: "$i" }), value("from", "From", "number", "The first number", { example: "1" }), value("to", "To", "number", "The last number", { example: "10" }), value("by", "By", "number", "How far it is from one number to the next. Left empty: 1, or -1 when it counts down", { ...maybe, example: "2" })],
     },
     repeat: {
-      name: "Repeat a number of times", icon: "Repeat", sentence: "*Repeat* {times} times/time", help: "Does the same steps several times.", block: true, words: "loop again for",
+      name: "Repeat a number of times", icon: "Repeat", sentence: "*Repeat* {times} times/time", help: "Does the same steps several times.", block: true, words: "loop again for", result: "result", returns: "What the last round gives",
       values: [value("times", "Times", "number", "How many times", { example: "3" })],
     },
     while: {
       name: "Repeat while", icon: "Repeat", sentence: "*Repeat while* {cond}", help: "Does the same steps again and again, as long as something is true.", block: true, words: "loop until as long",
-      values: [value("cond", "Condition", "condition", "What has to be true for one more round", { example: "$left > 0" })],
+      values: [value("cond", "Condition", "condition", "What has to be true for one more round. A name alone counts as yes, unless it is no, 0, nothing, an empty text or an empty list", { example: "$left > 0" })],
     },
   }],
   ["Together", {
@@ -148,15 +151,15 @@ const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
   ["People and model", {
     ask: {
       name: "Ask a person", icon: "MessageCircleQuestion", sentence: "*Ask* {question}[, choose from {choices}][, {default} if there is no answer]", help: "Asks a question and waits for the answer.", words: "question input prompt human", result: "answer", returns: "The answer",
-      values: [value("question", "Question", "text", "What the person reads", { example: "\"Send 3 invoices?\"" }), value("choices", "Choices", "list", "The answers to choose from", { ...maybe, example: "[\"Yes\", \"No\"]" }), value("default", "Default", "any", "The answer when none is given", maybe)],
+      values: [value("question", "Question", "text", "What the person reads", { ...fixed, example: "\"Send 3 invoices?\"" }), value("choices", "Choices", "list", "The answers to choose from", { ...maybe, ...fixed, example: "[\"Yes\", \"No\"]" }), value("default", "Default", "text", "The answer when none is given", { ...maybe, ...fixed, example: "\"No\"" })],
     },
     approve: {
-      name: "Wait for approval", icon: "UserCheck", sentence: "*Wait* for approval {question}[: {detail}]", help: "Waits until a person allows it.", words: "approve allow confirm permission human", result: "allowed", returns: "Yes or no",
-      values: [value("question", "Question", "text", "What the person allows", { example: "\"Send 3 invoices\"" }), value("detail", "Detail", "text", "What helps to decide", maybe)],
+      name: "Wait for approval", icon: "UserCheck", sentence: "*Wait* for approval {question}[: {detail}]", help: "Waits until a person allows it.", words: "approve allow confirm permission human",
+      values: [value("question", "Question", "text", "What the person allows", { ...fixed, example: "\"Send 3 invoices\"" }), value("detail", "Detail", "text", "What helps to decide", { ...maybe, ...fixed })],
     },
     think: {
       name: "Ask the model", icon: "Sparkles", sentence: "*Ask* the model[ {model}]: {text}", help: "Gives an instruction to the AI model and takes its answer.", words: "think ai llm prompt claude gpt generate summarize write", result: "answer", returns: "The answer of the model",
-      values: [value("text", "Instruction", "text", "What the model should do, in your words", { example: "Write one friendly sentence about the day" }), value("model", "Model", "text", "Left empty: the model that is set for the workflow", maybe), value("memory", "Memory", "text", "The name of a memory the model may use", maybe), value("fallback", "Second model", "text", "The model to take when the first one does not answer", maybe)],
+      values: [value("text", "Instruction", "text", "What the model should do, in your words", { example: "Write one friendly sentence about the day" }), value("model", "Model", "text", "Left empty: the model that is set for the workflow", { ...maybe, ...fixed, example: "\"fast\"" }), value("memory", "Memory", "text", "The name of a memory the model may use", { ...maybe, ...fixed, example: "\"orders\"" }), value("fallback", "Second model", "text", "The model to take when the first one does not answer", { ...maybe, ...fixed, example: "\"fast\"" })],
     },
   }],
   ["Messages", {
@@ -166,7 +169,7 @@ const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
     },
     emit: {
       name: "Send an event", icon: "Zap", sentence: "*Send* the event {event}[ with {all}]", help: "Starts everything that waits for this event.", words: "emit trigger fire signal notify",
-      values: [value("event", "Event", "text", "The name of the event", { example: "\"orders.invoiced\"" }), value("arg:0", "Value", "any", "What goes along with the event", { ...maybe, example: "$summary" })], many: { key: "arg", min: 0, label: "Values" },
+      values: [value("event", "Event", "text", "The name of the event", { ...fixed, example: "\"orders.invoiced\"" }), value("arg:0", "Value", "any", "What goes along with the event", { ...maybe, example: "$summary" })], many: { key: "arg", min: 0, label: "Values" },
     },
   }],
   ["Finish", {
@@ -180,10 +183,10 @@ const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
   }],
   ["Parts", {
     def: { name: "New function", icon: "SquareFunction", sentence: "*New function* {name}", help: "Steps under one name, to use in several places.", words: "def define part subroutine reuse", adds: "function", values: [value("name", "Name", "name", "Letters, digits and _, no spaces", { example: "makeInvoice" })] },
-    on: { name: "New event", icon: "Zap", sentence: "*New event* {event}", help: "Steps that run each time an event is sent.", words: "on when handler listen part happens", adds: "event", values: [value("event", "Event", "text", "The name of the event", { example: "\"orders.invoiced\"" })] },
+    on: { name: "New event", icon: "Zap", sentence: "*New event* {event}", help: "Steps that run each time an event is sent.", words: "on when handler listen part happens", adds: "event", values: [value("event", "Event", "text", "The name of the event", { ...fixed, example: "\"orders.invoiced\"" })] },
     import: {
       name: "Use another file", icon: "PackageOpen", sentence: "*Use* {path}[ as {alias}]", help: "Takes in the functions of another file.", words: "import include require module library",
-      values: [value("path", "File", "text", "The file to take in", { example: "\"prices\"" }), value("alias", "Name here", "name", "The name in front of its functions", { ...asked, example: "prices" })],
+      values: [value("path", "File", "text", "The file to take in", { ...fixed, example: "\"prices\"" }), value("alias", "Name here", "name", "The name in front of its functions", { ...asked, example: "prices" })],
     },
   }],
 ];
@@ -213,9 +216,10 @@ function inOrder(names: string[], order: string[]): string[] {
   return names.sort((a, b) => (place.get(a) ?? order.length) - (place.get(b) ?? order.length));
 }
 
-/** The catalog together with the functions of this workflow. Their values have the names the function gives them, and their `id` begins with "own:", for a function may be called `count` or `group`. */
+/** The catalog together with the functions of this workflow. Their values have the names the function gives them, and their `id` begins with "own:", for a function may be called `count` or `group`. Of two with one name the later one counts, and one with the name of a step of the language can not be called. */
 export function withFunctions(catalog: Catalog, functions: readonly { name: string; params: readonly string[]; help?: string }[]): Catalog {
-  const own = functions.map(({ name, params, help }): CatalogStep => ({
+  const reached = functions.filter(({ name }, at) => !isBuiltIn(name) && functions.findLastIndex((one) => one.name === name) === at);
+  const own = reached.map(({ name, params, help }): CatalogStep => ({
     id: `own:${name}`, name, verb: name, module: "own", group: "Your functions", icon: "SquareFunction", help: help || "A function of this workflow.", words: ["function"],
     sentence: [`*${name}*`, ...params.map((_, i) => `{${i}}`)].join(" "), gives: true, result: "result",
     values: params.map((param, i) => ({ key: `arg:${i}`, label: param.replace(/^\$/, ""), type: "any", required: true, help: "" })),

@@ -55,8 +55,11 @@ export function removeSection(script: Script, id: string): Edit {
 
 /* ------------------------------------------------------ functions, events */
 
-/** Plain words that are steps already. */
-const TAKEN = new Set(["log", "repeat"]);
+/** Steps of the language itself. A function with one of these names would take their place in the whole workflow. */
+const TAKEN = new Set(
+  ("log say type getType obj print wait add subtract multiply divide clear range array keys values entries merge clone get empty isNull isDefined " +
+    "toNumber toString toBoolean repeat has fallback forget").toLowerCase().split(" "),
+);
 const WORD = { def: "Function", on: "Event" } as const;
 
 const partOf = (script: Script, id: string): (Part & { kind: "def" | "on"; nameSpan: Span }) | null =>
@@ -82,10 +85,31 @@ function inputsOf(typed: readonly string[]): string[] | string {
 /** What has to stay at the very top of a script: other files it takes in, and a `---` block. */
 const isTop = (script: Script, item: Item): boolean => item.type === "step" && (item.kind === "import" || (item.kind === "code" && script.text.startsWith("---", item.text.from)));
 
+/** Behind that, and behind the heading that says what the script is for. */
+function topOf(script: Script, items: readonly Item[]): number {
+  let at = items[0]?.type === "section" ? 1 : 0;
+  for (let index = 0; index < items.length && (items[index].type === "section" || isTop(script, items[index])); index++) if (items[index].type !== "section") at = index + 1;
+  return at;
+}
+
 /**
- * A new function or event, still empty. It stands behind the last one in the main list; the first one
- * stands above all steps, because a function has to be read before it is called.
+ * Where a new part stands in the main list. The language knows a function and an event from their line
+ * on, so it comes behind the last one of its kind, or above all steps; but always above the first step
+ * that calls it already.
  */
+function placeOfNew(script: Script, kind: "def" | "on", name: string): number {
+  const { items } = script.parts[0].list;
+  const { calls, events } = callsOf(script);
+  const callers = (kind === "def" ? calls : events).filter((spot) => spot.name === name).map((spot) => spot.span.from);
+  const first = items.findIndex((item) => item.type === "step" && callers.some((at) => item.lines.from <= at && at < item.lines.to));
+  const kindOf = (item: Item) => (item.type === "definition" ? script.parts.find((part) => part.id === item.part)?.kind : null);
+  const open = items.slice(0, first < 0 ? items.length : first);
+  const own = open.findLastIndex((item) => kindOf(item) === kind);
+  const other = kind === "on" && own < 0 ? open.findLastIndex((item) => kindOf(item) === "def") : -1;
+  return Math.max(own, other) + 1 || topOf(script, open);
+}
+
+/** A new function or event, still empty. */
 export function addPart(script: Script, kind: "def" | "on", name: string, params: readonly string[] = []): Edit {
   const wanted = name.trim();
   const why = whyNoName(script, kind, wanted);
@@ -93,11 +117,9 @@ export function addPart(script: Script, kind: "def" | "on", name: string, params
   const inputs = inputsOf(params);
   if (typeof inputs === "string") return refuse(inputs);
   if (kind === "on" && inputs.length > 0) return refuse("An event has no list of what it gets.");
-  const { id, items } = script.parts[0].list;
-  let at = items.reduce((last, item, index) => (item.type === "definition" ? index + 1 : last), 0);
-  while (at < items.length && isTop(script, items[at])) at++;
+  const place = { list: script.parts[0].list.id, at: placeOfNew(script, kind, wanted) };
   const head = kind === "def" ? ["def", wanted, ...inputs].join(" ") : `on ${asText(wanted)}`;
-  return putIn(script, { list: id, at }, [head, "", kind === "def" ? "enddef" : "endon", ""].join(script.eol), `${WORD[kind]} "${wanted}" added`);
+  return putIn(script, place, [head, "", kind === "def" ? "enddef" : "endon", ""].join(script.eol), `${WORD[kind]} "${wanted}" added`);
 }
 
 /** Every place that calls the function or sends the event. */

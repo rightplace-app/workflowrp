@@ -5,7 +5,7 @@
  * without a "do" around it. Neither has a place for a second step, a comment or an `@` line. Before one
  * of these is written, the line becomes a block. The steps keep their identity.
  */
-import { finish, indentAt, lineEnd, lineStart, NO_STEP, refuse, shifts, unchanged } from "./edit-base.ts";
+import { behindMark, finish, indentAt, lineEnd, lineStart, NO_STEP, refuse, shifts, unchanged } from "./edit-base.ts";
 import type { Turn } from "./edit-base.ts";
 import { itemOf, thingsOf } from "./identity.ts";
 import { listsOf, placeOfStep } from "./read.ts";
@@ -28,8 +28,12 @@ export function around(script: Script, lines: Span, indent: string, inner: strin
 /** Between the line that opens a block and the line that closes it. */
 export const insideOf = (text: string, step: Step): Span => ({ from: lineEnd(text, step.head.to), to: lineStart(text, step.end!.from) });
 
-/** Gives every step behind `then` or `else` a line of its own. The step itself has to begin its line. */
-export function expand(script: Script, stepId: string): Edit {
+/**
+ * Gives every step behind `then` or `else` a line of its own. The step itself has to begin its line. A
+ * comment at the end of the line speaks of the whole line, so it becomes the note of the "If"; with
+ * `leaves` the "If" goes away afterwards, and the comment stays with the last step.
+ */
+export function expand(script: Script, stepId: string, leaves = false): Edit {
   const step = placeOfStep(script, stepId)?.step;
   if (!step) return refuse(NO_STEP);
   const label = "If written on several lines";
@@ -49,8 +53,12 @@ export function expand(script: Script, stepId: string): Edit {
     if (oneLine && index > 0) splices.push({ span: { from: step.ways[index - 1].lines.to, to: way.head.from }, text: eol + outer });
     splices.push({ span: { from: way.head.to, to: from }, text: eol + inner });
   });
-  // A comment at the end of the line stays where it is, behind the last step.
   const to = step.lines.to;
+  const tail = oneLine && !leaves ? /^([ \t]*)(#[^\r\n]*)/.exec(text.slice(step.text.to)) : null;
+  if (tail) {
+    const at = step.note ? lineEnd(text, step.note.span.to) : behindMark(text, step.lines.from);
+    splices.push({ span: { from: at, to: at }, text: `${outer}${tail[2]}${eol}` }, { span: { from: step.text.to, to: step.text.to + tail[0].length }, text: "" });
+  }
   if (oneLine) splices.push({ span: { from: to, to }, text: text[to - 1] === "\n" ? `${outer}endif${eol}` : `${eol}${outer}endif` });
   return finish(script, { label, splices, changed });
 }

@@ -73,8 +73,17 @@ test("A8: changing one number keeps the brackets and the signs", () => {
   assert.equal(replaceTest("($a  >  1)and not $b", [0, 0, 0], "$order.total"), "($order.total  >  1)and not $b");
 });
 
-test("brackets are added where the meaning needs them, and only there", () => {
-  assert.equal(addTest("$a > 1 && $b > 1", [], "or", "$c"), "$a > 1 && $b > 1 || $c");
+test("brackets are added where the meaning needs them, and where \"and\" would stand beside \"or\"", () => {
+  assert.equal(addTest("$a > 1 && $b > 1", [], "or", "$c"), "($a > 1 && $b > 1) || $c");
+  assert.equal(addTest("$a or $b", [1], "and", "$d"), "$a or ($b and $d)");
+  assert.equal(addGroup("$a or $b", [1], "and", "$d"), "$a or ($b and ($d))");
+  assert.equal(moveTest("$a or ($b and $c)", [1, 0], [0], "after"), "$a or ($b and $c)");
+  assert.equal(moveTest("$a or ($b and $c)", [1, 0, 0], [0], "after"), "$a or $b or ($c)");
+  assert.equal(replaceTest("$a or $b", [1], "$c and $d"), "$a or ($c and $d)");
+  assert.equal(setJoin("$a or $b or $c", [0], "and"), "($a and $b) or $c");
+  // What somebody wrote without them is not written anew.
+  assert.equal(addTest("$a and $b or $c", [], "or", "$d"), "$a and $b or $c or $d");
+  assert.equal(replaceTest("$a and $b or $c", [0, 1], "$d"), "$a and $d or $c");
   assert.equal(addTest("$a or $b", [], "and", "$c"), "($a or $b) and $c");
   assert.equal(addTest("$a and $b", [1], "or", "$c"), "$a and ($b or $c)");
   assert.equal(addTest("$a and $b", [], "and", "$c or $d"), "$a and $b and ($c or $d)");
@@ -84,10 +93,10 @@ test("brackets are added where the meaning needs them, and only there", () => {
 });
 
 test("the writing is taken from the condition", () => {
-  assert.equal(addTest("$a AND $b", [], "or", "$c"), "$a AND $b OR $c");
-  assert.equal(addTest("$a || $b", [1], "and", "$c"), "$a || $b && $c");
+  assert.equal(addTest("$a AND $b", [], "or", "$c"), "($a AND $b) OR $c");
+  assert.equal(addTest("$a || $b", [1], "and", "$c"), "$a || ($b && $c)");
   assert.equal(addTest("$a", [], "and", "$b"), "$a and $b");
-  assert.equal(addGroup("$a && $b", [], "or", "$c > 1"), "$a && $b || ($c > 1)");
+  assert.equal(addGroup("$a && $b", [], "or", "$c > 1"), "($a && $b) || ($c > 1)");
   assert.equal(setJoin("$a && $b && $c", [], "or"), "$a || $b || $c");
   assert.equal(setJoin("$a and ($b or $c)", [1], "and"), "$a and ($b and $c)");
 });

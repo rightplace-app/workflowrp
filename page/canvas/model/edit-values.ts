@@ -1,121 +1,29 @@
 /**
- * The values of a step, the names it makes and the condition of a way.
+ * The values of a step and the condition of a way. The names it makes are in `edit-results.ts`.
  *
  * A value can be written in more than one way: as it is, in brackets, or with the whole call in
  * brackets. `math.add $a ($b + 1)` is right, `math.add ($b + 1) $a` is not and becomes
  * `math.add(($b + 1), $a)`. Which one it has to be is not worked out by rules here: each way is read,
- * and the first that says what was asked for, and nothing else, is taken.
+ * and the first that says what was asked for, and nothing else, and that the runner can read, is taken
+ * (`edit-write.ts`).
  */
-import { called, finish, indentAt, NO_STEP, refuse, trial, unchanged } from "./edit-base.ts";
+import { argsFrom, argsOf, argsTo, bracketsOf, isArg, takesArgs } from "./edit-args.ts";
+import type { Arg } from "./edit-args.ts";
+import { called, finish, indentAt, NO_STEP, refuse, unchanged } from "./edit-base.ts";
 import type { Trial } from "./edit-base.ts";
-import { asName, BAD_NAME, isPlainName, whyNot } from "./edit-text.ts";
+import { asName, asWritten, BAD_NAME, isPlainName, whyNot } from "./edit-text.ts";
+import { at, bare, both, CANNOT, fill, labelOf, nameOf, write } from "./edit-write.ts";
+import type { Said } from "./edit-write.ts";
 import { readValue } from "./expr.ts";
 import { findStep, textOf } from "./read.ts";
-import { plainTokens } from "./tokens.ts";
-import type { Edit, NameRef, Script, Span, Splice, Step } from "./types.ts";
+import type { Edit, Script, Span, Splice, Step } from "./types.ts";
 
-const CANNOT = "This can not be written here in a way the language understands. Nothing was changed.";
+export { setName, setResult, setWayName } from "./edit-results.ts";
+export type { NamePlace } from "./edit-results.ts";
+
 const NO_VALUE = "This step has no place for this value.";
 
-/* ------------------------------------------------------------ what it says */
-
-type Said = [name: string, text: string];
-
-/** Everything a statement says, so that two ways to write it can be compared. */
-interface Saying {
-  values: Said[];
-  result: string;
-  makes: string[];
-  /** Kind, condition, result, names, number of steps. */
-  ways: string[][];
-}
-
-/** A value without the brackets around it. */
-function bare(text: string): string {
-  let expr = readValue(text);
-  while (expr?.type === "group") expr = expr.inner;
-  return expr ? text.slice(expr.span.from, expr.span.to) : text.trim();
-}
-
-const nameOf = (ref: NameRef | null): string => (ref ? ref.name + ref.path : "");
-/** Values of a call are told apart by their order, all others by their key. */
-const labelOf = (key: string): string => (key.startsWith("arg:") ? "" : key.startsWith("named:") ? key.replace(/#\d+$/, "") : key);
-
-function sayingOf(step: Step, say: (span: Span) => string): Saying {
-  return {
-    values: step.slots.map((slot) => [labelOf(slot.key), say(slot.span)]),
-    result: nameOf(step.result),
-    makes: step.makes.map(nameOf),
-    ways: step.ways.map((way) => [way.kind, way.cond ? bare(say(way.cond.span)) : "", nameOf(way.result), way.makes.map(nameOf).join(" "), String(way.list.items.length)]),
-  };
-}
-
-function isSame(a: Saying, b: Saying): boolean {
-  const values = (saying: Saying) => saying.values.map(([name, text]): Said => [name, bare(text)]).sort(([p], [q]) => (p < q ? -1 : p > q ? 1 : 0));
-  return JSON.stringify([values(a), a.result, a.makes, a.ways]) === JSON.stringify([values(b), b.result, b.makes, b.ways]);
-}
-
-/** Takes the first way to write it that says what is wanted. */
-function write(script: Script, step: Step, label: string, ways: readonly (readonly Splice[])[], change: (saying: Saying) => void, accept?: (now: Trial) => boolean): Edit {
-  const wanted = sayingOf(step, (span) => textOf(script, span));
-  change(wanted);
-  for (const splices of ways) {
-    const now = trial(script, step, splices);
-    if (!now || now.step.kind === "code") continue;
-    const fits = now.step.kind === step.kind && (step.kind === "set" || now.step.name === step.name) && isSame(sayingOf(now.step, now.say), wanted);
-    if (fits || accept?.(now)) return finish(script, { label, splices: [...splices], changed: [step.id] });
-  }
-  return refuse(CANNOT);
-}
-
-const at = (position: number, text: string): Splice => ({ span: { from: position, to: position }, text });
-
-/** The value as it is, and in brackets. */
-const both = (text: string): string[] => (readValue(text)?.type === "group" ? [text] : [text, `(${text})`]);
-
-/** An empty place has no blank of its own beside it. */
-function fill(script: Script, span: Span, text: string): Splice {
-  if (span.from < span.to) return { span, text };
-  const [before, after] = [script.text[span.from - 1] ?? " ", script.text[span.to] ?? " "];
-  return { span, text: `${/[\s(]/.test(before) ? "" : " "}${text}${/[\s)]/.test(after) ? "" : " "}` };
-}
-
 /* -------------------------------------------------------- values of a call */
-
-export interface Arg {
-  key: string;
-  /** `url=` as it is written, or "". */
-  lead: string;
-  text: string;
-  /** With `url=`. */
-  from: number;
-  to: number;
-}
-
-const isArg = (key: string): boolean => /^(?:arg|named):/.test(key);
-const takesArgs = (step: Step): boolean => step.kind === "call" || step.kind === "emit";
-/** Behind what the values follow: the name of the call, or of the event. */
-const argsFrom = (step: Step): number => (step.kind === "emit" ? step.slots[0].span.to : step.word.to);
-
-/** The values of a call or an event, each with the `url=` in front of it. */
-export function argsOf(script: Script, step: Step): Arg[] {
-  let last = argsFrom(step);
-  return step.slots.filter((slot) => isArg(slot.key)).map(({ key, span }) => {
-    const lead = key.startsWith("named:") ? (/\$?\w+\s*=\s*$/.exec(script.text.slice(last, span.from))?.[0] ?? "") : "";
-    last = span.to;
-    return { key, lead, text: textOf(script, span), from: span.from - lead.length, to: span.to };
-  });
-}
-
-/** The brackets of `math.add( … )`. */
-function bracketsOf(script: Script, step: Step): Span | null {
-  if (step.form !== "brackets") return null;
-  const tokens = plainTokens(script.text, step.word.to, step.head.to);
-  const open = tokens?.[0];
-  return tokens && open && open.mate > 0 ? { from: open.from, to: tokens[open.mate].to } : null;
-}
-
-const argsTo = (script: Script, step: Step): number => bracketsOf(script, step)?.to ?? argsOf(script, step).at(-1)?.to ?? argsFrom(step);
 
 /**
  * Whether a value can stand among others as it is. A calculation can not: `math.add $a + 1 2` gives the
@@ -158,7 +66,7 @@ export function addValue(script: Script, stepId: string, place: number, typed: s
   if (!takesArgs(step)) return refuse(NO_VALUE);
   const why = whyNot(typed);
   if (why) return refuse(why);
-  const text = typed.trim();
+  const text = asWritten(typed);
   const args = argsOf(script, step);
   const plain = args.filter((arg) => arg.lead === "");
   if (!Number.isInteger(place) || place < 0 || place > plain.length) return refuse(NO_VALUE);
@@ -223,7 +131,7 @@ export function setNamed(script: Script, stepId: string, name: string, typed: st
   if (known) return setValue(script, stepId, key, typed);
   const why = whyNot(typed);
   if (why) return refuse(why);
-  const text = typed.trim();
+  const text = asWritten(typed);
   const args = argsOf(script, step);
   const open = bracketsOf(script, step);
   const last = args.at(-1);
@@ -234,19 +142,30 @@ export function setNamed(script: Script, stepId: string, name: string, typed: st
 
 /* -------------------------------------------------------------- one value */
 
+/** What `think` takes behind each of its settings. Of "guard" and "tools" the runner makes nothing, so they are not offered. */
+const SETTINGS: Record<string, { fits: (text: string, type: string | undefined) => boolean; why: string }> = {
+  as: { fits: (text) => isPlainName(text), why: "The form of the answer is one plain word, such as json." },
+  memory: { fits: (_, type) => type === "text", why: "The language takes only a text in quotes here." },
+  fallback: { fits: (_, type) => type === "text", why: "The language takes only a text in quotes here." },
+  observe: { fits: (text) => asName(text) === text, why: "The language takes only a plain name here, such as $orders." },
+  model: { fits: (text, type) => type === "text" || isPlainName(text), why: "The name of a model is a text in quotes." },
+};
+
 /** What this place can hold beyond "one value"; the reason when the text is not that. */
 function whyNotHere(step: Step, key: string, text: string): string | null {
   if (text === "") return "A value is missing here.";
   if (key === "alias") return isPlainName(text) ? null : BAD_NAME;
   if (key === "stream") return text === "stream" ? null : NO_VALUE;
   const type = readValue(text)?.type;
+  const setting = step.kind === "think" ? SETTINGS[key] : undefined;
+  if (setting) return setting.fits(text, type) ? null : (type === undefined ? whyNot(text) : null) ?? setting.why;
   if (key === "event") return type === "text" || isPlainName(text) ? null : (whyNot(text) ?? "The name of an event is a text. Put quotes around it.");
   const why = whyNot(text);
   if (why) return why;
   const onlyText = key === "path" || key === "title" || ((step.kind === "ask" || step.kind === "approve") && (key === "question" || key === "detail")) || ((step.kind === "remember" || step.kind === "forget") && key === "key");
   if (onlyText && type !== "text") return "The language takes only a text in quotes here.";
   if (key === "choices" && type !== "list") return `The answers to choose from are a list: ["Yes", "No"].`;
-  if (step.kind === "ask" && key === "default" && !["text", "number", "flag", "empty"].includes(type!)) return "The language takes only a text, a number or true and false here.";
+  if (step.kind === "ask" && key === "default" && type !== "text" && type !== "number") return "The language takes only a text or a number here.";
   return null;
 }
 
@@ -264,14 +183,16 @@ export function setValue(script: Script, stepId: string, key: string, typed: str
   if (way) return setCondition(script, stepId, Number(way[1]), typed);
   if (key === "cond" && step.kind === "if") return setCondition(script, stepId, 0, typed);
   if (key === "text" && hasLines(step)) return setLines(script, step, typed);
-  const text = typed.trim();
-  const why = whyNotHere(step, key, text);
-  if (why) return refuse(why);
+  const text = asWritten(typed);
   const label = `Value of ${called(step)} changed`;
   const slot = step.slots.find((one) => one.key === key);
+  if (slot && slot.span.from < slot.span.to && textOf(script, slot.span) === text) return unchanged(script, label);
+  const why = whyNotHere(step, key, text);
+  if (why) return refuse(why);
   if (!slot) return newValue(script, step, key, text);
-  if (textOf(script, slot.span) === text) return unchanged(script, label);
   const ways = (key === "event" || key === "alias" ? [text] : both(text)).map((value) => [fill(script, slot.span, value)]);
+  // `set $x [1, 2]`: behind a name a "[" says which place in it is meant. With "as" between them it is a list.
+  if (step.kind === "set" && key === "value" && (step.form === "set" || step.form === "default") && script.text.slice(step.result!.span.to, slot.span.from).trim() === "") ways.splice(1, 0, [fill(script, slot.span, `as ${text}`)]);
   if (takesArgs(step) && isArg(key)) return writeArgs(script, step, label, argWays(step, text, key.startsWith("named:"), textOf(script, slot.span)).map((value) => [fill(script, slot.span, value)]), argsOf(script, step).map((arg) => (arg.key === key ? { ...arg, text } : arg)));
 
   // `$x = math.add(1, 2)`: the reader calls this a step "math.add" whose result is $x. It is what was typed.
@@ -279,7 +200,6 @@ export function setValue(script: Script, stepId: string, key: string, typed: str
   const turns = step.kind === "value" || (step.kind === "set" && step.slots.length === 1 && expr?.type === "call");
   const accept = (now: Trial): boolean =>
     turns && now.say(now.step.text).endsWith(text) && nameOf(now.step.result) === nameOf(step.result) && (step.kind === "value" ? now.say(now.step.text) === text : now.step.kind === "call" && expr?.type === "call" && now.step.name === expr.name);
-  if (turns && expr?.type === "call") ways.splice(1); // no brackets around a call that can do without them
   return write(script, step, label, ways, (saying) => {
     saying.values = saying.values.map(([name, old]): Said => (name === key ? [name, text] : [name, old]));
   }, accept);
@@ -300,8 +220,6 @@ function beforeInto(script: Script, step: Step): number {
   const into = /\s+into\s+$/i.exec(script.text.slice(step.word.to, step.result.span.from));
   return into ? step.word.to + into.index : step.head.to;
 }
-
-const SETTINGS = ["as", "memory", "fallback", "observe", "guard", "tools"];
 
 /** Writes a value that the statement can have but does not have yet. */
 function newValue(script: Script, step: Step, key: string, text: string): Edit {
@@ -337,7 +255,7 @@ function newValue(script: Script, step: Step, key: string, text: string): Edit {
   if (kind === "import" && key === "alias") return save([[at(behind(step, "path")!, ` as ${text}`)]]);
   if (kind === "think" && (key === "model" || key === "text")) return put(key === "text" ? (behind(step, "model") ?? word.to) : word.to);
   if (kind === "think" && key === "stream") return save([[at(beforeInto(script, step), " stream")]]);
-  if (kind === "think" && SETTINGS.includes(key)) return save([[at(beforeInto(script, step), ` ${key} ${text}`)]]);
+  if (kind === "think" && SETTINGS[key]) return save([[at(beforeInto(script, step), ` ${key} ${text}`)]]);
   if ((kind === "remember" || kind === "forget") && (key === "key" || key === "text")) return put(key === "key" ? word.to : behind(step, "key"));
   return refuse(NO_VALUE);
 }
@@ -355,7 +273,7 @@ export function removeValue(script: Script, stepId: string, key: string): Edit {
     (kind === "ask" && (key === "choices" || key === "default")) || (kind === "approve" && key === "detail") || (kind === "import" && key === "alias") || (kind === "think" && key !== "text");
   if (!free) return refuse("This step can not do without this value.");
   const before = script.text.slice(step.text.from, slot.span.from);
-  const lead = key === "by" ? /\s+(?:by|step)\s+$/i : key === "alias" ? /\s+as\s+$/i : key === "value" && kind === "set" ? /\s*(?:=|\sas|\sto)?\s*$/i : kind === "think" && SETTINGS.includes(key) ? /\s+(?:as|memory|fallback|observe|guard|tools)(?:\s*:)?\s*$/i : /\s+$/;
+  const lead = key === "by" ? /\s+(?:by|step)\s+$/i : key === "alias" ? /\s+as\s+$/i : key === "value" && kind === "set" ? /\s*(?:=|\sas|\sto)?\s*$/i : kind === "think" && !["model", "stream"].includes(key) ? /\s+(?:as|memory|fallback|observe|guard|tools)(?:\s*:)?\s*$/i : /\s+$/;
   const found = lead.exec(before);
   if (!found) return refuse(CANNOT);
   return write(script, step, `Value removed from ${called(step)}`, [[{ span: { from: step.text.from + found.index, to: slot.span.to }, text: "" }]], (saying) => {
@@ -399,103 +317,10 @@ export function setCondition(script: Script, stepId: string, wayIndex: number, t
   if (step.kind === "while" && wayIndex === 0) return setValue(script, stepId, "cond", typed);
   const cond = step.ways[wayIndex]?.cond;
   if (!cond) return refuse("This way has no condition.");
-  const why = whyNot(typed);
-  if (why) return refuse(why);
-  const text = typed.trim();
+  const text = asWritten(typed);
   const label = `Condition of ${called(step)} changed`;
-  if (textOf(script, cond.span) === text) return unchanged(script, label);
+  if (text !== "" && textOf(script, cond.span) === text) return unchanged(script, label);
+  const why = whyNot(text);
+  if (why) return refuse(why);
   return write(script, step, label, both(text).map((value) => [fill(script, cond.span, value)]), (saying) => void (saying.ways[wayIndex][1] = bare(text)));
 }
-
-/* ------------------------------------------------------------------- names */
-
-/** Which name of a step: the one it sets, the item or the place of a loop, or the error of "If it fails". */
-export type NamePlace = "name" | "item" | "key" | "error";
-
-/** Changes the name a step makes. Without `which` it is the one a set step sets, or the item of a loop. */
-export function setName(script: Script, stepId: string, typed: string | null, which?: NamePlace): Edit {
-  const step = findStep(script, stepId);
-  if (!step) return refuse(NO_STEP);
-  const loop = step.kind === "for" || step.kind === "count";
-  const place = which ?? (loop ? "item" : step.kind === "try" ? "error" : "name");
-  if (place === "name") return step.kind === "call" || step.kind === "set" ? setResult(script, stepId, typed) : refuse("This step makes no name.");
-  const name = typed === null || typed.trim() === "" ? null : asName(typed);
-  if (name === null && typed !== null && typed.trim() !== "") return refuse(BAD_NAME);
-  const label = `Name in ${called(step)} changed`;
-  if (place === "error") {
-    const index = step.ways.findIndex((way) => way.kind === "catch");
-    const way = step.ways[index];
-    const own = way?.makes[0] ?? step.makes[0];
-    if (step.kind !== "try" || (!way && !own)) return refuse("This step makes no name.");
-    if (own && nameOf(own) === name) return unchanged(script, label);
-    if (name === null && (!way || step.form === "catch")) return refuse("The language needs a name here.");
-    if (name === null && !own) return unchanged(script, label);
-    const splice = !own ? at(way.head.to, ` ${name}`) : name === null ? { span: { from: way.head.from + textOf(script, way.head).search(/\s/), to: own.span.to }, text: "" } : { span: own.span, text: name };
-    return write(script, step, label, [[splice]], (saying) => {
-      if (way?.makes[0] || !own) saying.ways[index][3] = name ?? "";
-      else saying.makes = [name!];
-    });
-  }
-  if (!loop) return refuse("This step makes no name.");
-  const index = place === "item" ? 0 : 1;
-  const own = step.makes[index] as NameRef | undefined;
-  if (name === null && index === 0) return refuse("The steps inside need a name for the item.");
-  if (nameOf(own ?? null) === (name ?? "")) return unchanged(script, label);
-  if (step.makes[1 - index] && nameOf(step.makes[1 - index]) === name) return refuse(`${name} is the other name of this loop already.`);
-  let splice: Splice;
-  if (!own) splice = at(step.head.to, ` key ${name}`);
-  else if (name !== null) splice = { span: own.span, text: name };
-  else {
-    const lead = /\s+key\s+$/i.exec(script.text.slice(step.text.from, own.span.from));
-    if (!lead) return refuse(CANNOT);
-    splice = { span: { from: step.text.from + lead.index, to: own.span.to }, text: "" };
-  }
-  return write(script, step, label, [[splice]], (saying) => {
-    if (name === null) saying.makes.splice(index, 1);
-    else saying.makes[index] = name;
-  });
-}
-
-/**
- * The name the result of a step gets: `into $x`, or `$x = …`. `null` takes it away. For a lane of "At
- * the same time" `way` says which one.
- */
-export function setResult(script: Script, stepId: string, typed: string | null, way?: number): Edit {
-  const step = findStep(script, stepId);
-  if (!step) return refuse(NO_STEP);
-  const name = typed === null || typed.trim() === "" ? null : asName(typed, true);
-  if (name === null && typed !== null && typed.trim() !== "") return refuse(BAD_NAME);
-  const { text } = script;
-  const label = `${step.kind === "set" ? "Name in" : "Result of"} ${called(step)} changed`;
-  const lane = way === undefined ? null : step.ways[way];
-  if (way !== undefined && (!lane || lane.kind !== "lane")) return refuse("This way gives no result.");
-  if (lane && lane.head.from === lane.head.to) return refuse("This way is one step. Give the name to the result of that step.");
-  const own = lane ? lane.result : step.result;
-  if (nameOf(own) === (name ?? "")) return unchanged(script, label);
-  if (step.kind === "set" && name === null) return refuse("This step needs a name to set.");
-  if (step.kind === "value" && name !== null) {
-    // The kind of the step changes with it, so what counts is that the value is still the same.
-    const said = textOf(script, step.text);
-    const now = trial(script, step, [{ span: step.text, text: `${name} = ${said}` }]);
-    if (!now || nameOf(now.step.result) !== name || now.step.kind === "code") return refuse(CANNOT);
-    return finish(script, { label, splices: [{ span: step.text, text: `${name} = ${said}` }], changed: [step.id] });
-  }
-  if (!["call", "set", "ask", "think", "group", "try"].includes(step.kind) && !lane) return refuse("This step gives no result that could get a name.");
-
-  const from = lane ? lane.head.from : step.text.from;
-  let splice: Splice;
-  if (own && name !== null) splice = { span: own.span, text: name };
-  else if (!own) splice = at(lane ? lane.head.to : step.kind === "call" ? argsTo(script, step) : step.head.to, ` into ${name}`);
-  // The first letters of the step go, so its word is written once more: the step begins there now.
-  else if (!lane && own.span.from < step.word.from) splice = { span: { from: step.text.from, to: step.word.to }, text: textOf(script, step.word) };
-  else {
-    const into = /\s*\binto\s+$/i.exec(text.slice(from, own.span.from));
-    if (!into) return refuse(CANNOT);
-    splice = { span: { from: from + into.index, to: own.span.to }, text: "" };
-  }
-  return write(script, step, label, [[splice]], (saying) => {
-    if (lane) saying.ways[way!][2] = name ?? "";
-    else saying.result = name ?? "";
-  });
-}
-

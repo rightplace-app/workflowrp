@@ -39,7 +39,7 @@ export interface Token {
   closed: boolean;
 }
 
-/** Words of the language. They cannot be the name of a function. */
+/** Words of the language, and `endrepeat`, which many take for one. They cannot be the name of a function. */
 export const KEYWORDS = new Set(
   ("if then else elseif endif def define enddef set default as import do enddo while endwhile for endfor in return break continue and or not on endon " +
     "emit trigger together endtogether with endwith var const iftrue iffalse into from to by step key think endthink remember endremember unremember " +

@@ -10,6 +10,7 @@ import { withInside } from "./edit-lines.ts";
 import { ownLine } from "./edit-open.ts";
 import { applySplices } from "./edit-splices.ts";
 import { asText, whyNot } from "./edit-text.ts";
+import { follow, movedIn } from "./identity.ts";
 import { findStep, textOf } from "./read.ts";
 import type { Edit, Mark, Note, Script, Span, Splice } from "./types.ts";
 
@@ -124,6 +125,53 @@ export function statementText(script: Script, stepId: string): string | null {
   return applySplices(text, shifts(text, 0, indentAt(script.text, step.text.from), "").filter(({ span }) => span.from > 0));
 }
 
+/**
+ * From one text of a block to another, line by line. The steps in the lines that stay are the same
+ * steps, so these lines are not touched. The first line is the block itself.
+ */
+function byLines(from: number, old: string, next: string): Splice[] {
+  const [a, b] = [old, next].map((text) => text.split(/(?<=\n)/));
+  const splices: Splice[] = [];
+  const add = (splice: Splice) => {
+    if (splice.span.from === splice.span.to && splice.text === "") return;
+    const last = splices.at(-1);
+    if (last?.span.to === splice.span.from) splices[splices.length - 1] = { span: { from: last.span.from, to: splice.span.to }, text: last.text + splice.text };
+    else splices.push(splice);
+  };
+  add(difference(from, a[0], b[0]));
+  let at = from + a[0].length;
+  let [i, j] = [1, 1];
+  for (const [p, q] of [...sameLines(a, b), [a.length, b.length]]) {
+    if (p - i === q - j) for (; i < p; at += a[i++].length) add(difference(at, a[i], b[j++]));
+    const gone = a.slice(i, p).join("").length;
+    add({ span: { from: at, to: at + gone }, text: b.slice(j, q).join("") });
+    at += gone + (a[p]?.length ?? 0);
+    [i, j] = [p + 1, q + 1];
+  }
+  return splices;
+}
+
+/** The longest row of lines that both have in the same order, without the first ones. */
+function sameLines(a: string[], b: string[]): [number, number][] {
+  const row: [number, number][] = [];
+  let [from, endA, endB] = [1, a.length, b.length];
+  while (from < endA && from < endB && a[from] === b[from]) row.push([from, from++]);
+  const below: [number, number][] = [];
+  while (endA > from && endB > from && a[endA - 1] === b[endB - 1]) below.unshift([--endA, --endB]);
+  const [n, m] = [endA - from, endB - from];
+  // A block of thousands of lines that was written anew is no small change any more.
+  if (n * m <= 1_000_000) {
+    const best = Array.from({ length: n + 1 }, () => new Int32Array(m + 1));
+    for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) best[i][j] = a[from + i] === b[from + j] ? best[i + 1][j + 1] + 1 : Math.max(best[i + 1][j], best[i][j + 1]);
+    for (let i = 0, j = 0; i < n && j < m; ) {
+      if (a[from + i] === b[from + j]) row.push([from + i++, from + j++]);
+      else if (best[i + 1][j] >= best[i][j + 1]) i++;
+      else j++;
+    }
+  }
+  return [...row, ...below];
+}
+
 /** From one text to another by replacing only what is different in the middle. */
 function difference(from: number, old: string, next: string): Splice {
   let start = 0;
@@ -158,8 +206,13 @@ export function replaceStep(script: Script, stepId: string, typed: string): Edit
     const old = findStep(now, stepId)!;
     const indent = indentAt(now.text, old.text.from);
     const next = applySplices(text, shifts(text, 0, "", indent).filter(({ span }) => span.from > 0));
+    const inside = withInside(now, [old]).filter((id) => id !== stepId);
+    const splices = byLines(old.text.from, textOf(now, old.text), next);
+    // Steps in it that stand in another line now are found by what they say.
+    const seen = inside.length > 0 ? follow(now, read(applySplices(now.text, splices))) : now;
+    const moved = movedIn(now, seen, splices).filter(({ from, to }) => from > old.lines.from && from < old.lines.to && to !== old.lines.from);
     return finish(now, {
-      label, splices: [difference(old.text.from, textOf(now, old.text), next)], changed: [stepId], gone: withInside(now, [old]).filter((id) => id !== stepId), other: [old.text],
+      label, splices, moved, changed: [stepId], gone: inside, other: [old.text],
       proof: (after) => findStep(after, stepId)?.kind === first.kind && after.text.startsWith(next, findStep(after, stepId)!.text.from),
     });
   };

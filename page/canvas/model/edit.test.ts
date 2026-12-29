@@ -9,11 +9,12 @@ import { withInside } from "./edit-lines.ts";
 import { dice, idOf, lines, read, SAMPLE, take, undone, whyOf } from "./edit-testing.ts";
 import {
   addPart, addValue, addWay, asText, copyText, duplicate, guess, insert, move, moveWay, remove, removePart, removeWay, renameName, renamePart, replaceStep, replaceTest,
-  setCondition, setMark, setNote, setResult, setTitle, setValue, statementText, unwrap, uses, usesOfPart, whyNot, wrap,
+  setCondition, setMark, setNote, setResult, setTitle, setValue, setWayName, statementText, unwrap, uses, usesOfPart, whyNot, wrap,
 } from "./edit.ts";
 import type { Wrapping } from "./edit.ts";
 import { follow, thingsOf, wordsOf } from "./identity.ts";
 import { findStep, listsOf, placeOfStep, readScript, stepsOf, textOf, walk } from "./read.ts";
+import { stopsOf } from "./runner.ts";
 import type { Edit, Place, Script, Step } from "./types.ts";
 
 const main = (at: number): Place => ({ list: "main", at });
@@ -144,7 +145,7 @@ test("A9: a block whose last step is deleted can still be read", async () => {
     ["for $x in [1, 2]", "  log 1", "endfor"],
     ["for $x from 1 to 3", "  # why", "  log 1", "endfor"],
     ["while $a", "  log 1", "endwhile"],
-    ["repeat 3", "  log 1", "endrepeat"],
+    ["repeat 3 with", "  log 1", "endwith"],
     ["do", "  log 1", "enddo"],
     ["do", "  log 1", "catch $e", "  log 2", "enddo"],
     ["do", "  log 2", "catch $e", "  log 1", "enddo"],
@@ -159,9 +160,8 @@ test("A9: a block whose last step is deleted can still be read", async () => {
     const after = take(script, remove(script, [id]));
     assert.equal(listsOf(after).get(list.id)?.list.items.length, 0);
     onlyMeant(script, after, { gone: [id] });
-    // The parser of the page does not know "endrepeat".
-    if (!block[0].startsWith("repeat")) assert.ok(await isRead(script.text), script.text);
-    if (await isRead(script.text)) assert.ok(await isRead(after.text), after.text);
+    assert.ok(await isRead(script.text), script.text);
+    assert.ok(await isRead(after.text), after.text);
     if (!block.includes("  # why")) assert.equal(take(after, insert(after, { list: list.id, at: 0 }, "log 1")).text, script.text);
   }
   const lanes = read("together", "  log 1", "endtogether");
@@ -266,7 +266,7 @@ function grown(random: Random, plain: boolean): string {
   const block = (indent: string, deep: number): void => {
     const put = (line: string) => out.push(indent + line);
     const body = (count = random(3)) => list(`${indent}  `, deep + 1, count);
-    switch (random(plain ? 5 : 6)) {
+    switch (random(plain ? 6 : 7)) {
       case 0:
         put(`if $a > ${few()} then`);
         body();
@@ -305,6 +305,11 @@ function grown(random: Random, plain: boolean): string {
           put("  enddo");
         }
         put("endtogether");
+        break;
+      case 5:
+        put(`repeat 2 with${random(2) === 0 ? " $round" : ""}${random(3) === 0 ? " into $c" : ""}`);
+        body();
+        put("endwith");
         break;
       default:
         put("while $a");
@@ -417,6 +422,11 @@ const TRIES: Record<string, (random: Random, script: Script, plain: boolean) => 
     const old = step?.result ? step.result.name + step.result.path : null;
     return step && { edit: setResult(script, step.id, "z"), changed: [step.id], back: (after) => setResult(after, step.id, old) };
   },
+  setWayName: (random, script) => {
+    const step = some(random, script, ({ kind }) => kind === "repeat");
+    const old = step?.ways[0].makes[0]?.name ?? null;
+    return step && { edit: setWayName(script, step.id, 0, 0, "turn"), changed: [step.id], back: (after) => setWayName(after, step.id, 0, 0, old) };
+  },
   replaceStep: (random, script) => {
     const step = some(random, script, ({ ways }) => ways.length === 0);
     return step && { edit: replaceStep(script, step.id, one(random, ['log "other"', "$d = 7"])), changed: [step.id], back: (after) => replaceStep(after, step.id, textOf(script, step.text)) };
@@ -427,8 +437,8 @@ const TRIES: Record<string, (random: Random, script: Script, plain: boolean) => 
     const { list, index } = placeOfStep(script, step.id)!;
     const ids = [step.id];
     for (let next = index + 1, left = random(4); left > 0 && list.items[next] && list.items[next].type !== "definition"; next++, left--) if (list.items[next].type === "step") ids.push(list.items[next].id);
-    const kinds: Wrapping[] = [{ kind: "if", values: { cond: "$a > 1" } }, { kind: "for", values: { item: "x", list: "[1, 2]" } }, { kind: "group" }, { kind: "try" }, { kind: "together" }, { kind: "while", values: { cond: "$a" } }];
-    return { edit: wrap(script, ids, one(random, plain ? kinds.slice(0, 5) : kinds)) };
+    const kinds: Wrapping[] = [{ kind: "if", values: { cond: "$a > 1" } }, { kind: "for", values: { item: "x", list: "[1, 2]" } }, { kind: "group" }, { kind: "try" }, { kind: "together" }, { kind: "repeat", values: { times: "$a + 1" } }, { kind: "while", values: { cond: "$a" } }];
+    return { edit: wrap(script, ids, one(random, plain ? kinds.slice(0, 6) : kinds)) };
   },
   unwrap: (random, script) => {
     const step = some(random, script, ({ ways }) => ways.length > 0);
@@ -489,6 +499,7 @@ test("random edits in random scripts change what they are meant to change and no
         const after = take(script, tried.edit);
         onlyMeant(script, after, tried);
         assert.equal(undone(script, tried.edit), script.text);
+        assert.deepEqual(stopsOf(after.text), [], after.text);
         if (tried.back) assert.equal(take(after, tried.back(after)).text, script.text, "taken back");
         if (known) {
           asked++;

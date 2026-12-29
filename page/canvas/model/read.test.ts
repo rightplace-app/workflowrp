@@ -213,7 +213,7 @@ test("the language ends a call at its bracket; a line that goes on there is not 
 
 test("a call that hands each value to steps", () => {
   assert.deepEqual(main("array.map $orders into $names with $order $i\n  return $order.name\nendwith"), ["call | array.map | arg:0=$orders | -> $names", " body $order $i", "  return | return | value=$order.name"]);
-  assert.deepEqual(main("repeat 3 with $i\n  log $i\nendwith"), ["call | repeat | arg:0=3", " body $i", "  call | log | arg:0=$i"]);
+  assert.deepEqual(main("string.repeat 3 with $i\n  log $i\nendwith"), ["call | string.repeat | arg:0=3", " body $i", "  call | log | arg:0=$i"]);
 });
 
 test("every way to give a name a value", () => {
@@ -223,6 +223,7 @@ test("every way to give a name a value", () => {
   for (const text of ["set $x as 5", "set $x to 5", "set $x = 5", "set $x 5"]) assert.deepEqual(main(text), ["set | set | value=5 | -> $x"], text);
   assert.deepEqual(main(`set $x as $y "none"`), [`set | set | value=$y | fallback="none" | -> $x`]);
   assert.deepEqual(main("default $x as 5\nconst $c 5\nvar $v"), ["set | default | value=5 | -> $x", "set | const | value=5 | -> $c", "set | var | -> $v"]);
+  assert.deepEqual(main("set $x [1, 2]\nset $x [0] 5\nset $x as [0] 5"), ["set | set | value=[1, 2] | -> $x", `code "set $x [0] 5"`, "set | set | value=[0] | fallback=5 | -> $x"], "a list behind a name, or a place in it");
   assert.deepEqual(["$x = 5", "set $x 5", "default $x 5", "const $x 5", "var $x 5"].map((text) => only(text).step.form), ["assign", "set", "default", "const", "var"]);
 });
 
@@ -264,8 +265,39 @@ test("loops", () => {
   assert.deepEqual(main("for $i from 1 to $n - 1 by 2\n  break\nendfor"), ["count | for | from=1 | to=$n - 1 | by=2 | makes $i", " body", "  break | break"]);
   assert.deepEqual(main("for $i from 1 to 9 step 3\nendfor"), ["count | for | from=1 | to=9 | by=3 | makes $i", " body"]);
   assert.deepEqual(main("while $a < 3 and not $b\n  continue\nendwhile"), ["while | while | cond=$a < 3 and not $b", " body", "  continue | continue"]);
-  assert.deepEqual(main("repeat 3\n  log 1\nendrepeat"), ["repeat | repeat | times=3", " body", "  call | log | arg:0=1"]);
-  assert.deepEqual(main(`repeat "ab" 3 into $s`), [`call | repeat | arg:0="ab" | arg:1=3 | -> $s`]);
+});
+
+test("repeat with … endwith is a loop of its own", () => {
+  const steps = "  call | log | arg:0=1";
+  assert.deepEqual(main("repeat 3 with\n  log 1\nendwith"), ["repeat | repeat | times=3", " body", steps]);
+  assert.deepEqual(main("repeat $n + 1 with $i $last # c\n  log 1\nendwith"), ["repeat | repeat | times=$n + 1", " body $i $last", steps]);
+  // The result has a name before "with" or behind it. It is the same name, so it is told once.
+  for (const head of ["repeat 3 into $r with $i", "repeat 3 with $i into $r"]) assert.deepEqual(main(`${head}\n  log 1\nendwith`), ["repeat | repeat | times=3 | -> $r", " body $i", steps]);
+  assert.equal(only("repeat 3 with\nendwith").step.form, "with");
+  assert.deepEqual(main("repeat ($n + 1) into $r with $i\n  log 1\nendwith"), ["repeat | repeat | times=($n + 1) | -> $r", " body $i", steps]);
+  assert.deepEqual(problems("repeat 3 with\n  log 1\nendwith"), []);
+  // Written like a call, or with two names for the result: it stays a call that hands its values to steps.
+  assert.deepEqual(main("repeat(3) with $i\n  log 1\nendwith"), ["call | repeat | arg:0=3", " body $i", steps]);
+  assert.deepEqual(main("repeat 3 into $r with $i into $q\n  log 1\nendwith"), ["call | repeat | arg:0=3 | -> $r", " body $i -> $q", steps]);
+  assert.deepEqual(main(`repeat "x" 3 with $i\n  log 1\nendwith`), [`call | repeat | arg:0="x" | arg:1=3`, " body $i", steps]);
+  // Without steps it is an ordinary call, and so is a step of a module that has the same name.
+  assert.deepEqual(main("repeat 3\nlog 1"), ["call | repeat | arg:0=3", "call | log | arg:0=1"]);
+  assert.deepEqual(main(`string.repeat "ab" 3 into $s`), [`call | string.repeat | arg:0="ab" | arg:1=3 | -> $s`]);
+});
+
+test("the language has no endrepeat: the loop is shown, and what is wrong is said without locking anything", () => {
+  const text = "log 0\nrepeat 3 # three\n  log 1\nendrepeat\n";
+  assert.deepEqual(main(text), ["call | log | arg:0=0", "repeat | repeat | times=3", " body", "  call | log | arg:0=1"]);
+  const { problems: found } = readScript(text);
+  assert.deepEqual(found.map(({ line, locks, text: say }) => [line, locks, say]), [[2, false, `The language has no "endrepeat": write "repeat 3 with" in line 2 and "endwith" in line 4 instead.`]]);
+  assert.equal(stepsOf(readScript(text).parts[0].list)[1].form, "endrepeat");
+  // Only the last line is wrong here, so that is the line the message is about.
+  const named = "repeat 3 with $i\n  log $i\nendrepeat";
+  assert.deepEqual(readScript(named).problems.map(({ line, span, locks, text: say }) => [line, named.slice(span.from, span.to), locks, say]), [[3, "endrepeat", false, `The language has no "endrepeat": write "endwith" in line 3 instead.`]]);
+  assert.deepEqual(main("repeat 3 with $i\n  log 1\nendrepeat\nlog 2"), ["repeat | repeat | times=3", " body $i", "  call | log | arg:0=1", "call | log | arg:0=2"]);
+  // Without any end the steps have no certain place, so that still locks.
+  assert.deepEqual(readScript("repeat 3\n  log 1\nlog 2").problems.map(({ locks, text: say }) => [locks, say]), [[true, `The "repeat" of line 1 is never closed: it needs "with" at the end of its line, and endwith is missing.`]]);
+  assert.deepEqual(problems("repeat 3 with\n  log 1\nlog 2"), [`The "repeat" of line 1 is never closed: endwith is missing.`]);
 });
 
 test("do as a group, and the three ways to catch a failure", () => {

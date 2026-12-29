@@ -8,13 +8,13 @@
  * In a text, a name counts only where the language fills it in: between backticks, and in what is said
  * to the model. In "…" and '…' the letters `$total` are just letters.
  */
+import { argsOf } from "./edit-args.ts";
 import { finish, refuse, unchanged } from "./edit-base.ts";
 import { asName, BAD_NAME } from "./edit-text.ts";
-import { argsOf } from "./edit-values.ts";
 import { childrenOf } from "./edit-condition.ts";
 import { thingsOf } from "./identity.ts";
 import type { Thing } from "./identity.ts";
-import { textOf, walk } from "./read.ts";
+import { placeOfStep, readScript, textOf, walk } from "./read.ts";
 import { KEYWORDS, tokensOf } from "./tokens.ts";
 import type { Token } from "./tokens.ts";
 import type { Edit, Expr, NameRef, Part, Script, Span, Splice, Step } from "./types.ts";
@@ -58,6 +58,32 @@ export const touchedBy = (script: Script, splices: readonly Splice[]): string[] 
 
 /* ------------------------------------------------------------------- names */
 
+/** `f($n=5)` and `f n=5`: the name of what the function gets. */
+interface Key { call: string; name: string; /** Where the letters begin, behind the sign. */ from: number; signed: boolean }
+
+/** All of them, also those in the small scripts `$( … )`: in a value, and in a text between backticks. */
+function keysOf(script: Script, offset = 0): Key[] {
+  const { text } = script;
+  const found: Key[] = [];
+  for (const thing of thingsOf(script)) {
+    const step = stepOf(thing);
+    if (step?.kind !== "call") continue;
+    for (const { lead, from } of argsOf(script, step)) {
+      const [, sign, name] = /^(\$?)(\w*)/.exec(lead)!;
+      if (name) found.push({ call: step.name, name: `$${name}`, from: offset + from + sign.length, signed: sign !== "" });
+    }
+  }
+  const tokens = tokensOf(text);
+  for (let index = 0; index < tokens.length; index++) {
+    const token = tokens[index];
+    const opens = token.kind === "sign" && token.word === "$(" && token.mate > index;
+    const runs = opens ? [{ from: token.to, to: tokens[token.mate].from }] : token.kind === "text" && text[token.from] === "`" ? runsIn(text, token) : [];
+    for (const run of runs) found.push(...keysOf(readScript(textOf(script, run)), offset + run.from));
+    if (opens) index = token.mate;
+  }
+  return found;
+}
+
 const names = new WeakMap<Script, Spot[]>();
 
 /** Every name in the steps and in the first lines of functions, without its path. */
@@ -67,11 +93,11 @@ function namesOf(script: Script): Spot[] {
   const { text } = script;
   const found: Spot[] = [];
   const things = thingsOf(script);
-  const keys = new Set<number>();
+  // `f($n=5)`: that is the name of what f gets, not a name of this part.
+  const keys = new Set(keysOf(script).filter((key) => key.signed).map((key) => key.from - 1));
   const prompts = new Set<number>();
   for (const thing of things) {
     const step = stepOf(thing);
-    if (step?.kind === "call") for (const arg of argsOf(script, step)) if (arg.lead.startsWith("$")) keys.add(arg.from);
     if (step?.kind === "think") for (const slot of step.slots) if (slot.key === "text") prompts.add(slot.span.from);
   }
   const tokens = tokensOf(text);
@@ -87,21 +113,39 @@ function namesOf(script: Script): Spot[] {
     const thing = stack[stack.length - 1] as Thing | undefined;
     if (!thing) return;
     const add = (name: string, from: number) => found.push({ name, span: { from, to: from + name.length }, thing });
-    if (token.kind === "name") {
-      const name = /^\$\w+/.exec(text.slice(token.from, token.to))?.[0];
-      // `f($n=5)`: that is the name of what f gets, not a name of this part.
-      if (name && !keys.has(token.from)) add(name, token.from);
-      return;
-    }
+    const plain = (span: Span) => {
+      const name = /^\$\w+/.exec(textOf(script, span))?.[0];
+      if (name && !keys.has(span.from)) add(name, span.from);
+    };
+    const filled = (pattern: RegExp, { from, to }: Span) => {
+      for (const match of text.slice(from, to).matchAll(pattern)) add(match[0], from + match.index);
+    };
+    // A small script in the text is code again, and a text in quotes in there is only letters again.
+    const template = (span: Span) => {
+      let at = span.from;
+      for (const run of runsIn(text, span)) {
+        filled(FILLED, { from: at, to: run.from });
+        for (const { kind, from, to } of tokensOf(textOf(script, run))) {
+          const part = { from: run.from + from, to: run.from + to };
+          if (kind === "name") plain(part);
+          else if (kind === "text" && text[part.from] === "`") template(part);
+        }
+        at = run.to;
+      }
+      filled(FILLED, { from: at, to: span.to });
+    };
+    if (token.kind === "name") return plain(token);
     const said = token.kind === "lines" ? tokens[index + 1]?.word === "endthink" : prompts.has(token.from);
-    if (marks || (!said && text[token.from] !== "`")) return;
-    // `\$total` stays as it is written in a text between backticks.
-    const pattern = said ? /\$[A-Za-z_]\w*/g : /(?<!\\)\$[A-Za-z_]\w*/g;
-    for (const match of text.slice(token.from, token.to).matchAll(pattern)) add(match[0], token.from + match.index!);
+    if (marks) return;
+    if (said) filled(/\$[A-Za-z_]\w*/g, token);
+    else if (text[token.from] === "`") template(token);
   });
   names.set(script, found);
   return found;
 }
+
+/** `\$total` stays as it is written in a text between backticks. */
+const FILLED = /(?<!\\)\$[A-Za-z_]\w*/g;
 
 /** The names a part makes itself. `$order.total = 5` changes an `$order` that was there before. */
 function madeBy(part: Part): Set<string> {
@@ -135,6 +179,62 @@ export function uses(script: Script, partId: string, name: string): Use[] {
   return counted(namesOf(script).filter((spot) => spot.name === wanted && scope.has(partIdOf(spot.thing))));
 }
 
+/** Where a step makes a name. */
+export interface Source {
+  step: Step;
+  /** The ways whose steps get it from here. */
+  ways: readonly number[];
+  /** Whether it is there behind the step, too. What stands behind "with" is not. */
+  stays: boolean;
+}
+
+/**
+ * The steps that read a name which this step makes. Two steps can make the same name; what is read
+ * behind the second comes from there. Where that is not certain (one of them stands in an "If", or both
+ * are in a loop) the step counts, so that nobody is left out.
+ */
+export function readersOf(script: Script, source: Source, name: string): string[] {
+  const home = placeOfStep(script, source.step.id)?.part;
+  if (!home) return [];
+  const scope = scopeOf(script, home, name);
+  const made = new Set<number>();
+  for (const part of script.parts) walk(part, (step) => void targetsOf(step).forEach((ref) => ref.path === "" && made.add(ref.span.from)));
+  const ids = new Set<string>();
+  for (const { name: other, span, thing } of namesOf(script)) {
+    if (other === name && thing.type === "step" && !made.has(span.from) && !ids.has(thing.id) && scope.has(partIdOf(thing)) && isFrom(script, source, home, thing.id, name)) ids.add(thing.id);
+  }
+  return [...ids];
+}
+
+const targetsOf = (step: Step): NameRef[] => [step.result, ...step.makes, ...step.ways.flatMap((way) => [way.result, ...way.makes])].filter((ref) => ref !== null);
+const LOOPS = new Set(["for", "count", "while", "repeat", "call"]);
+
+/** Whether what this step reads can come from there: goes back through the steps that ran before it. */
+function isFrom(script: Script, { step, ways, stays }: Source, home: Part, reader: string, name: string): boolean {
+  const makes = (refs: readonly (NameRef | null)[]) => refs.some((ref) => ref !== null && ref.name === name && ref.path === "");
+  for (let place = placeOfStep(script, reader); place; place = place.up && placeOfStep(script, place.up.id)) {
+    const { list, index, up, part } = place;
+    for (const item of list.items.slice(0, index).reverse()) {
+      if (item.type !== "step") continue;
+      if (item.id === step.id) return stays;
+      let within = false;
+      for (const way of item.ways) walk(way.list, ({ id }) => void (within ||= id === step.id));
+      if (within) return stays;
+      if (makes([item.result])) return false;
+    }
+    if (!up) return part !== home;
+    const way = up.ways.findIndex((one) => one.list.id === list.id);
+    if (up.id === step.id) return ways.includes(way);
+    if (LOOPS.has(up.kind)) {
+      let within = false;
+      walk(up.ways[way].list, ({ id }) => void (within ||= id === step.id));
+      if (within) return stays;
+    }
+    if (makes([...up.makes, ...up.ways[way].makes])) return false;
+  }
+  return false;
+}
+
 /** Gives a name another one, in every step that speaks of it. */
 export function renameName(script: Script, partId: string, from: string, to: string): Edit {
   const part = script.parts.find((one) => one.id === partId);
@@ -165,13 +265,7 @@ export function renameName(script: Script, partId: string, from: string, to: str
   const splices: Splice[] = found.map(({ span }) => ({ span, text: next }));
   // `f($n=5)` and `f n=5` say the name of what the function gets.
   if (own && part.params.some((param) => param.name === old)) {
-    for (const { node, type } of thingsOf(script)) {
-      if (type !== "step" || (node as Step).kind !== "call" || (node as Step).name !== part.name) continue;
-      for (const { lead, from: start } of argsOf(script, node as Step)) {
-        const [, sign, word] = /^(\$?)(\w*)/.exec(lead)!;
-        if (`$${word}` === old) splices.push({ span: { from: start + sign.length, to: start + sign.length + word.length }, text: next.slice(1) });
-      }
-    }
+    for (const { call, name, from: at } of keysOf(script)) if (call === part.name && name === old) splices.push({ span: { from: at, to: at + name.length - 1 }, text: next.slice(1) });
   }
   const count = (now: Script, name: string) => namesOf(now).filter((spot) => spot.name === name).length;
   const proof = (after: Script) => count(after, next) === count(script, next) + found.length && count(after, old) === count(script, old) - found.length;

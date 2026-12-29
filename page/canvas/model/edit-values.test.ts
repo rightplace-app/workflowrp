@@ -2,9 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { idOf, lines, read, take, undone, whyOf } from "./edit-testing.ts";
 import { asName, asText, guess, whyNot } from "./edit-text.ts";
-import { addValue, moveValue, plainLines, removeValue, setCondition, setName, setNamed, setResult, setValue } from "./edit-values.ts";
+import { addValue, moveValue, plainLines, removeValue, setCondition, setName, setNamed, setResult, setValue, setWayName } from "./edit-values.ts";
 import { readValue } from "./expr.ts";
 import { findStep, readScript, stepsOf } from "./read.ts";
+import { stopsOf } from "./runner.ts";
 import type { Edit, Script } from "./types.ts";
 
 /** What an edit of the first step makes of these lines. */
@@ -13,6 +14,7 @@ const first = (text: string, edit: (script: Script, id: string) => Edit): string
   const [step] = stepsOf(script.parts[0].list);
   const after = take(script, edit(script, step.id));
   assert.ok(findStep(after, step.id), "it is not the same step any more");
+  if (stopsOf(text).length === 0) assert.deepEqual(stopsOf(after.text), [], after.text);
   return after.text;
 };
 const set = (text: string, key: string, value: string): string => first(text, (script, id) => setValue(script, id, key, value));
@@ -50,6 +52,9 @@ test("A11: what is typed is offered as what it can be, and is always a text as w
   assert.deepEqual(kinds("10/2")[0], 'text "10/2"');
   assert.deepEqual(kinds('"as it is"')[0], 'text "as it is"');
   assert.deepEqual(kinds(""), ['text ""']);
+  // An amount, a telephone number and a long number are texts: as numbers or names they would lose letters.
+  for (const typed of ["$100", "$5.00", "01012345678", "12345678901234567890", "1e5", "{default: 1}", "0.1000000000000000055"]) assert.deepEqual(kinds(typed)[0], `text ${asText(typed)}`, typed);
+  assert.deepEqual([kinds("$100").length, kinds("007"), kinds("1e5"), kinds("0"), kinds("1.50")], [2, ['text "007"', "number 007"], ['text "1e5"'], ["number 0", 'text "0"'], ["number 1.50", 'text "1.50"']]);
   for (const typed of ["{a: 1", 'half "open', "a # b", "§"]) assert.deepEqual(kinds(typed), [`text ${asText(typed)}`]);
 });
 
@@ -65,6 +70,10 @@ test("why something is no value is said in one sentence", () => {
   assert.match(whyNot("a # b")!, /begins a comment/);
   assert.match(whyNot("$a $b")!, /not one value/);
   assert.match(whyNot("if")!, /word of the language/);
+  assert.match(whyNot("1e5")!, /"1e5"/);
+  assert.match(whyNot("{default: 1}")!, /needs quotes/);
+  assert.match(whyNot("[1, # one\n 2]")!, /comment/i);
+  assert.equal(whyNot("(1 +\n 2)"), null, "the lines are joined when it is written");
 });
 
 test("a name can be typed with and without its sign", () => {
@@ -164,6 +173,65 @@ test("a value that calls something makes the step a call, and it stays the same 
   assert.equal(set("$x = 5\n", "value", "math.add(1, 2)"), "$x = math.add(1, 2)\n");
 });
 
+/* ---------------------------------------------- what the runner can not read */
+
+test("a list where another value stood: the word \"as\" comes before it, or it would be a place in the name", () => {
+  for (const list of ["[1, 2]", "[]", '["a"]', "[$a]"]) assert.equal(set("set $r 1 # c\n", "value", list), `set $r as ${list} # c\n`);
+  assert.equal(set('default $tags "a"\n', "value", "[]"), "default $tags as []\n");
+  assert.equal(set("set $o.a 1\n", "value", "[1]"), "set $o.a as [1]\n");
+  assert.equal(set("set $r 1 2\n", "value", "[1]"), "set $r as [1] 2\n");
+  assert.equal(set("set $r as 1\n", "value", "[1]"), "set $r as [1]\n");
+  assert.equal(set("$r = 1\n", "value", "[1]"), "$r = [1]\n");
+  assert.equal(set("var $r\n", "value", "[1]"), "var $r [1]\n");
+});
+
+test("a step without brackets gets some where something stands behind it", () => {
+  const loop = (head: string) => `${head}\n  log 1\nend${head.split(" ")[0]}\n`;
+  assert.equal(set("if $a then\n  log 1\nendif\n", "cond", "math.max 1 2"), "if (math.max 1 2) then\n  log 1\nendif\n");
+  assert.equal(set("if $a then log(1)\n", "cond", "get"), "if (get) then log(1)\n");
+  assert.equal(set(loop("while $a"), "cond", "f 1"), loop("while f 1"));
+  assert.equal(set(loop("while $a # c"), "cond", "f 1"), loop("while (f 1) # c"));
+  assert.equal(set(loop("for $x in $l key $i"), "list", "f 1"), loop("for $x in (f 1) key $i"));
+  assert.equal(set(loop("for $i from 1 to 9 by 2"), "from", "f 1"), loop("for $i from (f 1) to 9 by 2"));
+  assert.equal(set(loop("for $i from 1 to 9 by 2"), "to", "f 1"), loop("for $i from 1 to (f 1) by 2"));
+  assert.equal(set("repeat 3 with\n  log 1\nendwith\n", "times", "f 1"), "repeat (f 1) with\n  log 1\nendwith\n");
+  assert.equal(set("$x = 5 # c\n", "value", "f 1"), "$x = (f 1) # c\n");
+  assert.equal(set("return 5 # c\n", "value", "f 1"), "return (f 1) # c\n");
+  const script = read("if $a > 9 then $r = 1 else $r = 2");
+  assert.equal(take(script, setValue(script, idOf(script, "$r = 1"), "value", "math.add 1 2")).text, lines("if $a > 9 then $r = (math.add 1 2) else $r = 2"));
+  // A gap in the same line does not hide the fault.
+  assert.equal(set("for $i from to 9\n  log 1\nendfor\n", "to", "f 1"), "for $i from to f 1\n  log 1\nendfor\n");
+  assert.equal(set("for $i from to 9 by 2\n  log 1\nendfor\n", "to", "f 1"), "for $i from to (f 1) by 2\n  log 1\nendfor\n");
+});
+
+test("a value over several lines: round brackets are written on one, lists and texts stay", () => {
+  assert.equal(set("$x = 1\n", "value", "(1 +\n  2)"), "$x = (1 + 2)\n");
+  assert.equal(set("$x = 1\n", "value", "math.max(1,\n  2)"), "$x = math.max(1, 2)\n");
+  assert.equal(set("if $a then\n  log 1\nendif\n", "cond", "($a and\r\n  $b)"), "if ($a and $b) then\n  log 1\nendif\n");
+  for (const value of ["[\n  1,\n  2\n]", "{\n  a: 1,\n  b: 2\n}", '"one\ntwo"', '("a\n  b")']) assert.equal(set("$x = 1\n", "value", value), `$x = ${value}\n`);
+  assert.equal(set("$x = 1\n", "value", "[1\n  + 2, (3\n)]"), "$x = [1 + 2, (3)]\n");
+});
+
+test("the settings of think take only what the language takes there", () => {
+  const think = (head: string) => `${head}\n  Say hi\nendthink\n`;
+  assert.equal(set(think("think"), "memory", '"orders"'), think('think memory "orders"'));
+  assert.equal(set(think("think into $x"), "as", "json"), think("think as json into $x"));
+  assert.equal(set(think("think"), "observe", "$orders"), think("think observe $orders"));
+  assert.match(refused(think("think"), "memory", "$x"), /only a text/);
+  assert.match(refused(think("think"), "fallback", "gpt"), /only a text/);
+  assert.match(refused(think('think memory "a"'), "memory", "5"), /only a text/);
+  refused(think("think"), "as", "{a: 1}");
+  refused(think("think"), "as", '"json"');
+  refused(think("think"), "observe", '"x"');
+  refused(think("think"), "observe", "$x.y + 1");
+  refused(think("think"), "model", "1 + 2");
+  for (const key of ["guard", "tools"]) refused(think("think"), key, '"a"');
+  assert.match(refused('ask "Which?"\n', "default", "true"), /text or a number/);
+  assert.match(refused('remember "k"\n  Hello\nendremember\n', "text", "Hello!"), /"!"/);
+  assert.match(refused('remember "k"\n  Hello\nendremember\n', "text", "We think so"), /"think"/);
+  assert.equal(set('remember "k"\n  Hello\nendremember\n', "text", "Hello you"), 'remember "k"\n  Hello you\nendremember\n');
+});
+
 test("the lines for the model are plain text", () => {
   const script = read("if $a then", "  think", "    Say hi", "  endthink", "endif");
   const id = idOf(script, "think");
@@ -210,6 +278,48 @@ test("the name a step makes", () => {
   whyOf(setName(script, idOf(script, "return"), "x"));
 });
 
+test("the names a way makes for its steps", () => {
+  const name = (text: string, index: number, value: string | null, way = 0) => first(text, (script, id) => setWayName(script, id, way, index, value));
+  const why = (text: string, index: number, value: string | null, way = 0) => {
+    const script = readScript(text);
+    return whyOf(setWayName(script, stepsOf(script.parts[0].list)[0].id, way, index, value));
+  };
+  const loop = (head: string) => `${head}\n  log $i\nendwith\n`;
+  assert.equal(name(loop("repeat 3 with $i # c"), 0, "round"), loop("repeat 3 with $round # c"));
+  assert.equal(name(loop("repeat 3 with # c"), 0, "i"), loop("repeat 3 with $i # c"));
+  assert.equal(name(loop("repeat 3 with into $r"), 0, "i"), loop("repeat 3 with $i into $r"));
+  assert.equal(name(loop("repeat 3 with $i into $r"), 1, "last"), loop("repeat 3 with $i $last into $r"));
+  assert.equal(name(loop("repeat 3 with $i $last into $r"), 1, null), loop("repeat 3 with $i into $r"));
+  assert.equal(name(loop("repeat 3 with $i"), 0, null), loop("repeat 3 with"));
+  assert.equal(name(loop("array.map $l into $m with $x $i"), 1, "$n"), loop("array.map $l into $m with $x $n"));
+  assert.match(why(loop("repeat 3 with $i $last"), 0, null), /second/);
+  assert.match(why(loop("repeat 3 with $i $last"), 0, "last"), /other name/);
+  why(loop("repeat 3 with $i"), 2, "x");
+  why(loop("repeat 3 with $i"), 0, "a b");
+  why(loop("repeat 3 with $i"), 0, "$a.b");
+  assert.equal(name("do $a into $x\n  log $a\nenddo\n", 0, "b"), "do $b into $x\n  log $a\nenddo\n");
+  assert.equal(name("do $a $b\n  log $a\nenddo\n", 0, null), "do $b\n  log $a\nenddo\n");
+  assert.equal(name("do $a\n  log $a\nenddo\n", 1, "b"), "do $a $b\n  log $a\nenddo\n");
+  // With names a group sees only these and gives nothing back, without any it shares everything: another meaning for all steps in it.
+  assert.match(why("do\n  log 1\nenddo\n", 0, "a"), /shares/);
+  assert.match(why("do $a\n  log 1\nenddo\n", 0, null), /shares/);
+  assert.equal(name("together\n  do $a into $x\n    log $a\n  enddo\nendtogether\n", 0, "b"), "together\n  do $b into $x\n    log $a\n  enddo\nendtogether\n");
+  assert.equal(name("do\n  log 1\ncatch $e\n  log 2\nenddo\n", 0, "why", 1), "do\n  log 1\ncatch $why\n  log 2\nenddo\n");
+  why("if $a then\n  log 1\nendif\n", 0, "x");
+  why("for $x in $l\n  log 1\nendfor\n", 0, "y");
+});
+
+test("a new name tells which steps still read the old one", () => {
+  const left = (edit: Edit) => (edit.ok ? edit.left : undefined);
+  const script = read("math.add 1 2 into $sum", "log $sum", "if $sum > 1 then", '  log `it is $sum` "$sum"', "endif", "for $x in [1]", "  log $x", "endfor", "set $n as 1");
+  const [log, inside, item] = ["log $sum", "log `", "log $x"].map((start) => idOf(script, start));
+  assert.deepEqual(left(setResult(script, idOf(script, "math"), "total")), { name: "$sum", steps: [log, idOf(script, "if"), inside] });
+  assert.deepEqual(left(setResult(script, idOf(script, "math"), null))?.steps.length, 3);
+  assert.deepEqual(left(setName(script, idOf(script, "for"), "y")), { name: "$x", steps: [item] });
+  assert.equal(left(setName(script, idOf(script, "set"), "m")), undefined, "nobody reads it");
+  assert.equal(left(setResult(script, idOf(script, "log $sum"), "z")), undefined, "there was no name");
+});
+
 test("the name of a result, behind the step and in front of it", () => {
   const result = (text: string, name: string | null, way?: number) => first(text, (script, id) => setResult(script, id, name, way));
   assert.equal(result("math.add 1 2 # c\n", "sum"), "math.add 1 2 into $sum # c\n");
@@ -225,4 +335,44 @@ test("the name of a result, behind the step and in front of it", () => {
   const script = read("if $a then", "  log 1", "endif", "log 2");
   whyOf(setResult(script, idOf(script, "if"), "x"));
   whyOf(setResult(script, idOf(script, "log 2"), "x y"));
+});
+
+test("a result goes into a place that has to be worked out only from the left side", () => {
+  const result = (text: string, name: string | null) => first(text, (script, id) => setResult(script, id, name));
+  for (const place of ["$l[$i]", "$o[$k]", "$l[5]"]) {
+    assert.equal(result("math.add 3 4 # c\n", place), `${place} = math.add(3, 4) # c\n`);
+    assert.equal(result("math.add(3, 4) into $x # c\n", place), `${place} = math.add(3, 4) # c\n`);
+  }
+  assert.equal(result("math.add 3 4\n", "$l[$i]"), "$l[$i] = math.add 3 4\n");
+  assert.equal(result("$l[$i] = math.add 3 4\n", null), "math.add 3 4\n");
+  assert.equal(result("math.add 3 4\n", '$o["name"]'), "math.add 3 4 into $o.name\n");
+  assert.equal(result("math.add 3 4\n", '$o["First name"]'), 'math.add 3 4 into $o["First name"]\n');
+  assert.equal(result("log hello\n", "x"), "$x = log hello\n", "a word that calls something would take in \"into\"");
+  const script = read("do", "  log 1", "enddo", 'http.get url="a"', 'ask "Which?"');
+  assert.match(whyOf(setResult(script, idOf(script, "do"), "$l[$i]")), /\$l\[\$i\]/);
+  whyOf(setResult(script, idOf(script, "http"), "$l[$i]"));
+  whyOf(setResult(script, idOf(script, "ask"), "$a.b"));
+});
+
+test("the result of a repeat, and of a call that hands its values to steps", () => {
+  const result = (text: string, name: string | null, way?: number) => first(text, (script, id) => setResult(script, id, name, way));
+  const loop = (head: string) => `${head}\n  log 1\nendwith\n`;
+  assert.equal(result(loop("repeat 3 with $i # c"), "r"), loop("repeat 3 with $i into $r # c"));
+  assert.equal(result(loop("repeat 3 with"), "r"), loop("repeat 3 with into $r"));
+  assert.equal(result(loop("repeat 2 with $v into $out"), null), loop("repeat 2 with $v"));
+  assert.equal(result(loop("repeat 2 with $v into $out"), "z"), loop("repeat 2 with $v into $z"));
+  assert.equal(result(loop("repeat 2 into $out with $v"), "z"), loop("repeat 2 into $z with $v"));
+  assert.equal(result(loop("repeat 2 into $out with $v"), null), loop("repeat 2 with $v"));
+  assert.equal(result(loop("array.map $l with $x into $out"), "z"), loop("array.map $l with $x into $z"));
+  assert.equal(result(loop("array.map $l with $x into $out"), null), loop("array.map $l with $x"));
+  assert.equal(result(loop("array.map $l with $x"), "z"), loop("array.map $l into $z with $x"));
+  assert.equal(result(loop("array.map $l into $a with $x into $b"), null, 0), loop("array.map $l into $a with $x"));
+  assert.equal(result(loop("array.map $l into $a with $x into $b"), "c"), loop("array.map $l into $c with $x into $b"));
+});
+
+test("the name of what a person allowed", () => {
+  const result = (text: string, name: string | null) => first(text, (script, id) => setResult(script, id, name));
+  assert.equal(result('approve "Send?" into $ok\n', "allowed"), 'approve "Send?" into $allowed\n');
+  assert.equal(result('approve "Send?" "3 invoices" into $ok\n', null), 'approve "Send?" "3 invoices"\n');
+  assert.equal(result('approve "Send?"\n', "ok"), 'approve "Send?" into $ok\n');
 });

@@ -81,7 +81,10 @@ function rowsOf(text: string, tokens: Token[]): Row[] {
 
 /* ------------------------------------------------------------------ blocks */
 
-/** Words that open a block, with the word that closes it. */
+/**
+ * Words that open a block, with the word that closes it. `endrepeat` is no word of the language: the
+ * loop is `repeat 3 with … endwith`. Many write it, though, so it is read, and a problem says what to write.
+ */
 const CLOSERS = new Map(
   ["if", "for", "while", "repeat", "do", "together", "def", "on", "with", "catch", "ask", "approve", "think", "remember", "unremember"].map((word) => [word, `end${word}`]),
 );
@@ -170,7 +173,7 @@ function opens(tokens: Token[], at: number, last: number): { word: string; odd: 
       }
     }
   }
-  const calls = lead === "repeat" && findWord(tokens, at, last, "with") >= 0; // `repeat 3 with $i … endwith`
+  const calls = lead === "repeat" && findWord(tokens, at, last, "with") >= 0; // `repeat 3 with $i … endwith` ends like every "with"
   const word = lead === "define" ? "def" : CLOSERS.has(lead) && !calls ? lead : findWord(tokens, at, last, "with") >= 0 ? "with" : "";
   if (word === "" || PLAIN.has(word) || findWord(tokens, at, last, CLOSERS.get(word)!) >= 0) return null;
   return { word, odd };
@@ -218,9 +221,10 @@ function match(r: Reading): void {
     const row = rows[index];
     if (row.kind !== "step") continue;
     const lead = leadOf(tokens, row.first, row.last);
-    const opener = OPENERS.get(lead);
+    let opener = OPENERS.get(lead);
     if (opener !== undefined) {
       left[opener]--;
+      if (opener === "repeat" && !count.repeat && isLoop(tokens, stack[stack.length - 1])) opener = "with";
       if (!count[opener]) {
         // `do … catch $e … endcatch enddo`: a "catch" can be seen there, so "none is open" would puzzle.
         const around = stack[stack.length - 1];
@@ -276,6 +280,9 @@ function match(r: Reading): void {
   wrong.forEach((block, index) => unclosed(r, block, index < 5));
 }
 
+/** `repeat 3 with …`, the loop. */
+const isLoop = (tokens: Token[], block: Block | undefined): boolean => block?.word === "with" && tokens[block.at].word === "repeat";
+
 /** Whether the next row that is not empty begins further in: the body of a block, although its end is missing. */
 function isDeeper(rows: Row[], index: number): boolean {
   const { below, indent } = rows[index];
@@ -302,11 +309,13 @@ function unclosed(r: Reading, block: Block, search: boolean): void {
   const row = r.rows[guilty.row];
   const token = r.tokens[guilty.at];
   const end = CLOSERS.get(block.word)!;
-  const name = guilty.word === "with" ? "with" : token.word;
+  const name = guilty.word === "with" && !isLoop(r.tokens, guilty) ? "with" : token.word;
   const split = guilty === block ? block.ways.find((way) => way.step > 0 && r.tokens[way.at].word === "else" && r.tokens[way.step].word === "if") : undefined;
   const why = split
     ? `the "else if" of line ${lineOf(r.starts, r.tokens[split.at].from)} begins a second "if" that needs an endif of its own. In one word, "elseif", it does not`
-    : `${end} is missing`;
+    : block.word === "repeat"
+      ? `it needs "with" at the end of its line, and endwith is missing`
+      : `${end} is missing`;
   report(r, token.from, r.tokens[row.last - 1].to, (line) => `The "${name}" of line ${line} is never closed: ${why}.`);
 }
 
@@ -470,6 +479,11 @@ function setting(c: Cursor, token: Token, form: string): Said | null {
   const sign = c.at < c.end ? c.tokens[c.at] : undefined;
   if (isSign(sign, "=") || (sign?.kind === "word" && (sign.word === "as" || sign.word === "to"))) c.at++;
   else if (sign === undefined && form === "var") return said("set", token, { form, result: target });
+  else if (isSign(sign, "[") && (form === "set" || form === "default")) {
+    // `set $a [0] 5`: for the program that runs it, 5 goes into the first place of $a, although there is a gap.
+    const step = given(c, target, said("set", token, { form, result: target }), true);
+    return step?.slots.length === 1 ? step : null;
+  }
   return given(c, target, said("set", token, { form, result: target }), form === "set" || form === "default");
 }
 
@@ -1021,8 +1035,15 @@ function open(r: Reading, block: Block): Opening | null {
     }
     case "while":
       return { ...said("while", token, { slots: [place(r, "cond", at, last)] }), way: body };
-    case "repeat":
-      return { ...said("repeat", token, { slots: [place(r, "times", at, last)] }), way: body };
+    case "repeat": {
+      const into = findWord(tokens, at, last, "into");
+      const c = cursor(r.text, tokens, into + 1, last);
+      const result = into > at ? readTarget(c, "key") : null;
+      const whole = result !== null && c.at === last;
+      const times = place(r, "times", at, whole ? into : last);
+      noEndrepeat(r, block, times);
+      return { ...said("repeat", token, { form: "endrepeat", slots: [times], result: whole ? result : null }), way: body };
+    }
     case "together":
       return at === last ? { ...said("together", token), way: body } : null;
     case "for":
@@ -1043,10 +1064,37 @@ function open(r: Reading, block: Block): Opening | null {
       const step = statement(r, block.at, from);
       if (!step || step.kind !== "call") return null;
       const names = namesAndInto(r, from + 1, last);
-      return names && !names.fault ? { ...step, way: { ...body, makes: names.names, result: names.result } } : null;
+      if (!names || names.fault) return null;
+      noEndrepeat(r, block, null);
+      const way = { ...body, makes: names.names, result: names.result };
+      // `repeat(3) with`, or a name for the result in both places: a call that hands its values to steps, like every other.
+      const [times, more] = step.slots;
+      const next = tokens[block.at + 1];
+      // With a blank before it, `repeat ($a + 1) with` is a value in brackets.
+      const apart = next.from > token.to;
+      if (token.word !== "repeat" || !apart || times?.key !== "arg:0" || more || (step.result && way.result)) return { ...step, way };
+      const slot = step.form === "brackets" ? place(r, "times", block.at + 1, next.mate + 1) : { ...times, key: "times" };
+      return { ...said("repeat", token, { form: "with", slots: [slot], result: step.result ?? way.result }), way: { ...way, result: null } };
     }
   }
   return null;
+}
+
+/** `repeat 3 … endrepeat`: what it should be is certain, so nothing is locked, but it can not run like that. `times` is null when only the last line is wrong. */
+function noEndrepeat(r: Reading, block: Block, times: Slot | null): void {
+  const { tokens, rows, text } = r;
+  if (!block.closed || tokens[rows[block.end].first].word !== "endrepeat") return;
+  const end = tokens[rows[block.end].first];
+  const [line, last] = [tokens[block.at].from, end.from].map((at) => lineOf(r.starts, at));
+  if (!times) {
+    r.problems.push({ line: last, span: { from: end.from, to: end.to }, text: `The language has no "endrepeat": write "endwith" in line ${last} instead.`, locks: false });
+    return;
+  }
+  const head = text.slice(tokens[block.at].from, tokens[rows[block.row].last - 1].to);
+  // A step without brackets would take in the word "with".
+  const own = times.expr.type === "call" && !times.expr.brackets && times.expr.args.length > 0 ? head.replace(text.slice(times.span.from, times.span.to), (value) => `(${value})`) : head;
+  const first = /\n/.test(own) || own.length > 60 ? `"with" at the end of line ${line} and ` : `"${own} with" in line ${line} and `;
+  r.problems.push({ line, span: { from: tokens[block.at].from, to: tokens[block.at].from + head.length }, text: `The language has no "endrepeat": write ${first}"endwith" in line ${last} instead.`, locks: false });
 }
 
 /** `for $order in $orders key $i`, `for $i from 1 to 10 by 2` */

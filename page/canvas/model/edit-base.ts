@@ -4,6 +4,9 @@
  * An edit is a list of replacements. `finish` carries them out, reads the new script and compares it
  * with the old one, step by step. Only what the edit says it changes may be different. If anything
  * else is, or if the script could not be read any more, nothing is written and the person reads why.
+ *
+ * "Read" means two things here. The reader of the canvas has to find every step again, and the program
+ * that runs the workflow must not stop at a line that it could read before (`runner.ts`).
  */
 import { entryOf, makeCatalog } from "./catalog.ts";
 import type { Catalog } from "./catalog.ts";
@@ -11,6 +14,8 @@ import { applySplices, carrier, inTextOrder, joinSplices } from "./edit-splices.
 import { follow, movedIn, thingsOf, withIds, wordsOf } from "./identity.ts";
 import type { Thing } from "./identity.ts";
 import { readScript } from "./read.ts";
+import { stopsOf } from "./runner.ts";
+import type { Stop } from "./runner.ts";
 import { tokensOf } from "./tokens.ts";
 import type { Edit, Script, Span, Splice, Step } from "./types.ts";
 import { STEP_WORDS } from "./words.ts";
@@ -135,6 +140,8 @@ export interface Plan {
   moved?: readonly { from: number; to: number }[];
   /** Whether the new script says what was asked for. */
   proof?: (after: Script) => boolean;
+  /** Whole steps as somebody wrote them, maybe with places that are still empty. The runner may stop at them until they are filled. */
+  written?: boolean;
 }
 
 /** The last text that was read. An edit made of several turns asks for each of them twice. */
@@ -150,9 +157,35 @@ export function finish(script: Script, plan: Plan): Edit {
   if (text === script.text) return unchanged(script, plan.label);
   const edit: Done = { ok: true, text, splices, label: plan.label, moved: [...(plan.moved ?? [])], made: [] };
   const after = follow(script, read(text), edit);
-  const why = faultOf(script, after, plan, splices);
+  const why = faultOf(script, after, plan, splices) ?? (plan.written ? null : halted(newStop(script.text, text, splices)));
   return why === null ? { ...edit, made: madeIn(script, after) } : refuse(why);
 }
+
+/** What a person reads when the runner would stop at the new script; `null` when it would not. */
+export const halted = (stop: Stop | null): string | null => stop && `${stop.why} The script would not start any more. Nothing was changed.`;
+
+/** The stops of the last two texts: every edit asks for the one it began with and the one it made. */
+let lastStops: { text: string; stops: Stop[] }[] = [];
+function stopsIn(text: string): Stop[] {
+  const known = lastStops.find((one) => one.text === text);
+  if (known) return known.stops;
+  const stops = stopsOf(text);
+  lastStops = [{ text, stops }, ...lastStops.slice(0, 1)];
+  return stops;
+}
+
+/** The first statement that stops the runner now and did not before. One that was wrong already may be changed and moved like the others. */
+export function newStop(before: string, after: string, splices: readonly Splice[]): Stop | null {
+  const now = stopsIn(after);
+  if (now.length === 0) return null;
+  const carry = carrier(splices);
+  const old = stopsIn(before);
+  const places = new Set(old.map(({ from }) => carry(from)?.at));
+  const texts = new Set(old.map((stop) => lineOf(before, stop)));
+  return now.find((stop) => !places.has(stop.from) && !texts.has(lineOf(after, stop))) ?? null;
+}
+
+const lineOf = (text: string, { from }: Stop): string => text.slice(from, lineEnd(text, from)).replace(/\s+/g, " ").trim();
 
 /** What went wrong, or `null`. */
 function faultOf(before: Script, after: Script, plan: Plan, splices: readonly Splice[]): string | null {
@@ -222,6 +255,8 @@ export interface Trial {
   step: Step;
   /** The text of a place in it. */
   say: (span: Span) => string;
+  /** Whether the runner can read it, together with what stands around it on its lines. */
+  runs: () => boolean;
 }
 
 /** A statement as it would be after these replacements, read on its own; `null` when it would not be one step any more. */
@@ -234,5 +269,20 @@ export function trial(script: Script, step: Step, splices: readonly Splice[]): T
   const alone = readScript(text);
   const [first, more] = alone.parts[0].list.items;
   if (first?.type !== "step" || more || first.note || first.text.to < text.trimEnd().length || alone.problems.some((problem) => problem.locks)) return null;
-  return { step: first, say: (span) => text.slice(span.from, span.to) };
+  // Behind a value may come `then`, `else` or a comment. An empty place gets a 0, or it would hide what
+  // is wrong with the place that was filled. What was wrong before in the steps inside does not count.
+  const runs = (): boolean => {
+    const [start, end] = [lineStart(script.text, from), lineEnd(script.text, to)];
+    const whole = (statement: string) => script.text.slice(start, from) + statement + script.text.slice(to, end);
+    const [before, after] = [whole(script.text.slice(from, to)), whole(filled(text, first))];
+    const known = new Set(stopsOf(before).map((stop) => lineOf(before, stop)));
+    return stopsOf(after).every((stop) => known.has(lineOf(after, stop)));
+  };
+  return { step: first, say: (span) => text.slice(span.from, span.to), runs };
+}
+
+/** The statement with a 0 in each of its empty places. */
+function filled(text: string, step: Step): string {
+  const gaps = [...step.slots, ...step.ways.flatMap((way) => way.cond ?? [])].filter(({ key, span }) => key !== "text" && span.from === span.to).map(({ span }) => ({ span, text: " 0 " }));
+  return applySplices(text, inTextOrder(gaps)).slice(step.text.from);
 }

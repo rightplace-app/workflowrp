@@ -7,7 +7,8 @@
  * list, an object and a call have one for each value.
  *
  * What is not changed keeps its letters, also brackets, line breaks and comments. Brackets are added
- * where the new meaning needs them, and the new text is read once more: it has to mean what was asked for.
+ * where the new meaning needs them, and between "and" and "or": the language knows which of them goes
+ * first, but hardly anybody who reads it does. The new text is read once more: it has to mean what was asked for.
  */
 import { readValue } from "./expr.ts";
 import type { BinaryOp, Expr } from "./types.ts";
@@ -22,6 +23,10 @@ interface Node {
   sign: [from: number, to: number];
   brackets: boolean;
   pieces: (string | Node)[];
+  /** Stays the same when something in the value changes. */
+  self: object;
+  /** An "and" that somebody wrote beside an "or" without brackets, or the other way round: the value it stood in. */
+  bare?: object;
 }
 
 /** The values in a value, in the order of the path. */
@@ -39,14 +44,17 @@ export function childrenOf(expr: Expr): Expr[] {
 
 function nodeOf(text: string, expr: Expr): Node {
   const pieces: (string | Node)[] = [];
+  const self = {};
   let at = expr.span.from;
   for (const child of childrenOf(expr)) {
-    pieces.push(text.slice(at, child.span.from), nodeOf(text, child));
+    const node = nodeOf(text, child);
+    if (expr.type === "binary" && isJoin(node) && (expr.op === "and" || expr.op === "or") && node.op !== expr.op) node.bare = self;
+    pieces.push(text.slice(at, child.span.from), node);
     at = child.span.to;
   }
   pieces.push(text.slice(at, expr.span.to));
   const sign: [number, number] = expr.type === "binary" ? [expr.opSpan.from - expr.left.span.to, expr.opSpan.to - expr.left.span.to] : [0, 0];
-  return { type: expr.type, op: expr.type === "binary" ? expr.op : "", sign, brackets: expr.type === "call" && expr.brackets, pieces };
+  return { type: expr.type, op: expr.type === "binary" ? expr.op : "", sign, brackets: expr.type === "call" && expr.brackets, pieces, self };
 }
 
 function parse(text: string): Node | null {
@@ -67,6 +75,7 @@ const levelOf = (node: Node): number => (node.op !== "" ? LEVELS[node.op] : node
 /** Whether the value at this place would fall apart, or take in what follows, without brackets. */
 function needsBrackets(parent: Node, index: number, child: Node): boolean {
   if (parent.op !== "") {
+    if (isJoin(parent) && isJoin(child) && parent.op !== child.op && child.bare !== parent.self) return true;
     // `a and (b and c)` is the same as `a and b and c`; `a - (b - c)` is not.
     return index === 0 || isJoin(parent) ? levelOf(child) < levelOf(parent) : levelOf(child) <= levelOf(parent);
   }
@@ -138,7 +147,7 @@ function wordFor(node: Node, join: Join): string {
   return sign !== undefined && sign === sign.toUpperCase() ? join.toUpperCase() : join;
 }
 
-const joined = (left: Node, join: Join, right: Node, word: string): Node => ({ type: "binary", op: join, sign: [1, 1 + word.length], brackets: false, pieces: ["", left, ` ${word} `, right, ""] });
+const joined = (left: Node, join: Join, right: Node, word: string): Node => ({ type: "binary", op: join, sign: [1, 1 + word.length], brackets: false, pieces: ["", left, ` ${word} `, right, ""], self: {} });
 
 /* --------------------------------------------------------------- the edits */
 
@@ -158,7 +167,7 @@ export function addTest(condition: string, path: readonly number[], join: Join, 
 export function addGroup(condition: string, path: readonly number[], join: Join, text: string): string | null {
   const [root, next] = [parse(condition), parse(text)];
   if (!root || !next) return null;
-  return beside(root, path, join, next.type === "group" ? next : { type: "group", op: "", sign: [0, 0], brackets: false, pieces: ["(", next, ")"] }, false);
+  return beside(root, path, join, next.type === "group" ? next : { type: "group", op: "", sign: [0, 0], brackets: false, pieces: ["(", next, ")"], self: {} }, false);
 }
 
 function beside(root: Node, path: readonly number[], join: Join, next: Node, before: boolean): string | null {

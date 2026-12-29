@@ -96,3 +96,33 @@ test("a group that has its title beside do keeps it there", () => {
   assert.equal(take(script, setTitle(script, id, "Read")).text, script.text.replace("Load", "Read"));
   assert.equal(take(script, setTitle(script, id, null)).text, lines("do", "  log 1", "enddo"));
 });
+
+test("the steps in a block that is written anew are found again", () => {
+  const script = read("log 0", "for $x in $l", "  show 1", "  show 2", "  # why", "  show 3", "endfor");
+  const id = idOf(script, "for");
+  const [one, two, three] = [1, 2, 3].map((which) => idOf(script, `show ${which}`));
+  const anew = (...all: string[]) => {
+    const after = take(script, replaceStep(script, id, all.join("\n")));
+    assert.equal(after.text, lines("log 0", ...all));
+    assert.equal(idOf(after, "for"), id);
+    return after;
+  };
+  const more = anew("for $x in $l", "  show 1", "  show 5", "  show 2", "  # why", "  show 3", "endfor");
+  assert.deepEqual([1, 2, 3].map((which) => idOf(more, `show ${which}`)), [one, two, three]);
+  const other = anew("for $x in $other", "  # why", "  show 3", "  show 2", "  show 1", "endfor");
+  assert.deepEqual([1, 2, 3].map((which) => idOf(other, `show ${which}`)), [one, two, three]);
+  const fewer = anew("for $x in $l", "  show 12", "  # why", "  show 3", "endfor");
+  assert.equal(idOf(fewer, "show 3"), three);
+  const deeper = anew("for $x in $l", "  if $x then", "    show 1", "    show 2", "  endif", "  # why", "  show 3", "endfor");
+  assert.deepEqual([1, 2, 3].map((which) => idOf(deeper, `show ${which}`)), [one, two, three]);
+  const alone = take(script, replaceStep(script, id, "show 1"));
+  assert.equal(idOf(alone, "show 1"), id);
+});
+
+test("an @ line takes only what the language can read there", () => {
+  const script = read("log 1");
+  const id = idOf(script, "log 1");
+  for (const args of ['"T"', "3", "true", "$x", "fast", '"a" "b"']) take(script, setMark(script, id, "tags", args));
+  for (const args of ['["a", "b"]', "key", "f(1)", '"a', "# c"]) whyOf(setMark(script, id, "tags", args));
+  assert.match(whyOf(setMark(script, id, "tags", '["a"]')), /Behind an "@"/);
+});

@@ -3,6 +3,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { common, entryOf, find, gapsOf, makeCatalog, valueAt, withFunctions } from "./catalog.ts";
 import type { CatalogStep } from "./catalog.ts";
+import { readScript, stepsOf } from "./read.ts";
+import { stopsOf } from "./runner.ts";
 import { parseTemplate, say, STEP_WORDS } from "./words.ts";
 
 const root = new URL("../../../", import.meta.url);
@@ -118,6 +120,58 @@ test("the language itself is there: each kind of step that can be added", () => 
   assert.deepEqual(catalog.steps.filter((one) => one.adds).map((one) => [one.id, one.adds]), [["heading", "heading"], ["note", "note"], ["def", "function"], ["on", "event"]]);
 });
 
+/** What a new step of the language looks like with the examples of the catalog in it. */
+const WRITTEN: Record<string, (of: (key: string) => string) => string> = {
+  set: (of) => `set ${of("name")} to ${of("value")} ${of("fallback")}`,
+  default: (of) => `default ${of("name")} to ${of("value")}`,
+  remember: (of) => `remember ${of("key")}\n  It is 0.1\nendremember`,
+  forget: (of) => `unremember ${of("key")}\nendunremember`,
+  if: (of) => `if ${of("cond")}\n  log 1\nendif`,
+  for: (of) => `for ${of("item")} in ${of("list")} key ${of("key")}\n  log 1\nendfor`,
+  count: (of) => `for ${of("item")} from ${of("from")} to ${of("to")} by ${of("by")}\n  log 1\nendfor`,
+  repeat: (of) => `repeat ${of("times")} with\n  log 1\nendwith`,
+  while: (of) => `while ${of("cond")}\n  log 1\nendwhile`,
+  group: () => "do\n  log 1\nenddo",
+  together: () => "together\n  do\n    log 1\n  enddo\nendtogether",
+  try: (of) => `do\n  log 1\ncatch ${of("error")}\n  log 2\nenddo`,
+  ask: (of) => `ask ${of("question")} ${of("choices")} ${of("default")} into $answer\nendask`,
+  approve: (of) => `approve ${of("question")} ${of("detail")}\n  log 1\nendapprove`,
+  think: (of) => `think ${of("model")} memory ${of("memory")} fallback ${of("fallback")} into $answer\n  ${of("text")}\nendthink`,
+  log: (of) => `log ${of("arg:0")}`,
+  emit: (of) => `emit ${of("event")} ${of("arg:0")}`,
+  return: (of) => `return ${of("value")}`,
+  break: () => "for $i in $orders\n  break\nendfor",
+  continue: () => "for $i in $orders\n  continue\nendfor",
+  heading: (of) => `# ${of("text")}`,
+  note: (of) => `# ${of("text")}\nlog 1`,
+  def: (of) => `def ${of("name")}\n  log 1\nenddef`,
+  on: (of) => `on ${of("event")}\n  log 1\nendon`,
+  import: (of) => `import ${of("path")} as ${of("alias")}`,
+};
+
+test("what the catalog shows as an example can be written like that", () => {
+  const own = catalog.steps.filter((step) => step.module === "core");
+  assert.deepEqual(own.map((step) => step.id).sort(), Object.keys(WRITTEN).sort());
+  for (const step of own) {
+    const text = `${WRITTEN[step.id]((key) => step.values.find((one) => one.key === key)?.example ?? "")}\n`;
+    const script = readScript(text);
+    assert.deepEqual([stopsOf(text), script.problems], [[], []], text);
+    const first = script.parts.length > 1 ? undefined : stepsOf(script.parts[0].list)[0];
+    if (first && !["break", "continue", "note"].includes(step.id)) assert.equal(entryOf(catalog, first)?.id, step.id, text);
+  }
+  for (const step of catalog.steps.filter((one) => one.module !== "core")) {
+    const text = `${step.id} ${step.values.map((value) => value.example ?? "1").join(" ")}${step.gives ? " into $x" : ""}\n`;
+    assert.deepEqual(stopsOf(text), [], text);
+  }
+});
+
+test("a value the language takes only as it is written says so", () => {
+  const written = catalog.steps.flatMap((step) => step.values.filter((value) => value.written).map((value) => `${step.id} ${value.key}`));
+  assert.deepEqual(written, ["remember key", "remember text", "forget key", "ask question", "ask choices", "ask default", "approve question", "approve detail", "think model", "think memory", "think fallback", "emit event", "on event", "import path"]);
+  // `approve … into $x` is no step of the language.
+  assert.equal(catalog.byId.get("approve")!.gives, false);
+});
+
 test("every icon exists", () => {
   for (const icon of new Set([...catalog.steps, ...withFunctions(catalog, [{ name: "f", params: [] }]).steps].map((one) => one.icon))) {
     const file = icon.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
@@ -145,6 +199,9 @@ test("the functions of the workflow are found beside the other steps", () => {
   assert.equal(own.steps.length, catalog.steps.length + 1);
   const [hit] = find(own, "makeinv");
   assert.equal(say(parseTemplate(hit!.sentence, gapsOf(hit!)), (key) => `<${valueAt(hit!, key)!.label}>`), "makeInvoice <order> <number>");
+  // The language takes its own "print", and of two functions with one name the later one.
+  const some = withFunctions(catalog, [{ name: "print", params: [] }, { name: "f", params: ["$a"] }, { name: "f", params: ["$b"] }]);
+  assert.deepEqual([some.steps.length, some.byId.has("own:print"), some.byId.get("own:f")!.values[0].label], [catalog.steps.length + 1, false, "b"]);
   // Made again after a change of the script, the old ones are gone.
   assert.equal(withFunctions(own, []).steps.length, catalog.steps.length);
 });

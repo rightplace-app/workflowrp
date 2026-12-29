@@ -4,11 +4,15 @@
  */
 import { behindMark, blanksAbove, blanksBelow, called, finish, indentAt, inTurn, lineEnd, lineStart, NO_STEP, refuse, shifts, unchanged } from "./edit-base.ts";
 import type { Turn } from "./edit-base.ts";
+import { heldInside, heldOutside } from "./edit-held.ts";
+import type { Holder } from "./edit-held.ts";
 import { isLoose, remove, rootsOf, withInside, without } from "./edit-lines.ts";
 import { around, expand, insideOf, isBare, openings, ownLine } from "./edit-open.ts";
-import { asName, BAD_NAME, whyNot } from "./edit-text.ts";
-import { readValue } from "./expr.ts";
+import { asName, asWritten, BAD_NAME, whyNot } from "./edit-text.ts";
+import { both } from "./edit-write.ts";
 import { findStep, listsOf, placeOfStep, textOf } from "./read.ts";
+import { stopsOf } from "./runner.ts";
+import { tokensOf } from "./tokens.ts";
 import type { Edit, Item, Script, Span, Splice, Step, Way } from "./types.ts";
 
 /* -------------------------------------------------------------------- wrap */
@@ -26,6 +30,12 @@ export interface Wrapping {
 
 const NAMES: Record<WrapKind, string> = { if: "If", for: "For each", count: "Count", while: "Repeat while", repeat: "Repeat", group: "Group", try: "Try", together: "At the same time" };
 
+/** What holds steps back in a block of this kind (`edit-held.ts`). */
+const HOLDERS: Partial<Record<WrapKind, Holder>> = { repeat: "with", group: "group", try: "try", together: "together" };
+
+/** A value between these words. A step without brackets would take in what follows on the line, so then it gets some. `rest` is still to be written. */
+const between = (before: string, value: string, after: string, rest = ""): string => before + (both(value).find((text) => stopsOf(before + text + after + rest).length === 0) ?? value) + after;
+
 /** The first line of a new block and what stands below its steps, without indentation. */
 function headOf(kind: WrapKind, values: Readonly<Record<string, string>>): { head: string; end: string[] } | { why: string } {
   let why = "";
@@ -33,13 +43,9 @@ function headOf(kind: WrapKind, values: Readonly<Record<string, string>>): { hea
     why ||= text;
     return "";
   };
-  /** `last`: nothing follows on the line. A call without brackets would take in what follows. */
-  const value = (key: string, last: boolean): string => {
-    const text = (values[key] ?? "").trim();
-    const wrong = whyNot(text);
-    if (wrong) return fail(wrong);
-    const expr = readValue(text)!;
-    return !last && expr.type === "call" && !expr.brackets && expr.args.length > 0 ? `(${text})` : text;
+  const value = (key: string): string => {
+    const wrong = whyNot(values[key] ?? "");
+    return wrong ? fail(wrong) : asWritten(values[key]);
   };
   const name = (key: string, otherwise = ""): string => {
     const typed = values[key]?.trim() || otherwise;
@@ -50,19 +56,20 @@ function headOf(kind: WrapKind, values: Readonly<Record<string, string>>): { hea
   let end: string[] = [];
   switch (kind) {
     case "if":
-      [head, end] = [`if ${value(has("cond") ? "cond" : "0:cond", true)} then`, ["endif"]];
+      [head, end] = [between("if ", value(has("cond") ? "cond" : "0:cond"), " then"), ["endif"]];
       break;
     case "for":
-      [head, end] = [`for ${name("item")} in ${value("list", !has("key"))}${has("key") ? ` key ${name("key")}` : ""}`, ["endfor"]];
+      [head, end] = [between(`for ${name("item")} in `, value("list"), has("key") ? ` key ${name("key")}` : ""), ["endfor"]];
       break;
     case "count":
-      [head, end] = [`for ${name("item")} from ${value("from", false)} to ${value("to", !has("by"))}${has("by") ? ` by ${value("by", true)}` : ""}`, ["endfor"]];
+      head = between(between(`for ${name("item")} from `, value("from"), " to ", "1"), value("to"), has("by") ? " by " : "", has("by") ? "1" : "");
+      [head, end] = [has("by") ? between(head, value("by"), "") : head, ["endfor"]];
       break;
     case "while":
-      [head, end] = [`while ${value("cond", true)}`, ["endwhile"]];
+      [head, end] = [between("while ", value("cond"), ""), ["endwhile"]];
       break;
     case "repeat":
-      [head, end] = [`repeat ${value("times", true)}`, ["endrepeat"]];
+      [head, end] = [between("repeat ", value("times"), " with"), ["endwith"]];
       break;
     case "group":
       [head, end] = ["do", ["enddo"]];
@@ -86,6 +93,9 @@ export function wrap(script: Script, stepIds: readonly string[], { kind, values 
   if (roots.length === 0) return refuse(NO_STEP);
   const block = headOf(kind, values);
   if ("why" in block) return refuse(block.why);
+  const holder = HOLDERS[kind];
+  const held = holder ? heldInside(roots, holder, NAMES[kind], placeOfStep(script, roots[0].id)!.part) : null;
+  if (held) return refuse(held);
   const label = `${roots.length === 1 ? called(roots[0]) : `${roots.length} steps`} put into ${NAMES[kind]}`;
   const turn = (now: Script): Edit => {
     const steps = rootsOf(now, stepIds);
@@ -114,7 +124,9 @@ export function wrap(script: Script, stepIds: readonly string[], { kind, values 
 
 /**
  * Takes the steps out of a block, and the block away. With several ways that hold steps `way` says whose
- * steps stay, and `lose` that the others may go. A note above the block stays, as a heading.
+ * steps stay. A note above the block stays, as a heading. What else belongs to the block goes with it:
+ * the steps of the other ways, a title, the name of its result, and that a "return" ended only the block.
+ * So that nobody loses any of it unasked, the edit is refused with that reason unless `lose` says it may go.
  */
 export function unwrap(script: Script, stepId: string, options: { way?: number; lose?: boolean } = {}): Edit {
   const step = findStep(script, stepId);
@@ -124,14 +136,32 @@ export function unwrap(script: Script, stepId: string, options: { way?: number; 
   const index = options.way ?? (full.length === 1 ? full[0] : step.ways.length === 1 ? 0 : -1);
   if (index === -1 && full.length === 0) return remove(script, [stepId]);
   if (!step.ways[index]) return refuse("This step has several ways. Choose the one whose steps stay.");
-  if (!options.lose && full.some((other) => other !== index)) return refuse("The steps in the other ways would be lost. Nothing was changed.");
-  if (!options.lose && (step.ways.some((way) => way.note) || hasLooseText(script, step))) return refuse("A comment between the ways would be lost. Nothing was changed.");
+  const lost = options.lose ? null : lossOf(script, step, index);
+  if (lost) return refuse(lost);
   if (step.ways[index].list.items.length === 0) return remove(script, [stepId]);
   const label = `Steps taken out of ${called(step)}`;
   // A lane that is this one step gets a "do" first, or each step taken out would become a lane.
-  const turns: Turn[] = [...openings(script, placeOfStep(script, stepId)!.list.id), ...(step.ways.some((way) => way.inline) ? [(now: Script) => expand(now, stepId)] : [])];
+  const turns: Turn[] = [...openings(script, placeOfStep(script, stepId)!.list.id), ...(step.ways.some((way) => way.inline) ? [(now: Script) => expand(now, stepId, true)] : [])];
   const turn = (now: Script) => takeOut(now, stepId, index, label);
   return turns.length > 0 ? inTurn(script, label, [...turns, turn]) : turn(script);
+}
+
+/** What would be gone with the block when only the steps of this way stay, as a sentence; `null` when nothing would. */
+function lossOf(script: Script, step: Step, index: number): string | null {
+  const way = step.ways[index];
+  if (step.ways.some((other) => other !== way && other.list.items.length > 0)) return "The steps in the other ways would be lost. Nothing was changed.";
+  const mark = [...step.marks, ...step.ways.flatMap((other) => other.marks)][0];
+  if (mark) return `The line "@${mark.name}" of this block would be lost. Nothing was changed.`;
+  const { from, to } = step.lines;
+  const kept = [step.note?.span, way.list.inside, ...way.list.items.map((item) => item.lines)];
+  const comments = tokensOf(script.text).filter((token) => token.kind === "comment" && from <= token.from && token.to <= to && !kept.some((span) => span && span.from <= token.from && token.to <= span.to));
+  // On one line, the comment at its end goes with the last step.
+  if ((comments.length > 0 && step.end) || hasLooseText(script, step)) return "A comment that belongs to the block would be lost. Nothing was changed.";
+  const result = step.result ?? step.ways.find((other) => other.result)?.result;
+  if (result) return `The result would lose its name ${textOf(script, result.span)}. Nothing was changed.`;
+  const { part } = placeOfStep(script, step.id)!;
+  if ((step.kind === "group" || step.kind === "try" || way.kind === "lane") && way.kind !== "catch" && way.makes.length > 0) return `The steps inside have a ${way.makes[0].name} of their own, that nobody outside sees. Without the block they would share it with all others. Nothing was changed.`;
+  return heldOutside(step, way, called(step), part);
 }
 
 /** Comments between the lanes of "At the same time" belong to none of them. */
@@ -202,7 +232,7 @@ export function addWay(script: Script, stepId: string, kind: NewWay, text?: stri
     if (step.kind !== "if") return refuse("Only an \"If\" can have this way.");
     const why = whyNot(text ?? "");
     if (why) return refuse(why);
-    line = `elseif ${text!.trim()} then`;
+    line = between("elseif ", asWritten(text!), " then");
   } else if (kind === "else") {
     if (step.kind !== "if") return refuse("Only an \"If\" can have this way.");
     if (step.ways.some((way) => way.kind === "else")) return refuse("This step has its last way already.");
@@ -210,6 +240,8 @@ export function addWay(script: Script, stepId: string, kind: NewWay, text?: stri
     if (step.kind !== "group") return refuse(step.kind === "try" ? "This step has this way already." : "Only a \"Group\" can have this way. Put the steps into one first.");
     const name = asName(text?.trim() || "$error");
     if (!name) return refuse(BAD_NAME);
+    const held = heldInside(step.ways[0].list.items, "try", NAMES.try, placeOfStep(script, stepId)!.part, true);
+    if (held) return refuse(held);
     line = `catch ${name}`;
   } else if (step.kind !== "together") return refuse("Only \"At the same time\" can have one more of these ways.");
 
@@ -280,7 +312,9 @@ export function moveWay(script: Script, stepId: string, from: number, to: number
     // Whole ways change places. Only the first "if" stays, and then the conditions and the steps do.
     const whole = lanes || first > 0;
     if (!whole && touched.some((way) => way.note)) return refuse("One of these ways has a comment above it, and the first way has no place for one. Nothing was changed.");
-    const slotsOf = (way: Way): Span[] => (whole ? [way.lines] : [way.cond!.span, way.list.inside]);
+    // Behind the condition may stand a comment about it.
+    const tailOf = ({ head }: Way): Span => ({ from: head.to, to: head.to + /^[^\r\n]*/.exec(now.text.slice(head.to))![0].length });
+    const slotsOf = (way: Way): Span[] => (whole ? [way.lines] : [way.cond!.span, tailOf(way), way.list.inside]);
     const splices: Splice[] = [];
     const moved: { from: number; to: number }[] = [];
     let grown = 0;
@@ -300,3 +334,25 @@ export function moveWay(script: Script, stepId: string, from: number, to: number
   });
 }
 
+/* ------------------------------------------------------------------ repair */
+
+/**
+ * `repeat 3 … endrepeat` is what many write, but the language knows only `repeat 3 with … endwith`. This
+ * changes the two lines and nothing else.
+ */
+export function mendRepeat(script: Script, stepId: string): Edit {
+  const step = findStep(script, stepId);
+  if (!step) return refuse(NO_STEP);
+  if (!step.end || !/^endrepeat$/i.test(textOf(script, step.end))) return refuse("This step is written the way the language wants it.");
+  const splices: Splice[] = [{ span: step.end, text: "endwith" }];
+  if (step.form === "endrepeat") {
+    const { from, to } = step.slots[0].span;
+    const [before, after] = [script.text.slice(step.head.from, from), `${script.text.slice(to, step.head.to)} with`];
+    splices.unshift({ span: step.head, text: between(before, script.text.slice(from, to), after) });
+  }
+  const proof = (after: Script): boolean => {
+    const now = findStep(after, stepId);
+    return now?.kind === step.kind && now.form !== "endrepeat" && now.end !== null && textOf(after, now.end) === "endwith";
+  };
+  return finish(script, { label: `${called(step)} repaired`, splices, changed: [stepId], proof });
+}

@@ -54,9 +54,28 @@ test("a new function stands above the steps, a new event behind the last part", 
   assert.equal(take(readScript(""), addPart(readScript(""), "def", "g")).text, lines("def g", "", "enddef"));
 });
 
+test("a new part stands above the steps that need it, and below what belongs to the top of the script", () => {
+  const put = (kind: "def" | "on", name: string, ...all: string[]) => {
+    const script = read(...all);
+    return take(script, addPart(script, kind, name)).text;
+  };
+  const [g, on] = [["def g", "", "enddef"], ['on "x"', "", "endon"]];
+  // The events stand at the end. A function there would not be known yet to the steps above.
+  assert.equal(put("def", "g", "log 1", "", 'on "a"', "  log 2", "endon"), lines(...g, "", "log 1", "", 'on "a"', "  log 2", "endon"));
+  assert.equal(put("def", "g", "def f", "enddef", "log 1", 'on "a"', "endon"), lines("def f", "enddef", "", ...g, "", "log 1", 'on "a"', "endon"));
+  assert.equal(put("def", "g", "log 1", "g 2", "def f", "enddef"), lines(...g, "", "log 1", "g 2", "def f", "enddef"));
+  assert.equal(put("on", "x", "log 1", 'on "a"', "endon", "log 2"), lines("log 1", 'on "a"', "endon", "", ...on, "", "log 2"));
+  assert.equal(put("on", "x", 'emit "x"', 'on "a"', "endon"), lines(...on, "", 'emit "x"', 'on "a"', "endon"));
+  const top = ["# Daily run", "# for Ann", "", 'import "./x.rp" as x', ""];
+  assert.equal(put("def", "g", ...top, "set $a as 1"), lines(...top, ...g, "", "set $a as 1"));
+  assert.equal(put("def", "g", "# Daily run", "", "set $a as 1"), lines("# Daily run", "", ...g, "", "set $a as 1"));
+});
+
 test("a function cannot have a name that means something else", () => {
   const script = read("def f", "  log 1", "enddef");
   for (const name of ["f", "", "if", "log", "a b", "1a", "a.b"]) whyOf(addPart(script, "def", name));
+  for (const name of ["wait", "type", "say", "get", "range", "print", "empty", "isNull", "forget", "var", "trigger"]) whyOf(addPart(script, "def", name));
+  assert.match(whyOf(renamePart(script, idOf(script, "def f"), "wait")), /is a step already/);
   whyOf(addPart(script, "on", ""));
   whyOf(addPart(script, "def", "g", ["a", "$a"]));
   whyOf(addPart(script, "def", "g", ["a b"]));
@@ -139,6 +158,18 @@ test("in texts a name counts only where the language fills it in", () => {
   assert.equal(
     take(script, renameName(script, "main", "$n", "$m")).text,
     lines("set $m as 1", 'log `$m and \\$n and $name` "$n" \'$n\' # $n', "think", "  Say $m", "endthink", "log $m.a[$m]", "# $n"),
+  );
+});
+
+test("the small scripts in a text and in a value are changed like all others", () => {
+  const script = read("def f $n", "  return $n", "enddef", "set $a as $(f n=5)", "log `$(f n=6) and $(f $n=$a) $a`", "log `$(log \"$a\") $(log '$a') $(log $a)`");
+  assert.equal(
+    take(script, renameName(script, idOf(script, "def f"), "$n", "$count")).text,
+    lines("def f $count", "  return $count", "enddef", "set $a as $(f count=5)", "log `$(f count=6) and $(f $count=$a) $a`", "log `$(log \"$a\") $(log '$a') $(log $a)`"),
+  );
+  assert.equal(
+    take(script, renameName(script, "main", "$a", "$b")).text,
+    lines("def f $n", "  return $n", "enddef", "set $b as $(f n=5)", "log `$(f n=6) and $(f $n=$b) $b`", "log `$(log \"$a\") $(log '$a') $(log $b)`"),
   );
 });
 

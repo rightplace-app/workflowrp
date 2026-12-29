@@ -103,6 +103,18 @@ function readWords(text: string): Piece {
   return { kind: "word", text: pick(0), one: pick(1) };
 }
 
+/* ------------------------------------------------- words of the language */
+
+/**
+ * The steps the language has of its own, besides those with a form of their own such as `if`. A function
+ * with one of these names can be written, but never runs: the language takes its own step.
+ */
+const BUILT_IN = new Set(
+  ("add array clear clone const divide empty entries fallback forget get getMeta getType has isDefined isNull keys log merge meta multiply not obj print range repeat say " +
+    "setMeta subtract toBoolean toNumber toString trigger type values var wait").split(" "),
+);
+export const isBuiltIn = (name: string): boolean => BUILT_IN.has(name);
+
 /* ------------------------------------------------------ words for the steps */
 
 /** Label, help, and what the description of the module does not say or says in another way. */
