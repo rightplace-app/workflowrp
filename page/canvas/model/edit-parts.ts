@@ -1,15 +1,19 @@
 /**
  * Headings, functions and events: what stands in a list but is no step.
  */
-import { finish, indentAt, NO_PLACE, read, refuse, unchanged } from "./edit-base.ts";
-import { insert, putIn, withInside, without } from "./edit-lines.ts";
+import { behindMark, finish, indentAt, inTurn, NO_PLACE, NO_STEP, read, refuse, shifted, unchanged } from "./edit-base.ts";
+import { insert, isLoose, putIn, rootsOf, withInside, without } from "./edit-lines.ts";
 import { callsOf, counted, NO_PART, touchedBy } from "./edit-names.ts";
 import type { Spot, Use } from "./edit-names.ts";
 import { commentLines } from "./edit-notes.ts";
+import { isBare, ownLine } from "./edit-open.ts";
 import { asName, asText, BAD_NAME, isPlainName, whyNoPlainName } from "./edit-text.ts";
-import { follow, itemOf, thingsOf } from "./identity.ts";
-import { textOf } from "./read.ts";
-import type { Edit, Item, Part, Place, Script, Section, Span } from "./types.ts";
+import { follow, itemOf, thingsOf, wordsOf } from "./identity.ts";
+import { doneTo, makesOf, missing, readsOf } from "./names.ts";
+import { listsOf, placeOfStep, stepsOf, textOf } from "./read.ts";
+import { tradeOf } from "./trade.ts";
+import type { Trade } from "./trade.ts";
+import type { Edit, Item, Part, Place, Script, Section, Span, Step } from "./types.ts";
 
 /* ---------------------------------------------------------------- headings */
 
@@ -139,6 +143,91 @@ export function addPart(script: Script, kind: "def" | "on", name: string, params
   const head = kind === "def" ? ["def", wanted, ...inputs].join(" ") : `on ${asText(wanted)}`;
   return putIn(script, place, [head, "", kind === "def" ? "enddef" : "endon", ""].join(script.eol), `${WORD[kind]} "${wanted}" added`);
 }
+
+/**
+ * Puts steps that follow each other into a new function, and one step in their place that calls it. A
+ * function knows only what it gets: so the names the steps read become what it gets, and the name that is
+ * read behind them becomes what it returns. What is written above, beside and between the steps goes along.
+ */
+export function intoFunction(script: Script, stepIds: readonly string[], name: string): Edit {
+  const wanted = name.trim();
+  const why = whyNoName(script, "def", wanted);
+  if (why) return refuse(why);
+  const roots = rootsOf(script, stepIds);
+  if (roots.length === 0) return refuse(NO_STEP);
+  const label = `${doneTo(script, roots, "Put")} into the function "${wanted}"`;
+  const free = ownLine(script, roots[0].id);
+
+  let old = script;
+  let items: Item[] = [];
+  let traded: Trade = { gets: [], gives: null };
+  /** The function, above whatever the steps stand in: there it is known in time, also when they stand in another function. */
+  const put = (now: Script): Edit => {
+    old = now;
+    const steps = rootsOf(now, stepIds);
+    const places = steps.map((step) => placeOfStep(now, step.id)!);
+    const { list } = places[0];
+    items = places.every((place) => place.list === list) ? list.items.slice(places[0].index, places[places.length - 1].index + 1) : [];
+    if (items.length === 0 || items.some((item) => item.type === "step" && !steps.includes(item))) return refuse("Only steps that follow each other in one list can go into a function.");
+    if (items.some((item) => isLoose(now, item))) return refuse('The lines with "@" there belong to no step. Nothing was changed.');
+    const trade = tradeOf(now, items, wanted);
+    if ("why" in trade) return refuse(trade.why);
+    traded = trade;
+    const { text, eol, unit } = now;
+    const { from, to } = linesOf(now, items);
+    const lines = shifted(text.slice(from, to), indentAt(text, steps[0].text.from), unit);
+    const body = lines.endsWith("\n") ? lines : lines + eol;
+    const main = now.parts[0].list;
+    const top = main.items.findIndex((item) => item.lines.from <= from && from < item.lines.to);
+    const open = main.items.slice(0, Math.max(top, 0));
+    const at = open.findLastIndex((item) => item.type === "definition" && now.parts.some((part) => part.id === item.part && part.kind === "def")) + 1 || topOf(now, open);
+    return putIn(now, { list: main.id, at }, [["def", wanted, ...trade.gets].join(" "), body + (trade.gives ? `${unit}return ${trade.gives}${eol}` : "") + "enddef", ""].join(eol), label);
+  };
+  /** The step that calls it, where they stood. */
+  const call = (now: Script): Edit => {
+    const { gets, gives } = traded;
+    const here = items.map((item) => itemOf(now, item.id)!.item);
+    const { from, to } = linesOf(now, here);
+    const [first] = here as Step[];
+    const { up, way } = listsOf(now).get(placeOfStep(now, first.id)!.list.id)!;
+    const text = indentAt(now.text, first.text.from) + [wanted, ...gets].join(" ") + (gives ? ` into ${gives}` : "") + (now.text[to - 1] === "\n" ? now.eol : "");
+    const gone = withInside(now, here);
+    const lacks = (one: Script, ids: readonly string[]) => new Set(ids.flatMap((id) => missing(one).get(id) ?? []));
+    // It is read once more: the step says what was worked out, and no name is missing in the function that was there before.
+    const proof = (after: Script): boolean => {
+      const made = after.parts.find((part) => part.kind === "def" && part.name === wanted);
+      const caller = stepsOf(listsOf(after).get(placeOfStep(now, first.id)!.list.id)!.list).find((step) => step.kind === "call" && step.name === wanted);
+      if (!made || !caller || readsOf(after, caller).join() !== gets.join() || makesOf(caller).join() !== (gives ?? "")) return false;
+      const before = lacks(old, gone);
+      return [...lacks(after, withInside(after, [made]))].every((name) => before.has(name));
+    };
+    return finish(now, { label, splices: [{ span: { from, to }, text }], gone, changed: up && way && isBare(way) ? [up.id] : [], proof });
+  };
+  /** They are the same steps as before, only in the function. */
+  const same = (now: Script): Map<string, string> | null => {
+    const part = now.parts.find((one) => one.kind === "def" && one.name === wanted);
+    const inner = part && new Set(withInside(now, [part]));
+    if (!part || !inner) return null;
+    const inside = (one: Script, ids: readonly string[]) => thingsOf(one).filter((thing) => ids.includes(thing.id));
+    const is = inside(now, [...inner]).slice(1);
+    const were = inside(old, withInside(old, items));
+    if (is.length !== were.length + (traded.gives ? 1 : 0)) return null;
+    const ids = new Map<string, string>();
+    for (const [index, thing] of were.entries()) {
+      const next = is[index];
+      if (next.type !== thing.type || wordsOf(old, thing.node) !== wordsOf(now, next.node)) return null;
+      ids.set(next.id, thing.id);
+      // The step that calls it stands where the first of them stood, and was taken for it.
+      if (now.text !== old.text && !inner.has(thing.id) && itemOf(now, thing.id)) ids.set(thing.id, next.id);
+      if (thing.type === "step") (next.node as Step).ways.forEach((way, at) => ids.set(way.id, (thing.node as Step).ways[at].id));
+    }
+    return ids;
+  };
+  return inTurn(script, label, [...free, put, call], same);
+}
+
+/** From the first to the last line of items that follow each other. */
+const linesOf = (script: Script, items: readonly Item[]): Span => ({ from: behindMark(script.text, items[0].lines.from), to: items[items.length - 1].lines.to });
 
 /** Every place that calls the function or sends the event. */
 function callersOf(script: Script, part: Part): Spot[] {

@@ -1,63 +1,71 @@
 /**
  * The keys that do something with the chosen steps. They mean the same wherever steps are chosen, so they
  * stand here once and not in each place. Whoever calls this makes sure that the focus is on the steps and
- * not in a field: there Delete takes a letter away, not a step.
+ * not in a field: there Delete takes a letter away, not a step. Which key is which, `canvas/keys.ts` says.
  */
 import { readingOrder } from "../layout/order.ts";
-import { placeOfStep } from "../model/read.ts";
+import { findStep, placeOfStep, stepsOf } from "../model/read.ts";
+import type { StepPlace } from "../model/read.ts";
 import type { CanvasEditor } from "../state/editor.ts";
-
-export interface PressedKey {
-  key: string;
-  metaKey: boolean;
-  ctrlKey: boolean;
-  altKey: boolean;
-  shiftKey: boolean;
-}
+import { isMac, stepKeyOf } from "./canvas/keys.ts";
+import type { Pressed } from "./canvas/keys.ts";
 
 /** What a press means, or null when it is none of these keys. */
-export function stepKey(editor: CanvasEditor, { key, metaKey, ctrlKey, altKey, shiftKey }: PressedKey): (() => void) | null {
+export function stepKey(editor: CanvasEditor, event: Pressed, mac = isMac): (() => void) | null {
   const state = editor.get();
-  if (metaKey || ctrlKey) {
-    if (altKey || shiftKey) return null;
-    switch (key.toLowerCase()) {
-      case "a": return () => editor.chooseAll();
-      case "c": return () => void editor.copy();
-      case "x": return () => void editor.cut();
-      case "v": return () => void editor.paste();
-      default: return null;
-    }
-  }
-  if (altKey) {
-    if (key === "ArrowDown") return shiftKey ? () => void editor.duplicate() : () => void editor.nudge(1);
-    return key === "ArrowUp" && !shiftKey ? () => void editor.nudge(-1) : null;
-  }
-  const how = shiftKey ? "range" : "only";
-  switch (key) {
-    case "ArrowDown": return () => editor.chooseNext(how);
-    case "ArrowUp": return () => editor.choosePrevious(how);
-    case "Home":
-    case "End": {
-      const part = state.script.parts.find((one) => one.id === state.part);
-      const id = part && readingOrder(part, state.folds, state.unfinished).at(key === "Home" ? 0 : -1);
-      return id === undefined ? null : () => editor.choose(id, how);
-    }
+  const { chosen, cursor, folds, script } = state;
+  const toEnd = (at: 0 | -1, how: "only" | "range") => {
+    const part = script.parts.find((one) => one.id === state.part);
+    const all = part ? readingOrder(part, folds, state.unfinished) : [];
+    // The first step, not the card or the heading above it. Without a step there is the card.
+    const steps = all.filter((one) => findStep(script, one) !== null || state.unfinished.some((draft) => draft.id === one));
+    const id = steps.at(at) ?? all.at(at);
+    return id === undefined ? null : () => editor.choose(id, how);
+  };
+  const id = stepKeyOf(event, mac);
+  switch (id) {
+    case null: return null;
+    case "next": return () => editor.chooseNext();
+    case "previous": return () => editor.choosePrevious();
+    case "nextTo": return () => editor.chooseNext("range");
+    case "previousTo": return () => editor.choosePrevious("range");
+    case "first": return toEnd(0, "only");
+    case "last": return toEnd(-1, "only");
+    case "firstTo": return toEnd(0, "range");
+    case "lastTo": return toEnd(-1, "range");
     // As in every tree: the arrow closes what is open first, and then goes out of it.
-    case "ArrowLeft":
-    case "ArrowRight": {
-      if (shiftKey || state.cursor === null) return null;
-      const id = state.cursor;
-      const at = placeOfStep(state.script, id);
-      const isBlock = (at?.step.ways.length ?? 0) > 0;
-      if (key === "ArrowLeft") {
-        if (isBlock && !state.folds.has(id)) return () => editor.fold(id);
-        return () => void (at?.up && editor.choose(at.up.id));
-      }
-      return () => (isBlock && state.folds.has(id) ? editor.unfold(id) : isBlock ? editor.chooseNext() : undefined);
+    case "back": {
+      if (cursor === null) return null;
+      const at = placeOfStep(script, cursor);
+      if ((at?.step.ways.length ?? 0) > 0 && !folds.has(cursor)) return () => editor.fold(cursor);
+      return () => void (at?.up && editor.choose(at.up.id));
     }
-    case "Backspace":
-    case "Delete": return shiftKey || state.chosen.length === 0 ? null : () => void editor.remove();
-    case "Escape": return state.chosen.length === 0 ? null : () => editor.choose(null);
-    default: return null;
+    case "into": {
+      if (cursor === null) return null;
+      const at = placeOfStep(script, cursor);
+      if (!at || at.step.ways.length === 0) {
+        const next = at && inNextWay(at, folds);
+        return () => void (next && editor.choose(next));
+      }
+      return () => (folds.has(cursor) ? editor.unfold(cursor) : editor.chooseNext());
+    }
+    case "all": return () => editor.chooseAll();
+    case "copy": return () => void editor.copy();
+    case "cut": return () => void editor.cut();
+    case "paste": return () => void editor.paste();
+    case "pasteOver": return chosen.length === 0 ? null : () => void editor.pasteOver();
+    case "up": return () => void editor.nudge(-1);
+    case "down": return () => void editor.nudge(1);
+    case "duplicate": return () => void editor.duplicate();
+    case "remove": return chosen.length === 0 ? null : () => void editor.remove();
+    case "none": return chosen.length === 0 ? null : () => editor.choose(null);
   }
+}
+
+/** The first step of the next way of the same block that has one, as "Otherwise" beside "Then". */
+function inNextWay({ list, up }: StepPlace, folds: ReadonlySet<string>): string | null {
+  const ways = up?.ways ?? [];
+  const at = ways.findIndex((way) => way.list.id === list.id);
+  const next = ways.slice(at + 1).find((way) => !folds.has(way.id) && stepsOf(way.list).length > 0);
+  return next ? stepsOf(next.list)[0].id : null;
 }

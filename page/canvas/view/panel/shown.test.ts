@@ -30,6 +30,15 @@ test("nothing is shown when nothing is chosen, or when it is gone", () => {
   assert.equal(shownOf(editor.ctx(), { chosen: ["s99"], unfinished: [] }), null);
 });
 
+test("a new step has the name it has in the list, and a loop needs only its list", () => {
+  const at = open(["log 1"]);
+  at.editor.openAdd({ list: "main", at: 1 });
+  at.editor.pick("array.push");
+  const shown = shownOf(at.editor.ctx(), at.editor.get())!;
+  assert.deepEqual([headOf(shown, at.editor.ctx()).title, headOf(shown, at.editor.ctx()).sub], [catalog.byId.get("array.push")!.name, "new step"]);
+  assert.equal(neededWords(catalog.byId.get("for")!, {}).match(/item|called/i), null);
+});
+
 test("an unfinished step names what it still needs, with the words of its fields", () => {
   const push = catalog.byId.get("array.push")!;
   assert.equal(neededWords(push, {}), "Still needed: Value and List.");

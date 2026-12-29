@@ -1,0 +1,68 @@
+/*
+ * "All steps". The look is that of the approved picture (docs/node-editor-upgrade/mockup, `palette`). It is a
+ * window of RightPlace and hangs on the page, not in the editor, so the mixed colours are mixed here again.
+ */
+.comp-modal.wf-all {
+  --wf-line: color-mix(in oklab, var(--foreground) 55%, var(--background));
+  --wf-chip: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --wf-hover: color-mix(in oklab, var(--foreground) 7%, transparent);
+  display: flex; overflow: hidden; border-radius: 9px; background: var(--popover); color: var(--popover-foreground); line-height: 18px; user-select: none; -webkit-user-select: none;
+}
+.wf-all button { cursor: default; color: inherit; font: inherit; }
+.wf-all__inside { container: wf-all / inline-size; flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.wf-all__head { flex: none; display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 12px; border-bottom: 1px solid var(--border); }
+.wf-all__head > input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+.wf-all__head > input::placeholder { color: var(--muted-foreground); opacity: 1; }
+.wf-all__close { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; }
+.wf-all__close:hover { background: var(--wf-hover); }
+
+.wf-all__body { flex: 1; min-height: 0; display: grid; grid-template-columns: 206px minmax(0, 1fr) 372px; grid-template-rows: minmax(0, 1fr); }
+.wf-all__side, .wf-all__middle { position: relative; min-width: 0; min-height: 0; border-right: 1px solid var(--border); }
+.wf-all__scroll { position: relative; height: 100%; padding: 6px 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
+.wf-all__title { padding: 5px 12px 3px; color: var(--muted-foreground); }
+.wf-all__group, .wf-all__row { display: flex; align-items: center; gap: 9px; margin: 0 5px; border-radius: 6px; white-space: nowrap; }
+.wf-all__group { height: 25px; padding: 0 8px; }
+.wf-all__row { height: 32px; padding: 0 8px; }
+.wf-all__row > svg, .wf-all__group > svg { flex: none; }
+.wf-all__group:hover, .wf-all__row:hover { background: var(--wf-hover); }
+.wf-all__group.is-quiet, .wf-all__row.is-quiet { background: var(--wf-chip); }
+.wf-all__group.is-marked, .wf-all__row.is-marked { background: color-mix(in oklab, var(--ring) 24%, transparent); box-shadow: inset 0 0 0 1px var(--ring); }
+.wf-all__words { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; }
+.wf-all__words > * { flex: none; }
+.wf-all__quiet { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.wf-all__none { padding: 9px 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.wf-all__about { min-width: 0; padding: 18px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; background: var(--background); color: var(--foreground); user-select: text; -webkit-user-select: text; }
+.wf-all__card { width: 300px; max-width: 100%; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--card-foreground); }
+.wf-all__card--new { border: 1px dashed var(--wf-line); }
+.wf-all__sentence { display: flex; gap: 10px; padding: 7px 12px 7px 8px; }
+.wf-all__sentence > span:last-child { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; padding-top: 1px; }
+.wf-all__sentence .wf-pill { max-width: 100%; overflow: hidden; }
+.wf-all__icon { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 5px; background: var(--wf-chip); }
+.wf-all__result { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px 0 11px; border-top: 1px solid var(--border); }
+.wf-all__result > svg { color: var(--muted-foreground); }
+.wf-all__name { margin-top: 16px; font-weight: 600; }
+.wf-all__help { margin: 0; color: var(--muted-foreground); }
+.wf-all__values { margin: 16px 0 0; }
+.wf-all__values > div { display: flex; gap: 10px; padding: 2.5px 0; }
+.wf-all__values dt { flex: none; width: 70px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.wf-all__values dd { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.wf-all__title--about { margin-top: 12px; padding: 5px 0; }
+
+.wf-all__foot { flex: none; display: flex; align-items: center; gap: 14px; height: 46px; padding: 0 12px; border-top: 1px solid var(--border); color: var(--muted-foreground); white-space: nowrap; }
+.wf-all__foot > span { display: flex; align-items: center; gap: 6px; }
+.wf-all__foot kbd { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 5px; border: 1px solid var(--border); border-radius: 5px; background: var(--muted); color: var(--foreground); font: inherit; line-height: 18px; }
+.wf-all .wf-all__button { height: 28px; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--foreground); }
+.wf-all .wf-all__button:hover { background: color-mix(in oklab, var(--foreground) 7%, var(--background)); }
+.wf-all .wf-all__button:first-of-type { margin-left: auto; }
+.wf-all .wf-all__button--main { background: var(--primary); border-color: var(--primary); color: var(--primary-foreground); }
+.wf-all .wf-all__button--main:hover { background: color-mix(in oklab, var(--primary) 90%, var(--background)); }
+.wf-all .wf-all__button:disabled { opacity: 0.7; }
+.wf-all button:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+
+/* No room for all three: the sentences say most of it, and their tooltip the rest. */
+@container wf-all (max-width: 780px) {
+  .wf-all__body { grid-template-columns: 206px minmax(0, 1fr); }
+  .wf-all__about { display: none; }
+  .wf-all__middle { border-right: 0; }
+}

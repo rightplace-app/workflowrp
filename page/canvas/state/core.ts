@@ -11,12 +11,14 @@
  */
 import { withFunctions } from "../model/catalog.ts";
 import type { Catalog } from "../model/catalog.ts";
-import { follow, thingsOf } from "../model/identity.ts";
+import { follow, placeBefore, thingsOf } from "../model/identity.ts";
 import { listsOf, readScript } from "../model/read.ts";
 import type { Ctx } from "../model/sentence.ts";
 import type { Edit, Place, Script } from "../model/types.ts";
 import { added, back, EMPTY, forgotten, memoOf, on, recall, waitingAfter } from "./history.ts";
 import type { Entry, History, Moment } from "./history.ts";
+import { changedIn } from "./changed.ts";
+import { heldBetween, inOrder } from "./drafts.ts";
 import { aroundIt, exists, hold } from "./places.ts";
 import { sumOf } from "./sum.ts";
 import type { Begun, EditorState, Notice, Typing, Unfinished, Unsaved, ValueAt } from "./types.ts";
@@ -126,7 +128,7 @@ export function createCore(options: CoreOptions): Core {
   const first = readScript(options.script);
   const begin = first.parts.find((part) => part.id === options.part) ?? first.parts.find((part) => part.kind !== "main" && part.name === options.part) ?? first.parts[0];
   let state: EditorState = {
-    script: first, part: begin.id, chosen: [], cursor: null, folds: new Set(), typing: null, unsaved: [], unfinished: [], adding: null, begun: [], finding: null, notice: null,
+    script: first, part: begin.id, chosen: [], cursor: null, boxed: null, back: null, folds: new Set(), typing: null, unsaved: [], unfinished: [], adding: null, begun: [], finding: null, notice: null,
     undo: null, redo: null, panel: options.panel ?? false, list: options.list ?? false,
   };
 
@@ -256,8 +258,8 @@ export function createCore(options: CoreOptions): Core {
   };
 
   const draftFor = (before: Script, after: Script) => (one: Unfinished): Unfinished => {
-    const place = hold(before, one.place, after);
-    const around = one.around.filter((id) => exists(after, [], id));
+    const around = one.around.length === 0 ? one.around : heldBetween(before, after, one.around);
+    const place = (around.length > 0 && placeBefore(after, around[0])) || hold(before, one.place, after);
     return isEqual(around, one.around) && place.list === one.place.list && place.at === one.place.at ? one : { ...one, place, around };
   };
 
@@ -281,7 +283,7 @@ export function createCore(options: CoreOptions): Core {
     const after = state.script;
     const lists = listsOf(after);
     const kept = drops ? state.unfinished.filter((one) => lists.has(one.place.list)) : state.unfinished;
-    set({ unfinished: kept.map(draftFor(before, after)), ...(after.parts.some((part) => part.id === state.part) ? {} : { part: after.parts[0].id }) });
+    set({ unfinished: inOrder(inOrder(kept).map(draftFor(before, after))), ...(after.parts.some((part) => part.id === state.part) ? {} : { part: after.parts[0].id }) });
     carryPlaces(before, after);
     const there = desk();
     const gone: Unsaved[] = [];
@@ -330,6 +332,7 @@ export function createCore(options: CoreOptions): Core {
     const things = thingsOf(state.script);
     const made = edit.made.flatMap((from) => things.find((thing) => thing.lines.from === from)?.id ?? []);
     set(also?.(state.script, made) ?? {});
+    set({ unfinished: inOrder(state.unfinished) });
     dropWithDrafts(before);
     if (state.script === old && state.unfinished === before.unfinished && isEqual(state.unsaved, before.unsaved)) return true;
     const said = label ?? edit.label;
@@ -409,9 +412,16 @@ export function createCore(options: CoreOptions): Core {
     if (isMoved) carryPlaces(left.script, script);
     const there = deskOf(script, unfinished);
     const unsaved = waitingAfter(from.unsaved, to.unsaved, state.unsaved, nameOf, (one) => told(carried(one, null, there)));
-    set({ part: state.script.parts.some((part) => part.id === to.part) ? to.part : state.script.parts[0].id, unfinished, unsaved });
+    set({ part: state.script.parts.some((part) => part.id === to.part) ? to.part : state.script.parts[0].id, unfinished: inOrder(unfinished), unsaved });
     // While it could not be read some of what was chosen may not have been there.
     set({ chosen: to.chosen.filter((id) => exists(script, state.unfinished, id)), ...(good ? {} : { typing: typingFor(state.typing, null, desk()) }) });
+  };
+
+  /** To one end of an entry, and says what has changed by it. */
+  const goBack = (from: Moment, to: Moment): void => {
+    const before = { script: state.script, unfinished: state.unfinished };
+    goTo(from, to);
+    set({ ...labels(), back: changedIn(before, state, [...from.chosen, ...to.chosen]) });
   };
 
   const undo = (): boolean => {
@@ -424,8 +434,7 @@ export function createCore(options: CoreOptions): Core {
       return false;
     }
     history = step.history;
-    goTo(entry.after, entry.before);
-    set(labels());
+    goBack(entry.after, entry.before);
     say(`Undone: ${entry.label}`);
     return true;
   };
@@ -434,8 +443,7 @@ export function createCore(options: CoreOptions): Core {
     const step = on(history);
     if (!step) return false;
     history = step.history;
-    goTo(step.entry.before, step.entry.after);
-    set(labels());
+    goBack(step.entry.before, step.entry.after);
     say(`Done again: ${step.entry.label}`, { undo: true });
     return true;
   };

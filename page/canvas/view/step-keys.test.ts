@@ -3,10 +3,10 @@ import { test } from "node:test";
 import { open } from "../state/testing.ts";
 import type { Opened } from "../state/testing.ts";
 import { stepKey } from "./step-keys.ts";
-import type { PressedKey } from "./step-keys.ts";
+import type { Pressed } from "./canvas/keys.ts";
 
-const press = ({ editor }: Opened, key: string, more: Partial<PressedKey> = {}): boolean => {
-  const run = stepKey(editor, { key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...more });
+const press = ({ editor }: Opened, key: string, more: Partial<Pressed> = {}): boolean => {
+  const run = stepKey(editor, { key, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, metaKey: false, ctrlKey: false, altKey: false, shiftKey: false, ...more }, true);
   run?.();
   return run !== null;
 };
@@ -42,4 +42,45 @@ test("a key RightPlace or the page has for something else is left alone", () => 
   const at = open(SCRIPT);
   at.editor.choose(at.id("log 1"));
   for (const [key, more] of [["d", { metaKey: true }], ["c", { metaKey: true, shiftKey: true }], ["Tab", {}], ["x", {}], ["Backspace", { metaKey: true }]] as const) assert.equal(press(at, key, more), false, key);
+});
+
+test("the right arrow goes on to the next way, and the left one out of the block", () => {
+  const at = open("if $a\n  log 1\nelse\n  log 2\n  log 3\nendif\n");
+  at.editor.choose(at.id("log 1"));
+  press(at, "ArrowRight");
+  assert.deepEqual(at.chosen(), ["log 2"]);
+  press(at, "ArrowRight");
+  assert.deepEqual(at.chosen(), ["log 2"], "there is no way behind it");
+  press(at, "ArrowLeft");
+  assert.deepEqual(at.chosen(), ["if $a"]);
+});
+
+test("Home, End and Shift choose to the ends", () => {
+  const at = open(SCRIPT);
+  at.editor.choose(at.id("log 2"));
+  press(at, "End", { shiftKey: true });
+  assert.deepEqual(at.chosen(), ["log 2", "log 3"]);
+  press(at, "Home");
+  assert.deepEqual(at.chosen(), ["log 1"]);
+  press(at, "ArrowDown", { shiftKey: true });
+  assert.deepEqual(at.chosen(), ["log 1", "if $a"]);
+});
+
+test("the place of the key counts: ⌘A and ⌥↓ with a Korean keyboard", () => {
+  const at = open(SCRIPT);
+  assert.ok(press(at, "ㅁ", { code: "KeyA", metaKey: true }));
+  assert.equal(at.editor.get().chosen.length, 4);
+  at.editor.choose(at.id("log 1"));
+  assert.ok(press(at, "ArrowDown", { altKey: true }));
+  assert.equal(at.text(), "if $a\n  log 1\n  log 2\nendif\nlog 3\n");
+});
+
+test("Home goes to the first step, past the first card and the heading above it", () => {
+  const at = open("# What it is for\n\n# Load\n\nlog 1\nlog 2\n");
+  at.editor.choose(at.id("log 2"));
+  press(at, "Home");
+  assert.deepEqual(at.chosen(), ["log 1"]);
+  const empty = open("");
+  press(empty, "Home");
+  assert.deepEqual(empty.chosen(), ["main"]);
 });

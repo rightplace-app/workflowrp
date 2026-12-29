@@ -4,7 +4,9 @@
  * neighbours when the script changes under them.
  */
 import { readingOrder } from "../layout/order.ts";
+import { rootsOf } from "../model/edit-lines.ts";
 import { holdPlace, itemOf, placeBefore } from "../model/identity.ts";
+import { countWith } from "../model/names.ts";
 import { findStep, listsOf, placeOfStep } from "../model/read.ts";
 import type { Item, Part, Place, Script, Step } from "../model/types.ts";
 import type { Unfinished } from "./types.ts";
@@ -13,6 +15,10 @@ export const partNamed = (script: Script, id: string): Part => script.parts.find
 
 /** Every id that can be reached with the keys, from top to bottom: the start card first. */
 export const orderOf = (script: Script, part: string, folds: ReadonlySet<string>, unfinished: readonly Unfinished[]): string[] => readingOrder(partNamed(script, part), folds, unfinished);
+
+/** How many steps are chosen, those inside of a chosen block too: so many the bar says, and so many are deleted. Unfinished ones count as well. */
+export const countChosen = (script: Script, chosen: readonly string[]): number =>
+  countWith(rootsOf(script, chosen)) + chosen.filter((id) => findStep(script, id) === null).length;
 
 /** Whether something with this id is there: a step, a heading, a part, or an unfinished step. */
 export const exists = (script: Script, unfinished: readonly Unfinished[], id: string): boolean =>
@@ -62,6 +68,11 @@ export function nextTo(script: Script, ids: readonly string[]): string {
  * block; when the whole list is gone, it is where the block was.
  */
 export function hold(before: Script, place: Place, after: Script): Place {
+  const { list, at } = held(before, place, after);
+  return { list, at, ...(place.before === undefined ? {} : { before: place.before }) };
+}
+
+function held(before: Script, place: Place, after: Script): Place {
   const old = listsOf(before).get(place.list);
   if (!old) return holdEnd(after);
   const [above, below] = [old.list.items[place.at - 1] as Item | undefined, old.list.items[place.at] as Item | undefined];
@@ -72,22 +83,12 @@ export function hold(before: Script, place: Place, after: Script): Place {
   if (was) return { list: was.list.id, at: was.index + 1 };
   if (is) return { list: is.list.id, at: is.index };
   const outer = old.up && placeBefore(before, old.up.id);
-  return outer ? hold(before, outer, after) : holdEnd(after);
+  return outer ? held(before, outer, after) : holdEnd(after);
 }
 
 const holdEnd = (script: Script): Place => ({ list: script.parts[0].list.id, at: script.parts[0].list.items.length });
 
-/** The place one line up or down: past the neighbour, into it when it is a block, or out of the block. `null` at the end of the way. */
-export function nudged(script: Script, ids: readonly string[], by: 1 | -1, folds: ReadonlySet<string>): Place | null {
-  const places = ids.flatMap((id) => placeOfStep(script, id) ?? []);
-  if (places.length === 0) return null;
-  const { list } = places[0];
-  if (places.some((place) => place.list !== list)) return null;
-  const indexes = places.map((place) => place.index).sort((a, b) => a - b);
-  return beyond(script, { list: list.id, at: by > 0 ? indexes[indexes.length - 1] + 1 : indexes[0] }, by, folds);
-}
-
-/** The same for a place, where something stands that is not in the script yet. */
+/** The place one line up or down from this one: past the step beside it, into it when it is a block, or out of the block. `null` at the end of the part. */
 export function beyond(script: Script, place: Place, by: 1 | -1, folds: ReadonlySet<string>): Place | null {
   const found = listsOf(script).get(place.list);
   if (!found) return null;

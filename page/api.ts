@@ -32,6 +32,7 @@ export function api(ctx: AppletCtx) {
     get: (id: string) => call<Workflow>("get", { id }),
     create: (input: WorkflowPatch) => call<Workflow>("create", input),
     update: (id: string, patch: WorkflowPatch) => call<Workflow>("update", { id, ...patch }),
+    duplicate: (id: string) => call<Workflow>("duplicate", { id }),
     remove: (id: string) => call<{ deleted: true; id: string }>("delete", { id }),
   };
 }

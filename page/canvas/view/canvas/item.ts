@@ -18,6 +18,8 @@ export interface ItemProps<B extends Box> extends Failure {
   /** It is the only one chosen: it has its menu, and a press on a value types there. */
   alone: boolean;
   marked: Marked;
+  /** It is being dragged. This is the place it left. */
+  ghost?: boolean;
   /** Its sentence. */
   label: string;
   /** Its sentence with everything else the picture says: state, marks, place. */

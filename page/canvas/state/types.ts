@@ -132,11 +132,15 @@ export interface EditorState {
   chosen: string[];
   /** The one of them that was chosen last: the arrow keys go on from here. */
   cursor: string | null;
+  /** The steps a box is being drawn over. They are chosen when it is let go. */
+  boxed: readonly string[] | null;
+  /** What the last "Undo" or "Redo" has changed: one wants to see it. Each time it is another object. */
+  back: readonly string[] | null;
   /** Folded blocks and folded ways. */
   folds: ReadonlySet<string>;
   typing: Typing | null;
   unsaved: Unsaved[];
-  unfinished: Unfinished[];
+  unfinished: readonly Unfinished[];
   adding: Adding | null;
   begun: Begun[];
   /** A name that is looked for: every step that makes or reads it is marked. */

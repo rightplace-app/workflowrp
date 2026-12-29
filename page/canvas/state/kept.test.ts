@@ -56,7 +56,7 @@ test("a value that could not be written into an unfinished step comes back with 
   const { editor: next } = again(editor.kept(), "log 1");
   const [draft] = next.get().unfinished;
   assert.deepEqual(next.get().unsaved.map((one) => [one.at.step, one.at.key, one.text]), [[draft.id, "0:cond", "$a >"]]);
-  next.startTyping({ step: draft.id, key: "0:cond" });
+  next.startTyping({ step: draft.id, key: "0:cond", path: [0] });
   assert.deepEqual([next.get().typing?.text, next.get().typing?.outside], ["$a >", null]);
 });
 

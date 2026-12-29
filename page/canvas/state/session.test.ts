@@ -27,7 +27,7 @@ function placesIn({ editor }: Opened): Place[] {
     const lists = [part.list];
     walk(part, (step) => void lists.push(...step.ways.map((way) => way.list)));
     return lists.flatMap((list) => Array.from({ length: list.items.length + 1 }, (_, at) => ({ list: list.id, at })));
-  });
+  }).concat(editor.get().unfinished.filter((one) => one.around.length === 0).map(({ id, place }) => ({ ...place, before: id })));
 }
 
 const under = (session: Session, ids: readonly string[]): string[] => {
@@ -104,7 +104,7 @@ function play(seed: number, rounds: number): void {
         editor.pick(any(["log", "math.add", "for", "if", "group", "set", "heading"]));
         if (roll(3) === 0) break;
         const word = `w${session.next}`;
-        if (editor.get().unfinished.at(-1)?.entry === "log" && editor.get().typing) {
+        if (editor.get().unfinished.find((one) => one.id === editor.get().typing?.at.step)?.entry === "log") {
           session.next++;
           editor.type(word);
           editor.take();

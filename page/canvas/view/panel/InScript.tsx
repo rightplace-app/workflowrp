@@ -1,5 +1,6 @@
 /** The step as the script has it, with the way to change that line itself. */
 import { Fragment, useMemo, useState } from "react";
+import { lineAt } from "../../model/read.ts";
 import type { Ctx } from "../../model/sentence.ts";
 import type { Span, Step } from "../../model/types.ts";
 import type { CanvasEditor } from "../../state/editor.ts";
@@ -30,14 +31,14 @@ function markOf(editor: CanvasEditor, { typing }: EditorState, step: Step): Mark
   return (preview && markFrom(editor.get().script, ownLines(step), preview.splices)) ?? (span && { span, text: editor.get().script.text.slice(span.from, span.to) });
 }
 
-export function InScript({ editor, ctx, step, onOpenCode }: { editor: CanvasEditor; ctx: Ctx; step: Step; onOpenCode?(): void }) {
+export function InScript({ editor, ctx, step, onOpenCode }: { editor: CanvasEditor; ctx: Ctx; step: Step; onOpenCode?(line: number): void }) {
   const state = useEditor(editor);
   const [isWide, setWide] = useState(false);
   const at = { step: step.id, key: "code" };
   const isOpen = step.kind !== "code" && (typingAt(state, at) !== null || unsavedAt(state, at) !== null);
   const isMany = step.text.to > step.head.to;
   return (
-    <Section title="In the script" aside={onOpenCode && <button type="button" className="wf-link wf-panel__open" onClick={onOpenCode}>Open in Code</button>}>
+    <Section title="In the script" aside={onOpenCode && <button type="button" className="wf-link wf-panel__open" onClick={() => onOpenCode(lineAt(ctx.script, step.text.from))}>Open in Code</button>}>
       {isOpen
         ? <WordsField editor={editor} ctx={ctx} at={at} label={isMany ? "These lines" : "This line"} bare help={HOW_TO_SAVE} />
         : <Lines ctx={ctx} own={ownLines(step)} mark={markOf(editor, state, step)} isWide={isWide} onWide={() => setWide(!isWide)} />}

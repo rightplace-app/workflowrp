@@ -7,6 +7,7 @@
 import { entryOf, valueAt } from "./catalog.ts";
 import type { CatalogStep, ValueType } from "./catalog.ts";
 import { plainLines } from "./edit-values.ts";
+import { hasGap } from "./gap.ts";
 import { makesOf } from "./names.ts";
 import { placeOfStep, textOf, walk } from "./read.ts";
 import { isRoom } from "./scopes.ts";
@@ -40,6 +41,8 @@ export interface Field {
   example?: string;
   /** What is taken when it stays empty. */
   default?: string;
+  /** What is said in the field while it is empty, when an example would not help. */
+  hint?: string;
   /** A name to offer, with "$", that is not in use yet. */
   proposed?: string;
   /** Only a text in quotes can stand here, no name and no calculation. */
@@ -216,13 +219,20 @@ function callFields(step: Step, ctx: Ctx, entry: CatalogStep | null): Field[] {
   });
 }
 
+/** Whether the step waits for this value. A condition of which one side is written waits for the other one. */
+export const isMissing = (field: Pick<Field, "required" | "text">): boolean => field.required && (field.text.trim() === "" || hasGap(field.text));
+
+/** The item of a loop is named after its list as soon as that is there, so nobody is asked for it before. */
+const inLoop = (key: string, values: Readonly<Record<string, string>>): Partial<Field> =>
+  key === "item" ? { required: (values.list ?? "").trim() !== "", hint: "Named after the list" } : key === "list" ? { hint: "A list" } : {};
+
 /** The fields of a step that is not in the script yet. `values` as in `draftSentence`. */
 export function draftFields(entry: CatalogStep, values: Readonly<Record<string, string>>): Field[] {
   const args = Object.keys(values).filter((key) => isArg(key));
   const known = entry.values.map((value) => value.key);
   const count = new Set([...args, ...known.filter(isArg)]).size;
   return inOrder(entry, [...new Set([...known, ...args])]).map((key) => {
-    const about = empty(entry, key);
+    const about = { ...empty(entry, key), ...(entry.id === "for" ? inLoop(key, values) : {}) };
     const text = values[key] ?? values[about.key] ?? "";
     if (!entry.many || !isArg(key)) return { ...about, text };
     return { ...about, text, many: true, label: count > 1 ? entry.many.label : about.label, removable: count > Math.max(entry.many.min, 1), ...(IN_ORDER.has(entry.id) ? { movable: true as const } : {}) };

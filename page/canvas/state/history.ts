@@ -17,7 +17,7 @@ export interface Moment {
   memo: Memo;
   part: string;
   chosen: string[];
-  unfinished: Unfinished[];
+  unfinished: readonly Unfinished[];
   unsaved: Unsaved[];
   /** Only while the script could not be read: the last one that could, to which all of this belongs. */
   waits?: { memo: Memo; part: string };
@@ -82,13 +82,16 @@ export function added({ past }: History, entry: Entry): History {
   // Typing in the code comes letter by letter, and an agent writes many times. As long as the one goes on
   // at one place, and nobody here did anything while the other was at work, it is one thing.
   if (last && last.by === entry.by && isSameWaiting(last.after, entry.before) && (entry.by === "elsewhere" || (entry.by === "code" && last.after.memo.text === entry.before.memo.text && touches(last, entry)))) {
-    return { past: [...past.slice(0, -1), { ...entry, before: last.before }], future: [] };
+    const both = { ...entry, before: last.before };
+    // Letters that were typed and taken away again: there is nothing to go back to.
+    const isNothing = both.before.memo.text === both.after.memo.text && isSameWaiting(both.before, both.after);
+    return { past: [...past.slice(0, -1), ...(isNothing ? [] : [both])], future: [] };
   }
   return { past: [...past.slice(-(MOST - 1)), entry], future: [] };
 }
 
 /** Where two texts are not the same: how many letters are the same before and behind it. */
-function between(before: string, after: string): { start: number; end: number } {
+export function between(before: string, after: string): { start: number; end: number } {
   const most = Math.min(before.length, after.length);
   let start = 0;
   while (start < most && before[start] === after[start]) start++;
@@ -97,9 +100,11 @@ function between(before: string, after: string): { start: number; end: number } 
   return { start, end };
 }
 
+/** Whether letters go on where the ones before them were. A new line, or one that goes, begins something new: so a page of typing is not one single step back. */
 function touches(last: Entry, entry: Entry): boolean {
-  const text = last.after.memo.text;
-  const [a, b] = [between(last.before.memo.text, text), between(text, entry.after.memo.text)];
+  const [text, next] = [last.after.memo.text, entry.after.memo.text];
+  const [a, b] = [between(last.before.memo.text, text), between(text, next)];
+  if (text.slice(b.start, text.length - b.end).includes("\n") || next.slice(b.start, next.length - b.end).includes("\n")) return false;
   // Both are told in the text between the two: what the first one wrote, and what the second one took away.
   return b.start <= text.length - a.end && a.start <= text.length - b.end;
 }

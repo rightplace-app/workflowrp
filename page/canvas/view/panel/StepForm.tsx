@@ -28,7 +28,7 @@ export interface StepFormProps {
   editor: CanvasEditor;
   ctx: Ctx;
   step: Step;
-  onOpenCode?(): void;
+  onOpenCode?(line: number): void;
   notes: { open: boolean; onOpen(open: boolean): void };
 }
 
@@ -58,7 +58,7 @@ export function StepForm({ editor, ctx, step, onOpenCode, notes }: StepFormProps
       <NamesFrom editor={editor} ctx={ctx} step={step} />
       <UsedIn editor={editor} ctx={ctx} step={step} />
       <InScript editor={editor} ctx={ctx} step={step} onOpenCode={onOpenCode} />
-      <Notes editor={editor} ctx={ctx} step={step} {...notes} />
+      <Notes editor={editor} ctx={ctx} step={{ id: step.id, isNamed: step.slots.some((slot) => slot.key === "title"), tail: step.tail !== null }} {...notes} />
       <OtherMarks marks={step.marks} />
     </>
   );

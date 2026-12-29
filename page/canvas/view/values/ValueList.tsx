@@ -93,7 +93,8 @@ export function ValueList({ editor, ctx, anchor, bounds, beside, gap }: ValueLis
   const why = refused?.text === typing.text ? `Not saved yet. ${names?.taken ?? refused.why}` : whyNow(typing, held);
   if (held.plain && why === "") return null;
 
-  const width = Math.max(names ? 330 : 304, Math.min(anchor.w, 420));
+  // Below a wide field it is as wide as that. Beside a block it is not: it would find no room there.
+  const width = Math.max(names ? 330 : 304, beside ? 0 : Math.min(anchor.w, 420));
   const box = placeList(anchor, bounds, { w: width, h: Math.min(tall, TALLEST) }, beside, gap);
   const hint = why === "" ? hintOf(typing, held, rows) : "";
   return (
@@ -117,7 +118,7 @@ export function ValueList({ editor, ctx, anchor, bounds, beside, gap }: ValueLis
         {names ? <RenameFoot editor={editor} places={names} row={rows[typing.row]} /> : (
           <div className="wf-value-list__foot">
             {/* Where Enter makes a new line, Tab is the key that takes it: ⌘ and Enter runs the workflow, too. */}
-            {hasLines(ctx, { unfinished }, typing.at) ? <span><kbd>Tab</kbd>Take it</span> : <>{rows.length > 0 && <span><kbd>↩</kbd>Take it</span>}<span><kbd>Tab</kbd>Next value</span></>}<span><kbd>Esc</kbd>Back</span>
+            {hasLines(ctx, { unfinished }, typing.at) ? <span><kbd>Tab</kbd>Take it</span> : <>{rows[typing.row] && <span><kbd>↩</kbd>Take it</span>}<span><kbd>Tab</kbd>Next value</span></>}<span><kbd>Esc</kbd>Back</span>
           </div>
         )}
       </div>

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button, Input, Modal, Textarea } from "@rightplace/ui";
 import { messageOf } from "../api.js";
+import { useFocusBack } from "../lib/use-focus-back.js";
 
 export const NAME_MAX = 120;
 const DESCRIPTION_MAX = 2000;
@@ -16,6 +17,7 @@ export function DetailsModal({ title, action, initial, onSubmit, onClose }: { ti
   const [description, setDescription] = useState(initial?.description ?? "");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  useFocusBack();
   const submit = async () => {
     if (!name.trim() || busy) return;
     setBusy(true);

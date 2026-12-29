@@ -2,11 +2,15 @@
  * Between the code and the steps: which step a line belongs to, and which lines a step has. Lines count
  * from 1, as the code editor counts them.
  */
+import { childrenOf } from "../model/edit-condition.ts";
 import { thingsOf } from "../model/identity.ts";
-import { lineAt } from "../model/read.ts";
-import type { Script, Span } from "../model/types.ts";
+import { findStep, lineAt } from "../model/read.ts";
+import type { Expr, Script, Span } from "../model/types.ts";
 
 export interface Lines { from: number; to: number }
+/** The first column is 1. */
+export interface Spot { line: number; column: number }
+export interface Range { from: Spot; to: Spot }
 
 /** The innermost step, heading or part a line belongs to; null for an empty line between two steps. */
 export function idAtLine(script: Script, line: number): string | null {
@@ -38,4 +42,39 @@ export function linesOfIds(script: Script, ids: readonly string[]): Lines[] {
     } else found.push(linesOf(script, lines));
   }
   return found.sort((a, b) => a.from - b.from);
+}
+
+export function spotOf(script: Script, position: number): Spot {
+  return { line: lineAt(script, position), column: position - script.text.lastIndexOf("\n", position - 1) };
+}
+
+/** Where a value stands, for a frame around it; `null` when it goes over several lines, where no frame can be. */
+export function rangeOf(script: Script, span: Span): Range | null {
+  const [from, to] = [spotOf(script, span.from), spotOf(script, span.to)];
+  return from.line === to.line && span.from < span.to ? { from, to } : null;
+}
+
+function positionOf(script: Script, { line, column }: Spot): number {
+  let start = 0;
+  for (let at = 1; at < line; at++) start = script.text.indexOf("\n", start) + 1;
+  return start + column - 1;
+}
+
+/** The value or name at this place of the code; in a condition or a list the one value in it, not all of it. */
+export function valueAtSpot(script: Script, spot: Spot): Span | null {
+  const id = idAtLine(script, spot.line);
+  const step = id === null ? null : findStep(script, id);
+  if (!step) return null;
+  const position = positionOf(script, spot);
+  const isIn = (span: Span) => span.from <= position && position <= span.to;
+  const innermost = (expr: Expr, span: Span): Span => {
+    const child = childrenOf(expr).find((one) => isIn(one.span));
+    return child ? innermost(child, child.span) : span;
+  };
+  const values = [...step.slots, ...step.ways.flatMap((way) => (way.cond ? [way.cond] : []))];
+  // Behind the last letter of one value the next one can begin: "[$a, 1]". Then it is the first.
+  const value = values.find((slot) => isIn(slot.span));
+  if (value) return innermost(value.expr, value.span);
+  const names = [step.result, ...step.makes, ...step.ways.flatMap((way) => [way.result, ...way.makes])];
+  return names.find((name) => name && isIn(name.span))?.span ?? null;
 }

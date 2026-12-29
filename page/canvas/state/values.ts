@@ -14,6 +14,7 @@ import { NO_STEP, refuse } from "../model/edit-base.ts";
 import { asWritten, BAD_NAME, endsInDot, whyNoValueName } from "../model/edit-text.ts";
 import { draftFields, fieldsOf, resultField } from "../model/fields.ts";
 import type { Field } from "../model/fields.ts";
+import { GAP, hasGap, isGap, isWholeTest, withoutGaps } from "../model/gap.ts";
 import { itemOf, saidBy } from "../model/identity.ts";
 import { makesOf } from "../model/names.ts";
 import { findStep, readValue, walk } from "../model/read.ts";
@@ -58,6 +59,10 @@ export function heldAt({ ctx, unfinished }: Desk, { step: id, key, path }: Value
   return whole && path && path.length > 0 ? inside(whole, path) : whole;
 }
 
+/** What a person says about a step besides its values. A new one keeps it until it is in the script. */
+export const SAID = ["title", "note", "desc"] as const;
+export const isSaid = (key: string): boolean => (SAID as readonly string[]).includes(key);
+
 const fromField = (field: Field): Held => ({
   text: field.text, type: field.type, required: field.required, removable: field.removable, written: field.written === true, choices: field.choices ?? [], proposed: field.proposed ?? "",
   // What the model is told stands on lines of its own, and the name of a file is a bare word.
@@ -70,7 +75,7 @@ function inDraft(ctx: Ctx, draft: Unfinished, key: string): Held | null {
   // A block that will be put around steps can give its result a name when it is there.
   if (key === "result") return draft.around.length > 0 ? null : { ...HELD, type: "name", text: draft.result ?? "", removable: draft.result !== null, proposed: entry.gives ? freeName(ctx.script, entry.result ?? "result") : "" };
   const field = draftFields(entry, draft.values).find((one) => one.key === key);
-  if (!field) return null;
+  if (!field) return isSaid(key) && !entry.adds ? words(draft.values[key] ?? "") : null;
   const plain = key === "alias" || (key === "text" && ["think", "remember", "heading"].includes(entry.id)) || (key === "name" && entry.id === "def");
   // Until the step is in the script every value can be emptied again.
   return { ...fromField(field), plain, removable: field.text !== "" };
@@ -122,8 +127,9 @@ function inside(whole: Held, path: readonly number[]): Held | null {
   let expr: Expr | undefined = readValue(whole.text) ?? undefined;
   for (const index of path) expr = expr && childrenOf(expr)[index];
   if (!expr) return null;
+  if (isGap(expr)) return { ...HELD, required: true };
   const isTest = whole.type === "condition" && (expr.type === "not" || (expr.type === "binary" && !["+", "-", "*", "/", "%"].includes(expr.op)));
-  return { ...HELD, text: whole.text.slice(expr.span.from, expr.span.to), type: isTest ? "condition" : whole.written ? "text" : "any", written: whole.written, required: true };
+  return { ...HELD, text: whole.text.slice(expr.span.from, expr.span.to), type: isTest ? "condition" : whole.written ? "text" : "any", written: whole.written, required: true, removable: hasGap(whole.text) };
 }
 
 /** What the step says now. While a value is typed this must not change, or one is asked first. `null` when the step is gone. */
@@ -137,13 +143,14 @@ export function statementOf(desk: Desk, at: ValueAt): string | null {
 
 /** What a field shows: a text without its quotes. */
 export function shown({ text, plain }: Pick<Held, "text" | "plain">): string {
+  if (hasGap(text)) return withoutGaps(text);
   const expr = plain || text === "" ? null : readValue(text);
   return expr?.type === "text" ? expr.value : expr?.type === "flag" ? (expr.value ? "Yes" : "No") : text;
 }
 
-/** `$count`, or `$count2` when a step of the workflow makes a `$count` already. */
-export function freeName(script: Script, wanted: string): string {
-  const used = new Set<string>();
+/** `$count`, or `$count2` when a step of the workflow makes a `$count` already, or `others` have it. */
+export function freeName(script: Script, wanted: string, others: readonly string[] = []): string {
+  const used = new Set<string>(others);
   for (const part of script.parts) {
     for (const param of part.params) used.add(param.name);
     walk(part, (step) => makesOf(step).forEach((name) => used.add(name)));
@@ -265,7 +272,13 @@ export const whyNoNameFrom = (typed: string, key: string): string => whyNoValueN
 /* -------------------------------------------------------------- writing it */
 
 /** The whole list, object or condition with another value at one place in it; `null` when it can not stand there. */
-export const wholeWith = (whole: Held | null, path: readonly number[], text: string | null): string | null => (whole && text !== null ? replaceTest(whole.text, path, asWritten(text)) : null);
+export function wholeWith(whole: Held | null, path: readonly number[], text: string | null): string | null {
+  if (!whole) return null;
+  if (!hasGap(whole.text)) return text === null ? null : replaceTest(whole.text, path, asWritten(text));
+  // The condition of a new block: a value that is taken away leaves its empty place, and a whole condition is one wherever it is typed.
+  if (text === null) return replaceTest(whole.text, path, GAP);
+  return withoutGaps(whole.text) === "" && isWholeTest(asWritten(text)) ? asWritten(text) : replaceTest(whole.text, path, asWritten(text));
+}
 export const whyNotInside = (text: string | null): string => whyNot(text ?? "") ?? "This can not stand here.";
 
 /** The edit that writes a value, or takes it away with `null`. `text` is as the script writes it; what is `plain` is as it was typed. */

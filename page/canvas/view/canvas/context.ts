@@ -12,6 +12,8 @@ export interface Desk {
   hold(id: string): void;
   /** Opens the menu of a step below this button. */
   openMenu(id: string, button: Element): void;
+  /** Opens the window with all steps there are. */
+  onAll?(): void;
 }
 
 export const DeskContext = createContext<Desk | null>(null);

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bandOf, bringIn, firstView, isSeen, keepNear, nextZoom, resized, wholeView, zoomAt } from "./camera.ts";
+import { bandOf, bringIn, firstView, isSeen, keepNear, nextZoom, resized, wholeView, withoutHole, zoomAt } from "./camera.ts";
 
 const window = { w: 1000, h: 800 };
 /** So wide that nothing is in sight when its middle is. */
@@ -81,4 +81,12 @@ test("the band holds what is in sight and more, and seldom changes", () => {
     bands.add(`${top} ${bottom}`);
   }
   assert.ok(bands.size <= 21, `${bands.size} of 100 moves draw something new`);
+});
+
+test("after Undo there is no empty half: neither above the first card nor below the last step", () => {
+  const [paper, small] = [{ w: 660, h: 4000 }, { w: 300, h: 200 }];
+  const to = (y: number, of = paper) => withoutHole(at(0, y), of, window).y;
+  assert.deepEqual([to(414), to(40), to(-500)], [40, 40, -500]);
+  assert.equal(to(-3800), window.h - 50 - 4000);
+  assert.deepEqual([to(-80, small), to(100, small)], [40, 100]);
 });

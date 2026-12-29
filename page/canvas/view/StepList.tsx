@@ -13,6 +13,8 @@ import type { CanvasEditor } from "../state/editor.ts";
 import { useEditorValue } from "../state/use-editor.ts";
 import { commandOf } from "./canvas/keys.ts";
 import type { CommandId } from "./canvas/keys.ts";
+import { DragRow, DropRow } from "./canvas/DragRow.tsx";
+import { useListDrag } from "./canvas/use-list-drag.ts";
 import { Icon } from "./Icon.tsx";
 import { cutAt, findRows, heightOf, listRows, rowOf, ROW, wordsOf } from "./list-rows.ts";
 import type { Found, ListRow } from "./list-rows.ts";
@@ -122,6 +124,9 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, run
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cursor, partId]);
 
+  // What was found by a search does not stand in its order, so nothing is moved there.
+  const { drag, dragging, ghosts, places } = useListDrag({ editor, box, script: ctx.script, part: part.id, rows, tops: tops.list, still: found !== null });
+
   /* ------------------------------------------------------------ actions */
 
   const field = useRef<HTMLInputElement>(null);
@@ -139,7 +144,7 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, run
     const at = hits.findIndex((row) => row.id === editor.get().cursor);
     editor.choose(hits[at < 0 ? (by > 0 ? 0 : hits.length - 1) : (at + by + hits.length) % hits.length].id);
   };
-  const press = (event: MouseEvent, id: string) => editor.choose(id, event.shiftKey ? "range" : event.metaKey || event.ctrlKey ? "add" : "only");
+  const press = (event: MouseEvent, id: string) => !drag.wasDrag() && editor.choose(id, event.shiftKey ? "range" : event.metaKey || event.ctrlKey ? "add" : "only");
   const clear = () => {
     setTyped("");
     box.current?.focus();
@@ -207,26 +212,30 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, run
       )}
       <div
         ref={box}
-        className="wf-list__rows"
+        className={dragging ? "wf-list__rows wf-list__rows--dragging" : "wf-list__rows"}
         role="tree"
         aria-label="Steps"
         aria-multiselectable
         aria-activedescendant={marked >= 0 ? `wf-row-${rows[marked].key}` : undefined}
         tabIndex={0}
         onKeyDown={onListKey}
+        onPointerDown={(event) => drag.down(event.nativeEvent)}
       >
         {rows.length === 0 && <p className="wf-list__none">{found ? "No step has this." : "No steps yet."}</p>}
         <div className="wf-list__all" style={{ height: rows.length === 0 ? 0 : tops.end }}>
           {canvas && !found && <Sight canvas={canvas} rows={rows} tops={tops.list} />}
+          {dragging && places && <DropRow drag={drag} places={places} />}
           {rows.map((row, index) => (isNear(index) || index === marked) && (
             <Row
-              key={row.key} row={row} top={tops.list[index]} ctx={ctx} looked={looked} isOn={row.kind !== "words" && row.kind !== "way" && on.has(row.id)}
+              key={row.key} row={row} top={tops.list[index]} ctx={ctx} looked={looked} isOn={!dragging && row.kind !== "words" && row.kind !== "way" && on.has(row.id)}
+              ghost={row.kind !== "words" && ghosts.has(row.kind === "way" ? row.block : row.id)}
               fix={row.kind === "step" ? fixes.get(row.id) : undefined} failed={row.kind === "step" || (row.kind === "way" && row.folded) ? failed(row.id) : undefined} onPress={press} onFold={(id, folded) => (folded ? editor.unfold(id) : editor.fold(id))}
             />
           ))}
         </div>
       </div>
       <Thumb />
+      {dragging && <DragRow drag={drag} rows={all} ctx={ctx} unfinished={unfinished} />}
     </aside>
   );
 }
@@ -248,6 +257,8 @@ interface RowProps {
   ctx: Ctx;
   looked: string;
   isOn: boolean;
+  /** It is being dragged. This is the place it left. */
+  ghost: boolean;
   fix: string | undefined;
   /** What went wrong here in the last run. */
   failed: string | undefined;
@@ -255,7 +266,7 @@ interface RowProps {
   onFold(id: string, folded: boolean): void;
 }
 
-function Row({ row, top, ctx, looked, isOn, fix, failed, onPress, onFold }: RowProps) {
+function Row({ row, top, ctx, looked, isOn, ghost, fix, failed, onPress, onFold }: RowProps) {
   const place = { top, height: heightOf(row) };
   const depth = "depth" in row ? row.depth : 0;
   const indent = Array.from({ length: depth }, (_, index) => <span key={index} className="wf-row__in" />);
@@ -270,7 +281,7 @@ function Row({ row, top, ctx, looked, isOn, fix, failed, onPress, onFold }: RowP
   if (row.kind === "way" || row.kind === "words") {
     const isFolded = row.kind === "way" && row.folded;
     return (
-      <div id={id} role={isFolded ? "treeitem" : "none"} aria-level={isFolded ? depth + 1 : undefined} aria-expanded={isFolded ? false : undefined} className="wf-row wf-row--way" style={place} title={row.text}>
+      <div id={id} role={isFolded ? "treeitem" : "none"} aria-level={isFolded ? depth + 1 : undefined} aria-expanded={isFolded ? false : undefined} className={ghost ? "wf-row wf-row--way wf-row--ghost" : "wf-row wf-row--way"} style={place} title={row.text}>
         <span className="wf-row__number" />
         {indent}
         {isFolded && <Fold folded onPress={() => onFold(row.id, true)} />}
@@ -288,7 +299,7 @@ function Row({ row, top, ctx, looked, isOn, fix, failed, onPress, onFold }: RowP
   return (
     <div
       id={id} role="treeitem" aria-level={depth + 1} aria-selected={isOn} aria-expanded={fold === null ? undefined : fold === "open"} aria-label={said}
-      className={["wf-row", isOn && "wf-row--on", row.kind === "draft" && "wf-row--draft", words.isOff && "wf-row--off"].filter(Boolean).join(" ")}
+      className={["wf-row", isOn && "wf-row--on", row.kind === "draft" && "wf-row--draft", words.isOff && "wf-row--off", ghost && "wf-row--ghost"].filter(Boolean).join(" ")}
       style={place} title={words.all} data-rp-id={row.id} data-rp-type="workflow.step" data-rp-label={words.all} onClick={(event) => onPress(event, row.id)}
     >
       <span className="wf-row__number">{row.kind === "step" ? row.number : ""}</span>

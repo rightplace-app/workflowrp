@@ -15,6 +15,19 @@ test("nothing to do: the steps of the part that is shown, and the cursor while t
   assert.deepEqual(said(page), ["1 step"]);
 });
 
+test("so many steps are chosen as are deleted then, those in a block too, and while a box is drawn those under it", () => {
+  const page = open("log 0\nif $a\n  log 1\n  log 2\nendif\nlog 3\n");
+  page.editor.choose([page.id("if"), page.id("log 3")]);
+  assert.deepEqual(said(page), ["4 steps chosen"]);
+  page.editor.choose(null);
+  page.editor.box([page.id("log 0")]);
+  assert.deepEqual(said(page), ["1 step chosen"]);
+  page.editor.box([page.id("log 0"), page.id("if")]);
+  assert.deepEqual(said(page), ["4 steps chosen"]);
+  page.editor.box(null);
+  assert.deepEqual(said(page), ["5 steps"]);
+});
+
 test("a value that was not saved is told, with the reason, and leads to its field", () => {
   const page = open("set $a as 1\nlog $a\n");
   page.editor.startTyping({ step: page.id("set $a"), key: "name" });

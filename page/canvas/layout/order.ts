@@ -98,8 +98,13 @@ export function runOf(list: { id: string; items: readonly Item[] }, look: Look, 
     let at = from;
     for (;;) {
       if (!part || (at > from && at < to)) {
-        for (const draft of single.get(at) ?? []) pieces.push({ kind: "draft", never, at, draft, inside: null });
-        if (write === at) pieces.push({ kind: "write", never, at });
+        const drafts = single.get(at) ?? [];
+        const above = write === at ? drafts.findIndex((draft) => draft.id === look.adding?.before) : -1;
+        drafts.forEach((draft, index) => {
+          if (index === above) pieces.push({ kind: "write", never, at });
+          pieces.push({ kind: "draft", never, at, draft, inside: null });
+        });
+        if (write === at && above < 0) pieces.push({ kind: "write", never, at });
       }
       if (at >= to) break;
       let outer: Around | null = null;

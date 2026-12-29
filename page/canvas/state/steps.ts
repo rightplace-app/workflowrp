@@ -7,18 +7,20 @@
  * The clipboard answers when it wants to. Meanwhile the script may change, and one may go on working. So the
  * place is fixed when the key is pressed, and nothing that was opened since is closed by the answer.
  */
-import { copyText, duplicate, insert, move, remove, removePart, removeSection } from "../model/edit.ts";
+import { copyText, duplicate, insert, move, pasteOver, remove, removePart, removeSection } from "../model/edit.ts";
 import { rootsOf } from "../model/edit-lines.ts";
 import { applySplices } from "../model/edit-splices.ts";
 import { itemOf, placeAfter, placeBefore } from "../model/identity.ts";
+import { countWith, doneTo } from "../model/names.ts";
 import { findStep, listsOf, walk } from "../model/read.ts";
 import type { Edit, Place, Script } from "../model/types.ts";
 import type { AddingActions } from "./adding.ts";
 import { newId } from "./adding.ts";
 import type { Core } from "./core.ts";
-import { aroundIt, beyond, exists, nextTo, nudged, orderOf, partNamed, partOf } from "./places.ts";
+import { heldAfterMove, nudgedTo, partedBy, placeAbove, placeBelow, putAmong } from "./drafts.ts";
+import { aroundIt, countChosen, exists, nextTo, orderOf, partNamed, partOf } from "./places.ts";
 import { isScript } from "./rows.ts";
-import type { Unfinished } from "./types.ts";
+import type { EditorState, Unfinished } from "./types.ts";
 import type { TypingActions } from "./typing.ts";
 
 /** How something is chosen: alone, one more (or one less), or everything from the first one up to it. */
@@ -32,11 +34,14 @@ export interface StepActions {
   chooseNext(how?: "only" | "range"): void;
   choosePrevious(how?: "only" | "range"): void;
   chooseAll(): void;
+  /** A box is being drawn over these. `null`: no more. */
+  box(ids: readonly string[] | null): void;
   fold(id: string): void;
   unfold(id: string): void;
   foldAll(folded: boolean): void;
   remove(ids?: readonly string[]): boolean;
-  duplicate(ids?: readonly string[]): boolean;
+  /** Behind each of them, or all at one place. */
+  duplicate(ids?: readonly string[], place?: Place): boolean;
   move(ids: readonly string[], place: Place): boolean;
   /** One line up or down, also into a block and out of it. */
   nudge(by: 1 | -1): boolean;
@@ -44,6 +49,8 @@ export interface StepActions {
   cut(ids?: readonly string[]): Promise<boolean>;
   /** Behind the last chosen step, else at the end of the part. */
   paste(place?: Place, text?: string): Promise<boolean>;
+  /** Where the chosen steps are, and those go. */
+  pasteOver(ids?: readonly string[], text?: string): Promise<boolean>;
   /**
    * Any edit of the model. As a function it gets the script as it is once the typed value is written. One that
    * was worked out before is only written when the script is still the one it was made for.
@@ -55,6 +62,12 @@ export interface StepActions {
 
 const counted = (count: number): string => (count === 1 ? "1 step" : `${count} steps`);
 const leftOut = (count: number): string => (count === 1 ? "1 step that is not finished was left out" : `${count} steps that are not finished were left out`);
+
+/** A copy of these steps at a place. */
+export function copyAt(script: Script, steps: readonly string[], place: Place): Edit {
+  const edit = insert(script, place, copyText(script, steps));
+  return edit.ok ? { ...edit, label: doneTo(script, rootsOf(script, steps), "Copied") } : edit;
+}
 
 export function stepActions(core: Core, typing: TypingActions, adding: AddingActions, clipboard: Clipboard | undefined): StepActions {
   /** Where a range begins. */
@@ -158,7 +171,7 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
       const next = nextTo(script, steps);
       return core.write((now) => remove(now, steps), {
         drops: true, also: () => ({ ...without(), chosen: [next] }),
-        ...(drafts.length > 0 ? { label: `Deleted ${counted(steps.length + drafts.length)}` } : {}),
+        ...(drafts.length > 0 ? { label: `Deleted ${counted(countChosen(script, ids))}` } : {}),
       });
     }
     const all = order();
@@ -168,6 +181,43 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
     const name = core.ctx().catalog.byId.get(drafts[0].entry)?.name ?? "Step";
     core.note(`Deleted ${drafts.length === 1 ? `“${name}”` : counted(drafts.length)}`, { ...without(), chosen: [next] });
     return true;
+  };
+
+  /** To a place of the script as it is now. */
+  const moveTo = (now: readonly string[], place: Place): boolean => {
+    const { script, unfinished } = core.state();
+    if (core.isLocked()) return false;
+    // A block that is not in the script yet goes there by the steps it stands round.
+    const steps = rootsOf(script, [...now, ...draftsIn(now).flatMap((one) => one.around)]).map((step) => step.id);
+    // One that stands in a block that is moved goes with it anyway, and stays in it.
+    const inside = draftsInside(steps);
+    const drafts = draftsIn(now).filter((one) => one.around.length === 0 && !inside.includes(one));
+    if (!listsOf(script).has(place.list)) {
+      core.say(unfinished.some((one) => one.id === place.list) ? "This block is not finished yet. When it has what it needs, steps can go into it." : "This place is not there any more. Nothing was moved.");
+      return false;
+    }
+    if (steps.length === 0) {
+      if (drafts.length === 0) return false;
+      core.note(`Moved ${counted(drafts.length)}`, { unfinished: putAmong(unfinished, drafts.map((one) => ({ ...one, place })), place.before), chosen: [...now] });
+      return true;
+    }
+    // An unfinished step stays behind the step it stood behind, among those that are moved.
+    const reading = orderOf(script, partOf(script, unfinished, steps[0]) ?? core.state().part, new Set(), unfinished);
+    const ahead = new Map(drafts.map((draft) => [draft.id, steps.findLast((id) => reading.indexOf(id) >= 0 && reading.indexOf(id) < reading.indexOf(draft.id))]));
+    const placeOf = (after: Script) => (draft: Unfinished): Place => {
+      const id = ahead.get(draft.id);
+      return (id === undefined ? placeBefore(after, steps[0]) : placeAfter(after, id))!;
+    };
+    const also = (after: Script): Partial<EditorState> => {
+      const parted = partedBy(steps, after, place, unfinished.filter((one) => !drafts.includes(one)), core.state().unfinished);
+      const held = parted.map((one) => {
+        const around = heldAfterMove(script, after, place, steps, unfinished.find((other) => other.id === one.id) ?? one);
+        return isSameList(around, one.around) ? one : { ...one, around };
+      });
+      const all = held.every((one, index) => one === parted[index]) ? parted : held;
+      return { unfinished: drafts.length === 0 ? all : putAmong(all, drafts.map((one) => ({ ...one, place: placeOf(after)(one) })), place.before), chosen: [...now] };
+    };
+    return core.write((now) => move(now, steps, place), { also });
   };
 
   interface Taken { steps: string[]; text: string; left: number; chosen: readonly string[] }
@@ -215,7 +265,7 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
     // Whoever went elsewhere in the meantime stays there.
     const isHere = isSameList(before, chosen) ? !open || isIn(open.at.step) : chosen.length > 0 && chosen.every(isIn);
     const next = nextTo(script, steps);
-    const done = core.write((now) => remove(now, steps), { also: () => (isHere ? { chosen: [next] } : {}) });
+    const done = core.write((now) => remove(now, steps), { label: doneTo(script, rootsOf(script, steps), "Cut"), also: () => (isHere ? { chosen: [next] } : {}) });
     if (done && left > 0) sayAlso(leftOut(left));
     return done;
   };
@@ -225,7 +275,30 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
     const { script, chosen, part, unfinished } = core.state();
     const last = chosen.at(-1);
     const own = partNamed(script, part).list;
-    return (last !== undefined && last !== part ? (placeAfter(script, last) ?? unfinished.find((one) => one.id === last)?.place) : undefined) ?? { list: own.id, at: own.items.length };
+    return (last !== undefined && last !== part ? placeBelow(script, unfinished, last) : null) ?? { list: own.id, at: own.items.length };
+  };
+
+  /** What is on the clipboard. When the system does not say it, what was copied here last. */
+  const clip = async (given: string | undefined): Promise<string> => {
+    if (given !== undefined) return given;
+    try {
+      return clipboard ? await clipboard.read() : copied;
+    } catch {
+      return copied;
+    }
+  };
+  /** Whether it can go into the script; if not, the footer says why. */
+  const canPaste = (text: string): boolean => {
+    if (core.isLocked()) return false;
+    if (text.trim() === "") core.say("There is nothing to paste.");
+    else if (text !== copied && !isScript(core.ctx(), text)) core.say("What was copied is no step of a workflow. Nothing was pasted.");
+    else return true;
+    return false;
+  };
+  /** Whoever went elsewhere while the clipboard was asked stays there. */
+  const stayed = (pressed: { chosen: readonly string[]; part: string }): boolean => {
+    const { chosen, part, typing: open, adding: card } = core.state();
+    return part === pressed.part && isSameList(chosen, pressed.chosen) && !open && !card;
   };
 
   return {
@@ -237,6 +310,12 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
       const [, ...steps] = order();
       if (steps.length > 0) core.set({ chosen: steps, cursor: steps[steps.length - 1] });
       anchor = steps[0] ?? null;
+    },
+
+    box(ids) {
+      const { boxed } = core.state();
+      if (ids === boxed || (ids && boxed && isSameList(ids, boxed))) return;
+      core.set({ boxed: ids });
     },
 
     fold(id) {
@@ -265,14 +344,17 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
       return removeNow(idsNow(ids));
     },
 
-    duplicate(ids) {
-      typing.depart();
+    duplicate(ids, wanted) {
+      const place = wanted ? adding.departTo(wanted) : (typing.depart(), undefined);
       const now = idsNow(ids);
       const drafts = draftsIn(now);
-      const steps = rootsOf(core.state().script, now).map((step) => step.id);
+      const { script, unfinished } = core.state();
+      const steps = rootsOf(script, now).map((step) => step.id);
       if (steps.length > 0) {
         const left = new Set([...drafts, ...draftsInside(steps)]).size;
-        const done = core.write((script) => duplicate(script, steps), { also: (_, made) => ({ chosen: made }) });
+        const done = core.write((now) => (place ? copyAt(now, steps, place) : duplicate(now, steps)), {
+          also: (after, made) => ({ ...(place ? { unfinished: partedBy(made, after, place, unfinished, core.state().unfinished) } : {}), chosen: made }),
+        });
         if (done && left > 0) sayAlso(leftOut(left));
         return done;
       }
@@ -280,62 +362,29 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
         core.say("Choose a step first.");
         return false;
       }
-      const again = drafts.map((one) => ({ ...one, id: newId(), around: [] }));
-      core.note(`Duplicated ${counted(again.length)}`, { unfinished: [...core.state().unfinished, ...again], chosen: again.map((one) => one.id) });
+      const again = drafts.map((one) => ({ ...one, id: newId(), around: [], ...(place ? { place } : {}) }));
+      const next = drafts.map((one) => placeBelow(script, unfinished, one.id)?.before);
+      core.note(`${place ? "Copied" : "Duplicated"} ${counted(again.length)}`, {
+        unfinished: place ? putAmong(unfinished, again, place.before) : again.reduce((all, one, index) => putAmong(all, [one], next[index]), unfinished), chosen: again.map((one) => one.id),
+      });
       return true;
     },
 
     move(ids, wanted) {
       const place = adding.departTo(wanted);
-      const now = idsNow(ids);
-      const { script, unfinished } = core.state();
-      if (core.isLocked()) return false;
-      const steps = rootsOf(script, now).map((step) => step.id);
-      // One that stands in a block that is moved goes with it anyway, and stays in it.
-      const inside = draftsInside(steps);
-      const drafts = draftsIn(now).filter((one) => !inside.includes(one));
-      if (!listsOf(script).has(place.list)) {
-        core.say(unfinished.some((one) => one.id === place.list) ? "This block is not finished yet. When it has what it needs, steps can go into it." : "This place is not there any more. Nothing was moved.");
-        return false;
-      }
-      if (drafts.some((one) => one.around.length > 0)) {
-        core.say("This block is not finished yet. It can be moved when it is.");
-        return false;
-      }
-      const moved = (placeOf: (draft: Unfinished) => Place) => core.state().unfinished.filter((one) => !drafts.some((draft) => draft.id === one.id)).concat(drafts.map((one) => ({ ...one, place: placeOf(one) })));
-      if (steps.length === 0) {
-        if (drafts.length === 0) return false;
-        core.note(`Moved ${counted(drafts.length)}`, { unfinished: moved(() => place), chosen: now });
-        return true;
-      }
-      // An unfinished step stays behind the step it stood behind, among those that are moved.
-      const reading = orderOf(script, partOf(script, unfinished, steps[0]) ?? core.state().part, new Set(), unfinished);
-      const ahead = new Map(drafts.map((draft) => [draft.id, steps.findLast((id) => reading.indexOf(id) >= 0 && reading.indexOf(id) < reading.indexOf(draft.id))]));
-      const placeOf = (after: Script) => (draft: Unfinished): Place => {
-        const id = ahead.get(draft.id);
-        return (id === undefined ? placeBefore(after, steps[0]) : placeAfter(after, id))!;
-      };
-      return core.write((now) => move(now, steps, place), { also: (after) => ({ ...(drafts.length > 0 ? { unfinished: moved(placeOf(after)) } : {}), chosen: now }) });
+      return moveTo(idsNow(ids), place);
     },
 
     nudge(by) {
       typing.depart();
       const { script, chosen, folds, unfinished } = core.state();
-      const steps = rootsOf(script, chosen).map((step) => step.id);
-      const [draft, more] = draftsIn(chosen);
-      if (draft && steps.length === 0 && !more && draft.around.length === 0) {
-        const next = beyond(script, draft.place, by, folds);
-        if (next) core.note("Moved 1 step", { unfinished: unfinished.map((one) => (one === draft ? { ...one, place: next } : one)) });
-        return next !== null;
-      }
-      if (core.isLocked()) return false;
-      const place = nudged(script, steps, by, folds);
-      return place !== null && core.write((now) => move(now, steps, place));
+      const place = nudgedTo(script, unfinished, chosen, by, folds);
+      return place !== null && moveTo(chosen, place);
     },
 
     async copy(ids) {
       const taken = await take(ids);
-      if (taken) core.act(() => core.say(`${counted(taken.steps.length)} copied${taken.left > 0 ? `. ${leftOut(taken.left)}` : ""}`));
+      if (taken) core.act(() => core.say(`${counted(countWith(rootsOf(core.state().script, taken.steps)))} copied${taken.left > 0 ? `. ${leftOut(taken.left)}` : ""}`));
       return taken !== null;
     },
 
@@ -350,30 +399,56 @@ export function stepActions(core: Core, typing: TypingActions, adding: AddingAct
         const at = place ? adding.departTo(place) : (typing.depart(), placeToPaste());
         return { pin: core.pin(at), chosen: core.state().chosen, part: core.state().part };
       });
-      let text = given;
-      if (text === undefined) {
-        try {
-          text = clipboard ? await clipboard.read() : copied;
-        } catch {
-          text = copied;
-        }
-      }
-      const pasted = text;
+      const text = await clip(given);
       return core.act(() => {
         const at = pressed.pin.free();
-        const { chosen, part, typing: open, adding: card } = core.state();
-        // Whoever went elsewhere in the meantime stays there.
-        const isHere = part === pressed.part && isSameList(chosen, pressed.chosen) && !open && !card;
-        if (core.isLocked()) return false;
-        if (pasted.trim() === "") {
-          core.say("There is nothing to paste.");
+        const isHere = stayed(pressed);
+        const { unfinished } = core.state();
+        return canPaste(text) && core.write((script) => insert(script, at, text), {
+          also: (after, made) => ({ unfinished: partedBy(made, after, at, unfinished, core.state().unfinished), ...(isHere ? { chosen: made.filter((id) => findStep(after, id)) } : {}) }),
+        });
+      });
+    },
+
+    async pasteOver(ids, given) {
+      const pressed = core.act(() => {
+        typing.depart();
+        const { script, chosen, part } = core.state();
+        const now = idsNow(ids);
+        const [steps, drafts] = [rootsOf(script, now).map((step) => step.id), draftsIn(now).map((one) => one.id)];
+        if (steps.length + drafts.length === 0) core.say("Choose the step first in whose place it is to go.");
+        else if (steps.length === 0 && draftsIn(drafts).some((one) => one.around.length > 0)) core.say("This block is not finished yet. Nothing was pasted.");
+        else return { steps, drafts, chosen, part, was: copyText(script, steps) };
+        return null;
+      });
+      if (!pressed) return false;
+      const text = await clip(given);
+      return core.act(() => {
+        const { script } = core.state();
+        const isHere = stayed(pressed);
+        if (!canPaste(text)) return false;
+        const drafts = draftsIn(pressed.drafts.map(core.idNow));
+        if (copyText(script, pressed.steps) !== pressed.was || drafts.length < pressed.drafts.length) {
+          core.say("The step was changed in the meantime. Nothing was pasted.");
           return false;
         }
-        if (pasted !== copied && !isScript(core.ctx(), pasted)) {
-          core.say("What was copied is no step of a workflow. Nothing was pasted.");
+        const { steps } = pressed;
+        const { unfinished } = core.state();
+        // Without a step of the script it goes where the first of the unfinished ones stands.
+        const place = steps.length > 0 ? null : placeAbove(script, unfinished, drafts[0].id)!;
+        const edit = place ? insert(script, place, text) : pasteOver(script, steps, text);
+        if (edit.ok && edit.text === script.text && drafts.length === 0) {
+          core.say("The same stands there already. Nothing was changed.");
           return false;
         }
-        return core.write((script) => insert(script, at, pasted), { also: (after, made) => (isHere ? { chosen: made.filter((id) => findStep(after, id)) } : {}) });
+        const also = (after: Script, made: string[]) => {
+          const { unfinished: now } = core.state();
+          return {
+            unfinished: (place ? partedBy(made, after, place, unfinished, now) : now).filter((one) => !drafts.some((draft) => draft.id === one.id)),
+            ...(isHere ? { chosen: made.filter((id) => findStep(after, id)) } : {}),
+          };
+        };
+        return core.write(edit, { drops: place === null, also });
       });
     },
 

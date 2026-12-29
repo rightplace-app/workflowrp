@@ -13,7 +13,7 @@ import { keyOf, noteOf, titleOf } from "./memory.ts";
 import { endsLine, isEnded, runOf } from "./order.ts";
 import type { Piece, Run } from "./order.ts";
 import { ADD, addBox, BETWEEN, down, even, GAP, joint, LABEL, lastPlace, LONG, NARROW, NEAR, OUT, PAD, path, SLIM, WIDEST, WRITE } from "./paper.ts";
-import type { Column, Paper, Sized } from "./paper.ts";
+import type { Column, Edge, Paper, Sized } from "./paper.ts";
 import { cardShape, headRoom, headSaid, headShape } from "./shapes.ts";
 import type { HeadSaid } from "./shapes.ts";
 import type { FootBox, FrameBox, Measure, Word } from "./types.ts";
@@ -25,12 +25,11 @@ const lastId = (piece: Piece): string | null => (piece.kind === "set" ? piece.st
 
 const isWord = (piece: Piece): boolean => piece.kind === "section" || piece.kind === "stop";
 
-/**
- * The place before a piece. A place has one "+" only. What is not in the script yet stands at the place of
- * the step below it, so the "+" is below: a new step comes behind what is not finished.
- */
-const placeBefore = (piece: Piece): number | null =>
-  piece.kind === "step" || piece.kind === "set" || piece.kind === "section" || (piece.kind === "draft" && piece.inside) ? piece.at : null;
+/** The place above a piece. What is not in the script yet stands at the place of the step below it, so its own name says that this one is above it. */
+const above = (piece: Piece): Edge => ({
+  id: firstId(piece), at: piece.kind === "write" || piece.kind === "stop" ? null : piece.at,
+  ...(piece.kind === "draft" && !piece.inside ? { before: piece.draft.id } : {}),
+});
 
 export function columnOf(paper: Paper, run: Run, W: number, depth: number): Column {
   const { pieces, list } = run;
@@ -49,7 +48,7 @@ export function columnOf(paper: Paper, run: Run, W: number, depth: number): Colu
   return {
     w, h, list, empty: pieces.length === 0, ended: isEnded(run),
     topIsWord: first !== undefined && isWord(first), bottomIsWord: last !== undefined && isWord(last),
-    top: { id: first ? firstId(first) : null, at: first && !run.part ? placeBefore(first) : null },
+    top: first && !run.part ? above(first) : { id: first ? firstId(first) : null, at: null },
     bottom: { id: last ? lastId(last) : null, at: run.part || last?.kind === "write" ? null : run.end },
     draw(middle, top) {
       pieces.forEach((piece, index) => {
@@ -60,7 +59,7 @@ export function columnOf(paper: Paper, run: Run, W: number, depth: number): Colu
         const stops = (piece.kind === "step" && endsLine(piece.step)) || piece.kind === "stop" || next.kind === "stop";
         joint(
           paper, middle, y + sized[index].h, top + tops[index + 1],
-          { list, above: { id: lastId(piece), at: null }, below: { id: firstId(next), at: piece.kind === "write" ? null : placeBefore(next) } },
+          { list, above: { id: lastId(piece), at: null }, below: piece.kind === "write" ? { id: firstId(next), at: null } : above(next) },
           W, stops ? "none" : isWord(next) ? "line" : "arrow",
         );
       });
@@ -303,7 +302,7 @@ function frame(paper: Paper, block: Block, W: number, depth: number): Sized {
         });
       }
       const stepsY = y0 + top;
-      const gap = column.top.at === null ? null : paper.gaps.push({ list: column.list, at: column.top.at, x: x - cards / 2, y: labelY + labelH, w: cards, h: stepsY - labelY - labelH, above: null, below: column.top.id }) - 1;
+      const gap = column.top.at === null ? null : paper.gaps.push({ list: column.list, at: column.top.at, ...(column.top.before === undefined ? {} : { before: column.top.before }), x: x - cards / 2, y: labelY + labelH, w: cards, h: stepsY - labelY - labelH, above: null, below: column.top.id }) - 1;
       down(paper, x, labelY + labelH, stepsY, true, look, gap);
       fill(way, x, stepsY);
       const end = stepsY + way.h;

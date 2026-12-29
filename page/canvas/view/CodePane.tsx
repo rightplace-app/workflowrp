@@ -6,40 +6,25 @@
  */
 import { createPortal } from "react-dom";
 import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { KeyboardEvent } from "react";
 import type { CodeView } from "../../vendor/robinpath-react/entry.js";
 import { codeTheme } from "../../lib/robinpath-theme.js";
 import type { RunMarks } from "../../lib/run/marks.ts";
 import type { MissingEnd } from "../model/edit.ts";
+import { findStep } from "../model/read.ts";
 import type { CanvasEditor } from "../state/editor.ts";
+import { between } from "../state/history.ts";
 import { useEditorValue } from "../state/use-editor.ts";
-import { idAtLine, linesOfIds } from "./code-lines.ts";
-import type { Lines } from "./code-lines.ts";
+import { commandOf } from "./canvas/keys.ts";
+import { idAtLine, linesOfIds, rangeOf, valueAtSpot } from "./code-lines.ts";
+import { LOOK, markIndents, markLines, markValue, ruler, widerSpaces } from "./code-view.ts";
+import type { FullCodeView, Mark } from "./code-view.ts";
 import { Icon } from "./Icon.tsx";
+import { spanOf } from "./panel/paint.ts";
 import { lockOf, ProblemTip } from "./Problem.tsx";
+import { useBeside } from "./use-beside.ts";
 
 const CodeEditor = lazy(async () => ({ default: (await import("../../vendor/robinpath-react/entry.js")).RobinPathEditor }));
-
-/** More of Monaco's editor than the page used so far. */
-interface FullCodeView extends CodeView {
-  updateOptions(options: object): void;
-  getContainerDomNode(): HTMLElement;
-  hasTextFocus(): boolean;
-  focus(): void;
-  revealLinesInCenterIfOutsideViewport(from: number, to: number): void;
-  createDecorationsCollection(): { set(marks: Mark[]): void };
-  addContentWidget(widget: Beside): void;
-  removeContentWidget(widget: Beside): void;
-}
-/** Something that stands behind the last letter of a line. */
-interface Beside {
-  getId(): string;
-  getDomNode(): HTMLElement;
-  getPosition(): { position: { lineNumber: number; column: number }; preference: number[] };
-}
-interface Mark {
-  range: { startLineNumber: number; startColumn: number; endLineNumber: number; endColumn: number };
-  options: { isWholeLine?: true; className?: string; marginClassName?: string; inlineClassName?: string; inlineClassNameAffectsLetterSpacing?: true };
-}
 
 export interface CodeCursor { line: number; column: number }
 
@@ -56,28 +41,8 @@ export interface CodePaneProps {
   onCursor(at: CodeCursor | null): void;
 }
 
-/** It reads like the rest of the page: the same letters, no lines between the letters. */
-const LOOK = (code: FullCodeView) => ({
-  // Beside the canvas there is little room, and a long line would be cut off. The package says "off" itself, and only this one is stronger.
-  wordWrapOverride2: "on", wrappingStrategy: "advanced", wrappingIndent: "indent",
-  fontFamily: getComputedStyle(code.getContainerDomNode()).fontFamily, lineHeight: 22, padding: { top: 10, bottom: 10 },
-  lineNumbersMinChars: 4, lineDecorationsWidth: 18, glyphMargin: false, folding: false,
-  guides: { indentation: false, bracketPairs: false },
-  renderLineHighlight: "none", occurrencesHighlight: "off", overviewRulerLanes: 0, overviewRulerBorder: false, hideCursorInOverviewRuler: true,
-});
-
 const TELL_AFTER_MS = 200;
 const THEME = "wf-code";
-const mark = ({ from, to }: Lines, className: string): Mark => ({
-  range: { startLineNumber: from, startColumn: 1, endLineNumber: to, endColumn: 1 },
-  options: { isWholeLine: true, className, marginClassName: className },
-});
-/** The spaces before a line, made wider: between letters of different widths two of them are hardly to be seen. */
-const indents = (text: string): Mark[] =>
-  text.split("\n").flatMap((line, index) => {
-    const wide = line.length - line.trimStart().length;
-    return wide === 0 ? [] : [{ range: { startLineNumber: index + 1, startColumn: 1, endLineNumber: index + 1, endColumn: wide + 1 }, options: { inlineClassName: "wf-code__in", inlineClassNameAffectsLetterSpacing: true as const } }];
-  });
 /** The code editor writes all line breaks alike. That alone is no change a person made. */
 const flat = (text: string): string => text.replace(/\r\n?/g, "\n");
 
@@ -85,10 +50,17 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
   const script = useEditorValue(editor, (state) => state.script);
   const part = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
+  const typing = useEditorValue(editor, (state) => state.typing);
   const [view, setView] = useState<FullCodeView | null>(null);
   const lock = lockOf(script);
   const marks = useRef<{ set(marks: Mark[]): void } | null>(null);
   const spaces = useRef<{ set(marks: Mark[]): void } | null>(null);
+  const frame = useRef<{ set(marks: Mark[]): void } | null>(null);
+  /** The text is being written here from outside: then the cursor that moves with it chooses no step. */
+  const writing = useRef(false);
+  /** The person did it here, so the cursor goes to what changed. */
+  const isMine = useRef(false);
+  const root = useRef<HTMLDivElement>(null);
   /** The step the cursor has just chosen: the text does not have to move to it. */
   const fromCode = useRef<string | null>(null);
   const tell = useRef(onCursor);
@@ -97,6 +69,18 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
   const changed = useCallback((text: string) => {
     if (flat(text) !== flat(editor.get().script.text)) editor.receive(text, "code");
   }, [editor]);
+
+  /** The value one is at: the one that is written in a field, or else the one with the cursor. */
+  const showValue = useCallback(() => {
+    const { script: now, typing: open } = editor.get();
+    const at = view?.hasTextFocus() ? view.getPosition() : null;
+    const step = open && !open.outside ? findStep(now, open.at.step) : null;
+    const span = step ? spanOf(step, open!.at.key, open!.at.path) : at && !lockOf(now) ? valueAtSpot(now, { line: at.lineNumber, column: at.column }) : null;
+    const range = span && rangeOf(now, span);
+    frame.current?.set(range ? [markValue(range)] : []);
+  }, [editor, view]);
+  const showsValue = useRef(showValue);
+  showsValue.current = showValue;
 
   const ready = useCallback((shown: CodeView) => {
     const code = shown as FullCodeView;
@@ -109,7 +93,8 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
       clearTimeout(timer);
       timer = setTimeout(say, TELL_AFTER_MS);
       // Only a person moves the cursor to choose. A change from the canvas moves it, too.
-      if (!code.hasTextFocus()) return;
+      if (!code.hasTextFocus() || writing.current) return;
+      showsValue.current();
       const { script: now, chosen: before } = editor.get();
       if (now.problems.some((problem) => problem.locks)) return;
       const id = idAtLine(now, position.lineNumber);
@@ -125,6 +110,9 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
     });
     marks.current = code.createDecorationsCollection();
     spaces.current = code.createDecorationsCollection();
+    frame.current = code.createDecorationsCollection();
+    code.onDidFocusEditorText(() => showsValue.current());
+    code.onDidBlurEditorText(() => showsValue.current());
     code.updateOptions(LOOK(code));
     say();
     setView(code);
@@ -136,24 +124,62 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
     if (!view) return;
     const lines = linesOfIds(script, chosen);
     const bad = lock ? [lock.line, ...(missing?.next ? [missing.next] : [])] : [];
-    marks.current?.set([...(lock ? [] : lines.map((one) => mark(one, "wf-code__on"))), ...bad.map((line) => mark({ from: line, to: line }, "wf-code__bad")), ...(runMarks && !lock ? [mark({ from: runMarks.line, to: runMarks.line }, "wf-code__failed")] : [])]);
+    const at = (line: number, className: string, margin?: string) => markLines({ from: line, to: line }, className, margin);
+    marks.current?.set([
+      ...(lock ? [] : lines.map((one) => markLines(one, "wf-code__on"))), ...bad.map((line) => at(line, "wf-code__bad")),
+      // The bar stands at the edge only, not a second time before the text.
+      ...(runMarks && !lock ? [at(runMarks.line, "wf-code__failed", "wf-code__failed-edge")] : []),
+    ]);
   }, [view, script, chosen, lock, missing, runMarks]);
 
-  // What is wrong stands beside the line.
-  const [tip] = useState(() => document.createElement("div"));
-  const tipLine = lock?.line ?? runMarks?.line;
-  useEffect(() => {
-    if (!view || tipLine === undefined) return;
-    const beside: Beside = {
-      getId: () => "wf-problem", getDomNode: () => tip,
-      getPosition: () => ({ position: { lineNumber: tipLine, column: Number.MAX_SAFE_INTEGER }, preference: [0] }),
-    };
-    view.addContentWidget(beside);
-    return () => view.removeContentWidget(beside);
-  }, [view, tip, tipLine, script]);
+  const tip = useBeside(view, lock?.line ?? runMarks?.line, lock ? `${lock.text} ${missing?.after ?? ""}` : (runMarks?.words ?? ""), script.text);
+
+  /*
+   * What was changed elsewhere, or taken back: only the letters that differ are written, so the cursor stays in
+   * its place and nothing jumps. The copied editor would write the whole text; it finds nothing left to do.
+   */
+  useLayoutEffect(() => {
+    const model = view?.getModel();
+    if (!view || !model) return;
+    const now = model.getValue();
+    const mine = isMine.current;
+    isMine.current = false;
+    writing.current = true;
+    try {
+      if (flat(now) !== flat(script.text)) {
+        const { start, end } = between(now, script.text);
+        const [from, to] = [model.getPositionAt(start), model.getPositionAt(now.length - end)];
+        view.pushUndoStop();
+        view.executeEdits("canvas", [{ range: { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column }, text: script.text.slice(start, script.text.length - end) }]);
+        view.pushUndoStop();
+        if (mine) {
+          const spot = model.getPositionAt(endOfChange(script.text, start, script.text.length - end));
+          view.setPosition(spot);
+          view.revealLinesInCenterIfOutsideViewport(spot.lineNumber, spot.lineNumber);
+          view.focus();
+        }
+      }
+    } finally {
+      writing.current = false;
+    }
+    spaces.current?.set(markIndents(script.text));
+    showValue();
+  }, [view, script.text, showValue]);
+  useLayoutEffect(showValue, [showValue, script, typing]);
 
   useLayoutEffect(() => {
-    if (view) spaces.current?.set(indents(script.text));
+    if (!view) return;
+    let said = "";
+    const space = () => {
+      const wider = `${widerSpaces(script.text, view.getLayoutInfo(), ruler(view))}px`;
+      if (wider === said) return;
+      root.current?.style.setProperty("--wf-wider", (said = wider));
+      // It keeps in mind how wide each letter is.
+      view.render(true);
+    };
+    space();
+    const listening = view.onDidLayoutChange(space);
+    return () => listening.dispose();
   }, [view, script.text]);
 
   // A step chosen elsewhere is brought into sight, or the head of a function that is opened. What is typed meanwhile must not move the text.
@@ -174,16 +200,35 @@ export function CodePane({ editor, missing, runMarks = null, goTo, onThere, onCu
     onThere();
   }, [view, goTo, onThere]);
 
+  /** Done from the code, so the cursor goes to what it changes there. */
+  const here = (act: () => boolean): void => {
+    const before = editor.get().script.text;
+    isMine.current = true;
+    act();
+    if (editor.get().script.text === before) isMine.current = false;
+  };
+  /** There is one row of steps back for the canvas and the code. The code editor's own would take back what was done on the canvas, too, and not know it. */
+  const onKeyDownFirst = (event: KeyboardEvent) => {
+    const command = commandOf(event);
+    if ((command !== "undo" && command !== "redo") || !view?.hasTextFocus() || event.nativeEvent.isComposing) return;
+    event.preventDefault();
+    event.stopPropagation();
+    here(command === "undo" ? editor.undo : editor.redo);
+  };
+
   return (
-    <div className="wf-code" role="group" aria-label="Code">
+    <div ref={root} className="wf-code" role="group" aria-label="Code" onKeyDownCapture={onKeyDownFirst}>
       <Suspense fallback={null}>
         <CodeEditor value={script.text} onChange={changed} onReady={ready} height="100%" />
       </Suspense>
-      {lock ? createPortal(<ProblemTip problem={lock} missing={missing} onAdd={() => editor.closeBlock()} />, tip)
+      {lock ? createPortal(<ProblemTip problem={lock} missing={missing} onAdd={() => here(editor.closeBlock)} />, tip)
         : runMarks && createPortal(<div className="wf-tip wf-tip--bad"><Icon name="CircleX" /><span>{runMarks.words}</span></div>, tip)}
     </div>
   );
 }
+
+/** Behind the last letter that was written. A line break at the end belongs to the line before it. */
+const endOfChange = (text: string, from: number, to: number): number => (to > from && text[to - 1] === "\n" ? to - 1 : to);
 
 interface Monaco { editor: { defineTheme(name: string, theme: object): void; setTheme(name: string): void } }
 

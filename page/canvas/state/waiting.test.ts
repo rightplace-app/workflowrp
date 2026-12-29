@@ -70,7 +70,7 @@ test("a step that comes into the script while another of its fields waits is not
   const [draft] = page.editor.get().unfinished;
   typeAndLeave(page, { step: draft.id, key: "arg:1" }, "[1,");
   typeAndLeave(page, { step: draft.id, key: "arg:0" }, "5");
-  assert.equal(page.text(), lines("log 1", "math.round 5"));
+  assert.equal(page.text(), lines("log 1", "math.round 5 into $rounded"));
   page.editor.startTyping({ step: page.id("math.round"), key: "arg:1" });
   assert.deepEqual([page.editor.get().typing?.text, page.editor.get().typing?.outside], ["[1,", null]);
 });

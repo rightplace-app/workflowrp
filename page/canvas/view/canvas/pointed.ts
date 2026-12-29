@@ -21,7 +21,7 @@ export const placeOf = ({ key, path }: { key?: string; path?: readonly number[] 
 export const isSamePlace = (a: Pointed | null, b: Pointed | null): boolean => a?.id === b?.id && (a?.word ? placeOf(a.word) : null) === (b?.word ? placeOf(b.word) : null);
 
 /** The names in the value at this place, and whether the step makes them there. */
-function namesAt(ctx: Ctx, { id, word }: Pointed): { names: string[]; isMade: boolean } {
+export function pointedNames(ctx: Ctx, { id, word }: Pointed): { names: string[]; isMade: boolean } {
   const { script } = ctx;
   const step = findStep(script, id);
   const text = word ? (heldAt({ ctx, unfinished: [] }, word)?.text ?? "") : "";
@@ -67,7 +67,7 @@ export function marksWhile(ctx: Ctx, pointed: Pointed | null, marks: Marks): Mar
   const { script } = ctx;
   const { id } = pointed;
   const step = findStep(script, id);
-  const { names, isMade } = namesAt(ctx, pointed);
+  const { names, isMade } = pointedNames(ctx, pointed);
   if (names.length === 0) return (one) => (one === id && step ? { ...marks(one), tip: tipOfStep(step, ctx) } : marks(one));
 
   const [made, read] = [new Map<string, string[]>(), new Map<string, string[]>()];

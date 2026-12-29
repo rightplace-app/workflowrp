@@ -26,6 +26,15 @@ test("letters typed in the code at one place are one entry, at two places two", 
   assert.equal(added(typed, entry(c, "log 123\nlog 25\n", "code")).past.length, 2);
 });
 
+test("each line typed in the code is taken back on its own, and letters that are gone again leave nothing", () => {
+  const texts = ["log 1\n", "log 1\nl\n", "log 1\nlo\n", "log 1\nlo\n\n", "log 1\nlo\nx\n"];
+  let all = EMPTY;
+  for (const [index, text] of texts.slice(1).entries()) all = added(all, entry(texts[index], text, "code"));
+  assert.deepEqual(all.past.map((one) => one.after.memo.text), ["log 1\nlo\n", "log 1\nlo\nx\n"]);
+  const typed = added(added(EMPTY, entry("log 1\n", "log 12\n", "code")), entry("log 12\n", "log 1\n", "code"));
+  assert.deepEqual(typed, EMPTY);
+});
+
 test("an edit on the canvas in between ends the entry of somebody else", () => {
   let all = added(EMPTY, entry("log 1\n", "log 2\n", "elsewhere"));
   all = added(all, entry("log 2\n", "log 3\n", "elsewhere"));

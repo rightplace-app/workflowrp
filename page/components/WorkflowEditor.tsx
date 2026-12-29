@@ -3,8 +3,10 @@ import { useToast } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { messageOf, type Workflow } from "../api.js";
 import type { CanvasEditor } from "../canvas/state/editor.ts";
-import { Editor, type CodeCursor, type EditorControls, type Mode, type Places, type Saving } from "../canvas/view/Editor.tsx";
+import { Editor, partLabel, type CodeCursor, type EditorControls, type Mode, type Places, type Saving } from "../canvas/view/Editor.tsx";
 import { setView, type CanvasViews } from "../lib/canvas-views.js";
+import { chosenSteps } from "../lib/chosen-steps.js";
+import type { ChosenSteps } from "../lib/copy-context.js";
 import { firstMode, type EditorView } from "../lib/editor-view.js";
 import { deskOf } from "../lib/run/desk.ts";
 import type { Runner } from "../lib/run/runner.ts";
@@ -26,16 +28,22 @@ export interface WorkflowEditorProps {
   onParts(id: string, parts: Part[], readable: boolean): void;
   /** Lets the page around save what is typed here, also the word in an open field. */
   flushRef: RefObject<(() => Promise<void>) | null>;
-  onCopyContext(): void;
+  /** Hands these steps to an agent, or without any the whole workflow. */
+  onCopyContext(steps?: ChosenSteps): void;
   onDetails(): void;
   /** The other workflows, to begin an empty one with. */
   others: readonly { id: string; name: string }[];
   readScript(id: string): Promise<string>;
   runner: Runner;
+  /** The sidebar asks for a new function or event of this workflow. It is made here, where its name is typed. */
+  newPart: NewPart | null;
+  onNewPart(): void;
 }
 
+export type NewPart = "function" | "event";
+
 /** The one place where the editor meets the page: the workflow's name and saving above it, its footer below it. */
-export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, onCopyContext, onDetails, others, readScript, runner }: WorkflowEditorProps) {
+export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, onCopyContext, onDetails, others, readScript, runner, newPart, onNewPart }: WorkflowEditorProps) {
   const toast = useToast();
   const { edit, flush } = draft;
   const onScript = useCallback((script: string, seen: number) => edit({ script }, seen), [edit]);
@@ -112,6 +120,23 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
     if (script.text.trim() === "" && !editor.get().adding && editor.get().unfinished.length === 0) editor.openAdd({ list: script.parts[0].list.id, at: 0 });
   }, [editor]);
 
+  useEffect(() => {
+    if (newPart === null) return;
+    onNewPart();
+    showSteps();
+    const { script, part: at } = editor.get();
+    const { list } = script.parts.find((one) => one.id === at) ?? script.parts[0];
+    editor.openAdd({ list: list.id, at: list.items.length });
+    if (editor.get().adding) editor.pick(newPart === "event" ? "on" : "def");
+  }, [newPart]);
+
+  const copyContext = (ids: readonly string[] | null) => {
+    if (ids === null) return onCopyContext();
+    const { script, part: at } = editor.get();
+    const steps = chosenSteps({ ...editor.ctx(), title: shown.name }, partLabel(script.parts.find((one) => one.id === at) ?? script.parts[0]), ids);
+    if (steps) onCopyContext(steps);
+  };
+
   return (
     <>
       <Editor
@@ -122,7 +147,7 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
         mode={mode}
         onMode={changeMode}
         places={places}
-        onCopyContext={onCopyContext}
+        onCopyContext={copyContext}
         onCursor={setCursor}
         begin={{ onPaste: () => void paste(), others, onCopyFrom: (other) => void copyFrom(other) }}
         controls={controls}

@@ -4,7 +4,7 @@
  * Nothing typed shows what is used most, and below that everything there is.
  */
 import { useLayoutEffect, useMemo, useRef } from "react";
-import type { MouseEvent } from "react";
+import type { KeyboardEvent, MouseEvent } from "react";
 import { common } from "../../model/catalog.ts";
 import type { CatalogStep } from "../../model/catalog.ts";
 import { draftSentence } from "../../model/sentence.ts";
@@ -17,6 +17,7 @@ import { placeList } from "../values/place.ts";
 import { KEEP } from "../values/spots.ts";
 import { KEEP_FOCUS } from "../values/ValueInput.tsx";
 import type { Area, Size } from "./camera.ts";
+import { useDesk } from "./context.ts";
 import { isMac } from "./keys.ts";
 
 export interface AddListProps {
@@ -44,6 +45,7 @@ export function AddList({ editor, ctx, anchor, bounds, below }: AddListProps) {
   const text = useEditorValue(editor, ({ adding }) => adding?.text ?? "").trim();
   const marked = useEditorValue(editor, ({ adding }) => adding?.row ?? -1);
   const why = useEditorValue(editor, ({ adding }) => adding?.why);
+  const { onAll } = useDesk();
   const rows = editor.addRows();
   const most = useMemo(() => common(ctx.catalog).length, [ctx.catalog]);
   const list = useRef<HTMLDivElement>(null);
@@ -75,11 +77,17 @@ export function AddList({ editor, ctx, anchor, bounds, below }: AddListProps) {
   // Under the card its middle is the middle of the card.
   const from = isBeside ? anchor : { ...anchor, x: anchor.x + (anchor.w - WIDTH) / 2 };
   const box = placeList(from, bounds, { w: WIDTH, h: height }, isBeside, below ? UNDER : undefined);
+  /** With Tab one gets from the card to "All steps", and from there Escape closes the card, too. */
+  const leave = (event: KeyboardEvent) => {
+    if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+    event.stopPropagation();
+    editor.cancel();
+  };
   const pick = (index: number) => ({ shiftKey, metaKey, ctrlKey }: MouseEvent) => editor.pick(index, shiftKey || metaKey || ctrlKey ? "more" : "fill");
 
   return (
-    <div ref={list} className="wf-value-list wf-add-list" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} {...KEEP} {...KEEP_FOCUS}>
-      <div ref={scroller} className="wf-value-list__rows">
+    <div ref={list} className="wf-value-list wf-add-list" style={{ left: box.x, top: box.y, width: box.w, height: box.h }} onKeyDown={leave} {...KEEP} {...KEEP_FOCUS}>
+      <div ref={scroller} className="wf-value-list__rows" tabIndex={-1}>
         <div role="listbox" id="wf-add-list" aria-label="Steps" className="wf-add-list__inside">
           {isFirst && <div className="wf-add-list__group" role="presentation">Used most</div>}
           {rows.length === 0 && <div className="wf-add-list__none">Nothing is called “{text}”.</div>}
@@ -92,6 +100,7 @@ export function AddList({ editor, ctx, anchor, bounds, below }: AddListProps) {
       <div className="wf-value-list__foot">
         {why ? <span role="status"><span className="wf-warn"><Icon name="TriangleAlert" size={15} /></span>{why}</span>
           : <><span><kbd>↩</kbd>Add</span><span><kbd>{isMac ? "⇧" : "Shift"}</kbd><kbd>↩</kbd>Add and go on</span></>}
+        {onAll && <button type="button" className="wf-value-link wf-add-list__all" onClick={onAll}>All steps</button>}
       </div>
     </div>
   );
@@ -110,13 +119,13 @@ function Row({ row, index, isMarked, heading, onPick }: { row: AddRow; index: nu
   );
 }
 
-function Piece({ atom }: { atom: Atom }) {
+export function Piece({ atom }: { atom: Atom }) {
   if (atom.t === "g") return <span className="wf-pill wf-pill--gap">{atom.s}</span>;
   return <span className={atom.t === "b" ? "wf-word--bold" : undefined}>{atom.s}</span>;
 }
 
 /** Where a step comes from. Most of the language itself is "Basic": its headings say little beside a sentence. */
-function whereOf({ module, group }: CatalogStep): string {
+export function whereOf({ module, group }: CatalogStep): string {
   if (module === "own") return "Yours";
   return module === "core" && !["Notes", "Parts", "People and model"].includes(group) ? "Basic" : group;
 }

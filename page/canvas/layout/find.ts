@@ -55,15 +55,16 @@ export function boxesIn(layout: Layout, top: number, bottom: number): { boxes: B
 /** A place, and where it is on the canvas: a gap, or the box "+ Add a step". */
 export interface Spot extends Place { x: number; y: number; w: number; h: number; gap: Gap | null; box: AddBox | null }
 
-const ofGap = (gap: Gap): Spot => ({ list: gap.list, at: gap.at, x: gap.x, y: gap.y, w: gap.w, h: gap.h, gap, box: null });
+const ofGap = (gap: Gap): Spot => ({ list: gap.list, at: gap.at, ...(gap.before === undefined ? {} : { before: gap.before }), x: gap.x, y: gap.y, w: gap.w, h: gap.h, gap, box: null });
 const ofBox = (box: AddBox): Spot => ({ ...box.place, x: box.x, y: box.y, w: box.w, h: box.h, gap: null, box });
 
-/** The place that is nearest to this point, at most so far from it. Whether something may be put there is for the caller to say. */
-export function nearestGap(layout: Layout, x: number, y: number, max: number): Spot | null {
+/** The place that is nearest to this point, at most so far from it. Whether something may be put there is for the caller to say: with `may` a place that is out of the question is passed over. */
+export function nearestGap(layout: Layout, x: number, y: number, max: number, may: (place: Place) => boolean = () => true): Spot | null {
   const { boxes, gaps } = boxesIn(layout, y - max, y + max);
   let best: Spot | null = null;
   let nearest = max;
   for (const spot of [...gaps.map(ofGap), ...boxes.flatMap((box) => (box.kind === "add" ? [ofBox(box)] : []))]) {
+    if (!may(spot)) continue;
     const far = Math.hypot(Math.max(spot.x - x, 0, x - spot.x - spot.w), Math.max(spot.y - y, 0, y - spot.y - spot.h));
     if (far < nearest || (far === nearest && !best)) [best, nearest] = [spot, far];
   }

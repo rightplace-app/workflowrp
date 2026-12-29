@@ -471,8 +471,8 @@ test("a picked step is not in the script before its last value is there; Enter g
   assert.deepEqual([editor.get().typing?.at.key, out], ["arg:0", []]);
   editor.type("7");
   editor.take();
-  assert.equal(text(), lines("log 1", "math.add 7 5"));
-  assert.deepEqual([chosen(), editor.get().typing, editor.get().unfinished], [["math.add 7 5"], null, []]);
+  assert.equal(text(), lines("log 1", "math.add 7 5 into $sum"));
+  assert.deepEqual([chosen(), editor.get().typing, editor.get().unfinished], [["math.add 7 5 into $sum"], null, []]);
 });
 
 test("an unfinished step holds its place, stays when one goes away, and can be deleted", () => {
@@ -488,7 +488,7 @@ test("an unfinished step holds its place, stays when one goes away, and can be d
   editor.startTyping({ step: draft.id, key: "arg:0" });
   editor.type("6");
   editor.leave();
-  assert.equal(text(), lines("log 0", "log 1", "log 2", "math.add 6 5", "log 3"));
+  assert.equal(text(), lines("log 0", "log 1", "log 2", "math.add 6 5 into $sum", "log 3"));
 
   editor.openAdd({ list: "main", at: 0 });
   editor.pick("math.add");
@@ -585,7 +585,7 @@ test("two steps picked one after the other at the same place are written in that
   editor.pick("math.subtract");
   const [first, second] = editor.get().unfinished;
   for (const [draft, value] of [[first, "1"], [second, "5"]] as const) for (const key of ["arg:0", "arg:1"]) editor.setValue(draft.id, key, value);
-  assert.equal(text(), lines("log 1", "math.add 1 1", "math.subtract 5 5", "log 9"));
+  assert.equal(text(), lines("log 1", "math.add 1 1 into $sum", "math.subtract 5 5 into $difference", "log 9"));
   assert.deepEqual(editor.get().unfinished, []);
 });
 
@@ -602,11 +602,11 @@ test("leaving the last empty value writes the step, and what one pressed still r
   };
   // The button was drawn with the first id of the step. The press leaves the field, which writes the step.
   editor.setNote(start(), "Why");
-  assert.equal(text(), lines("log 1", "# Why", "math.add 1 5"));
+  assert.equal(text(), lines("log 1", "# Why", "math.add 1 5 into $sum"));
   editor.remove([start()]);
-  assert.equal(text(), lines("log 1", "# Why", "math.add 1 5"));
+  assert.equal(text(), lines("log 1", "# Why", "math.add 1 5 into $sum"));
   editor.choose(start());
-  assert.deepEqual(chosen(), ["math.add 1 5"]);
+  assert.deepEqual(chosen(), ["math.add 1 5 into $sum2"], "$sum is taken by then");
   assert.equal(editor.get().unfinished.length, 0);
 });
 

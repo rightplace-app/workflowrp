@@ -198,6 +198,7 @@ test("a step that is not in the script yet has the same fields", () => {
   assert.deepEqual(draft("time.addDays", { "arg:1": "14" }), [["arg:1", "Days", "14", true], ["arg:0", "Date", "", true]]);
   assert.deepEqual(draft("math.multiply"), [["arg:0", "Numbers", "", true], ["arg:1", "Numbers", "", true]]);
   assert.deepEqual(draft("if", { cond: "$a" }), [["0:cond", "Go this way when", "$a", true]]);
-  assert.deepEqual(draft("for", { item: "$o" }), [["name", "Each item is called", "$o", true], ["list", "Take the items of", "", true], ["key", "Place", "", false]]);
+  assert.deepEqual(draft("for", { item: "$o" }), [["name", "Each item is called", "$o", false], ["list", "Take the items of", "", true], ["key", "Place", "", false]], "it is named after its list");
+  assert.deepEqual(draft("for", { list: "$orders" })[0], ["name", "Each item is called", "", true]);
   assert.deepEqual(draft("break"), []);
 });

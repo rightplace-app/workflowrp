@@ -4,7 +4,8 @@ import { idOf, lines } from "../model/edit-testing.ts";
 import { follow } from "../model/identity.ts";
 import { listsOf, readScript } from "../model/read.ts";
 import type { Place, Script } from "../model/types.ts";
-import { hold, nextTo, nudged, orderOf } from "./places.ts";
+import { nudgedTo } from "./drafts.ts";
+import { hold, nextTo, orderOf } from "./places.ts";
 
 const NONE = new Set<string>();
 /** What stands above and below a place, in words. */
@@ -50,7 +51,7 @@ test("after deleting, the next step is chosen, else the one before, else the blo
 test("one line up or down goes past a step, into a block, through its ways, and out again", () => {
   const script = readScript(lines("log 1", "if $a", "  log 2", "else", "  log 3", "endif", "log 4"));
   const id = (start: string) => idOf(script, start);
-  const go = (start: string, by: 1 | -1, folds: ReadonlySet<string> = NONE) => around(script, nudged(script, [id(start)], by, folds));
+  const go = (start: string, by: 1 | -1, folds: ReadonlySet<string> = NONE) => around(script, nudgedTo(script, [], [id(start)], by, folds));
   assert.equal(go("log 1", 1), "if $a: - | log 2");
   assert.equal(go("log 1", 1, new Set([id("if")])), "if $a | log 4", "past a folded block");
   assert.equal(go("log 2", 1), "if $a: - | log 3");

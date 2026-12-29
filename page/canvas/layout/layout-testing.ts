@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { makeCatalog } from "../model/catalog.ts";
 import { listsOf, readScript } from "../model/read.ts";
 import type { Ctx } from "../model/sentence.ts";
-import type { Item, Part, Script } from "../model/types.ts";
+import type { Item, Part, Place, Script } from "../model/types.ts";
 import type { Unfinished } from "../state/types.ts";
 import { layoutPart, plainMeasure, readingOrder } from "./layout.ts";
 import type { Box, Layout, LayoutInput } from "./types.ts";
@@ -152,11 +152,12 @@ export function check(layout: Layout, script: Script, part: Part, { folds = new 
     }
   }
 
-  // Every place of every list in sight is there once.
+  // Every place of every list in sight is there once, also the one above each unfinished step.
   const count = new Map<string, number>();
-  const add = (list: string, at: number) => count.set(`${list} ${at}`, (count.get(`${list} ${at}`) ?? 0) + 1);
-  for (const gap of gaps) add(gap.list, gap.at);
-  for (const box of boxes) if (box.kind === "add" || box.kind === "write") add(box.place.list, box.place.at);
+  const keyOf = ({ list, at, before }: Place) => `${list} ${at}${before === undefined ? "" : ` ${before}`}`;
+  const add = (place: Place) => count.set(keyOf(place), (count.get(keyOf(place)) ?? 0) + 1);
+  gaps.forEach(add);
+  for (const box of boxes) if (box.kind === "add" || box.kind === "write") add(box.place);
   const lists = listsOf(script);
   const inSight = new Set([part.list.id, ...unfinished.map((one) => one.id)]);
   for (const box of boxes) if (box.kind === "frame" && box.step) for (const way of box.step.ways) if (box.step.ways.length === 1 || !folds.has(way.id)) inSight.add(way.list.id);
@@ -168,10 +169,11 @@ export function check(layout: Layout, script: Script, part: Part, { folds = new 
       let real = at;
       while (real < items.length && isHidden(part, id, items[real], real)) real++;
       wanted.add(`${id} ${real}`);
+      for (const one of unfinished) if (one.around.length === 0 && one.place.list === id && one.place.at === at) wanted.add(`${id} ${real} ${one.id}`);
     }
   }
   for (const place of wanted) assert.equal(count.get(place) ?? 0, 1, `the place ${place} is there ${count.get(place) ?? 0} times in ${script.text}`);
-  for (const [place, times] of count) if (lists.has(place.slice(0, place.lastIndexOf(" ")))) must(wanted.has(place) && times === 1, () => `nobody knows the place ${place} in ${script.text}`);
+  for (const [place, times] of count) if (lists.has(place.split(" ")[0])) must(wanted.has(place) && times === 1, () => `nobody knows the place ${place} in ${script.text}`);
   if (adding) assert.equal(boxes.filter((box) => box.kind === "write").length, 1);
 
   // The arrow keys go the same way whether they ask the layout or the script.

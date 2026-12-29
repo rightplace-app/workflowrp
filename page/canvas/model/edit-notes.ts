@@ -207,7 +207,7 @@ export function replaceStep(script: Script, stepId: string, typed: string): Edit
   if (!step) return refuse(NO_STEP);
   const text = typed.replace(/\r?\n/g, script.eol).trim();
   if (text === "") return refuse("There is no step in this text.");
-  const label = doneTo(script, [step], "Changed");
+  const label = doneTo(script, [step], "Changed", true);
   if (statementText(script, stepId) === text) return unchanged(script, label);
   const added = read(text);
   const lock = added.problems.find((problem) => problem.locks);

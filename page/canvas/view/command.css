@@ -1,0 +1,61 @@
+/*
+ * "Everything by name" and the window with all keys. The look is that of the approved pictures
+ * (docs/node-editor-upgrade/mockup, `command` and `keys`). Both are windows of RightPlace and hang on the
+ * page, not in the editor, so the colours that are mixed at the top of canvas.css are mixed here again.
+ */
+.comp-modal:is(.wf-command, .wf-keys) {
+  --wf-line: color-mix(in oklab, var(--foreground) 55%, var(--background));
+  --wf-chip: color-mix(in oklab, var(--foreground) 10%, transparent);
+  --wf-hover: color-mix(in oklab, var(--foreground) 7%, transparent);
+  display: flex; overflow: hidden; border-radius: 9px; background: var(--popover); color: var(--popover-foreground); line-height: 18px;
+}
+:is(.wf-command, .wf-keys) button { cursor: default; color: inherit; font: inherit; }
+
+/* ------------------------------------------------------ everything by name */
+
+/* Its top stays where it is, however many rows there are. */
+.comp-modal.wf-command { align-self: flex-start; margin-top: min(108px, 12vh); }
+.wf-command__inside { flex: 1; min-width: 0; display: flex; flex-direction: column; max-height: calc(100vh - min(108px, 12vh) - 40px); }
+.wf-command__field { flex: none; display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 12px; border-bottom: 1px solid var(--border); }
+.wf-command__field > input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
+.wf-command__field > input::placeholder { color: var(--muted-foreground); opacity: 1; }
+.wf-command__rows { position: relative; flex: 1; min-height: 0; padding-bottom: 2px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; user-select: none; -webkit-user-select: none; }
+.wf-command__group { padding: 8px 12px 3px; color: var(--muted-foreground); }
+.wf-command__none { padding: 10px 12px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-command__row { display: flex; align-items: center; gap: 9px; height: 30px; margin: 0 5px; padding: 0 8px; border-radius: 6px; white-space: nowrap; }
+.wf-command__row:hover { background: var(--wf-hover); }
+.wf-command__row.is-marked { background: color-mix(in oklab, var(--ring) 24%, transparent); box-shadow: inset 0 0 0 1px var(--ring); }
+.wf-command__row > svg { flex: none; }
+.wf-command__no-icon { flex: none; width: 16px; }
+.wf-command__quiet { flex: none; color: var(--muted-foreground); }
+.wf-command__row > .wf-command__quiet:not(.wf-command__words) { max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
+.wf-command__number { flex: none; min-width: 18px; color: var(--muted-foreground); text-align: right; font-variant-numeric: tabular-nums; }
+.wf-command__words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wf-command__words--pieces { display: flex; align-items: center; gap: 4px; }
+.wf-command__words--pieces > * { flex: none; }
+.wf-command__key { min-width: 18px; text-align: right; }
+.wf-command__foot { flex: none; padding: 6px 12px 10px; color: var(--muted-foreground); }
+
+/* ---------------------------------------------------------------- the keys */
+
+.wf-keys__inside { container: wf-keys / inline-size; position: relative; flex: 1; min-width: 0; display: flex; max-height: calc(100vh - 64px); }
+.wf-keys__about { flex: none; width: 220px; padding: 22px 18px; border-right: 1px solid var(--border); background: var(--sidebar); color: var(--sidebar-foreground, var(--foreground)); }
+.wf-keys__about h1 { margin: 0 0 10px; font-size: 20px; font-weight: 600; line-height: 24px; }
+.wf-keys__about p { margin: 0 0 12px; }
+.wf-keys__quiet { color: var(--muted-foreground); }
+.wf-keys__rows { flex: 1; min-width: 0; padding: 26px 32px 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: thin; outline: 0; }
+.wf-keys__rows:focus-visible { box-shadow: inset 0 0 0 2px var(--ring); }
+.wf-keys__columns { columns: 2; column-gap: 36px; }
+.wf-keys__group { break-inside: avoid; padding-bottom: 26px; }
+.wf-keys__group h2 { margin: 0 0 9px; font-size: 15px; font-weight: 600; line-height: 22px; }
+.wf-keys__group dl { margin: 0; }
+.wf-keys__row { display: flex; align-items: center; gap: 10px; min-height: 31px; padding: 4px 0; border-top: 1px solid var(--border); }
+.wf-keys__row dt { flex: none; display: flex; flex-wrap: wrap; gap: 4px 8px; width: 126px; }
+.wf-keys__row dd { flex: 1; min-width: 0; margin: 0; }
+.wf-keys__one { display: flex; gap: 4px; }
+.wf-keys kbd { display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 5px; border: 1px solid var(--border); border-radius: 5px; background: var(--muted); color: var(--foreground); font: inherit; line-height: 18px; white-space: nowrap; }
+.wf-keys__close { position: absolute; top: 8px; right: 8px; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; }
+.wf-keys__close:hover { background: var(--wf-hover); }
+.wf-keys__close:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
+@container wf-keys (min-width: 1240px) { .wf-keys__columns { columns: 3; } }
+@container wf-keys (max-width: 760px) { .wf-keys__columns { columns: 1; } .wf-keys__about { width: 180px; } }

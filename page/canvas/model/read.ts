@@ -1306,6 +1306,13 @@ export function countSteps(root: Part | List): number {
   return count;
 }
 
+/** The block itself and all blocks in it. */
+export function blocksIn(step: Step): string[] {
+  const ids: string[] = step.ways.length > 0 ? [step.id] : [];
+  for (const way of step.ways) walk(way.list, (one) => void (one.ways.length > 0 && ids.push(one.id)));
+  return ids;
+}
+
 export interface ListPlace {
   list: List;
   /** The block it belongs to, and which way of it; `null` for the list of a part. */

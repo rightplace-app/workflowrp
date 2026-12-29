@@ -64,7 +64,8 @@ export function useWorkflowEditor(place: EditorPlace): CanvasEditor {
   useEffect(() => {
     const { script: read, part: shown } = editor.get();
     const wanted = partWith(read, part);
-    if (wanted) editor.openPart(wanted.id);
+    // When the editor went there itself, it stays as it is: opening a part closes the card for a new step, and a new function has one open.
+    if (wanted) wanted.id !== shown && editor.openPart(wanted.id);
     else now.current.onPart(rowFor(read, shown).id);
   }, [editor, part]);
 

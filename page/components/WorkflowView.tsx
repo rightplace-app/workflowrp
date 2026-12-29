@@ -3,11 +3,12 @@ import { Button } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import type { Api, WorkflowRow } from "../api.js";
 import type { CanvasViews } from "../lib/canvas-views.js";
+import type { ChosenSteps } from "../lib/copy-context.js";
 import type { EditorView } from "../lib/editor-view.js";
 import type { Runner } from "../lib/run/runner.ts";
 import { useWorkflowDraft } from "../lib/use-workflow-draft.js";
 import type { Part } from "../lib/workflow-parts.js";
-import { WorkflowEditor } from "./WorkflowEditor.js";
+import { WorkflowEditor, type NewPart } from "./WorkflowEditor.js";
 
 export interface WorkflowViewProps {
   ctx: AppletCtx;
@@ -25,14 +26,16 @@ export interface WorkflowViewProps {
   onParts: (id: string, parts: Part[], readable: boolean) => void;
   /** Lets the page save what is typed here before it renames or deletes. */
   flushRef: RefObject<(() => Promise<void>) | null>;
-  onCopyContext: (workflow: WorkflowRow) => void;
+  onCopyContext: (workflow: WorkflowRow, steps?: ChosenSteps) => void;
   onDetails: (workflow: WorkflowRow) => void;
   /** Runs the workflows of this page. */
   runner: Runner;
+  newPart: NewPart | null;
+  onNewPart: () => void;
 }
 
 /** One workflow: what is wrong with saving it, if anything is, and its editor. */
-export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange, part, onPart, onParts, flushRef, onCopyContext, onDetails, runner }: WorkflowViewProps) {
+export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange, part, onPart, onParts, flushRef, onCopyContext, onDetails, runner, newPart, onNewPart }: WorkflowViewProps) {
   const draft = useWorkflowDraft(ctx, methods, id);
   const { shown, flush } = draft;
   // RightPlace's footer says why it was not saved. Where there is none, a line above the editor does.
@@ -81,11 +84,13 @@ export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange
           onPart={onPart}
           onParts={onParts}
           flushRef={flushRef}
-          onCopyContext={() => onCopyContext(shown)}
+          onCopyContext={(steps) => onCopyContext(shown, steps)}
           onDetails={() => onDetails(shown)}
           others={rows.filter((row) => row.id !== id)}
           readScript={async (other) => (await methods.get(other)).script}
           runner={runner}
+          newPart={newPart}
+          onNewPart={onNewPart}
         />
       </div>
     </section>

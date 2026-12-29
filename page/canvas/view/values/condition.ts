@@ -6,6 +6,7 @@
  */
 import { addGroup, addTest, moveTest, removeTest, replaceTest, setJoin } from "../../model/edit.ts";
 import type { Join } from "../../model/edit.ts";
+import { EMPTY_TEST } from "../../model/gap.ts";
 import { readValue } from "../../model/read.ts";
 import type { BinaryOp, Expr } from "../../model/types.ts";
 import { partAt, textAt } from "./pieces.ts";
@@ -163,19 +164,20 @@ function behind(text: string, path: Path): Path {
 /**
  * One more test. Until it is filled in it says "yes" among tests that all have to be true, and "no"
  * among those of which any is enough: so the condition means the same as before, and the workflow does
- * nothing it did not do.
+ * nothing it did not do. In a block that is not in the script yet it is empty: that one waits for it.
  */
-export function moreTest(condition: string, group: Group | null): Added | null {
+export function moreTest(condition: string, group: Group | null, isNew = false): Added | null {
   const [path, join] = group ? [group.path, group.join] : [[], "and" as Join];
-  const text = addTest(condition, path, join, join === "and" ? "true" : "false");
-  return text === null ? null : { text, path: behind(text, path) };
+  const text = addTest(condition, path, join, isNew ? EMPTY_TEST : join === "and" ? "true" : "false");
+  return text === null ? null : { text, path: [...behind(text, path), ...(isNew ? [0] : [])] };
 }
 
 /** One more group. It has two tests to begin with, for brackets around one say nothing, and the other word between them. */
-export function moreGroup(condition: string, group: Group | null): Added | null {
+export function moreGroup(condition: string, group: Group | null, isNew = false): Added | null {
   const [path, join] = group ? [group.path, group.join] : [[], "and" as Join];
-  const text = addGroup(condition, path, join, join === "and" ? "true or true" : "false and false");
-  return text === null ? null : { text, path: [...behind(text, path), 0, 0] };
+  const [one, other] = [isNew ? EMPTY_TEST : join === "and" ? "true" : "false", join === "and" ? "or" : "and"];
+  const text = addGroup(condition, path, join, `${one} ${other} ${one}`);
+  return text === null ? null : { text, path: [...behind(text, path), 0, 0, ...(isNew ? [0] : [])] };
 }
 
 export const without = (condition: string, one: Test | Group): string | null => removeTest(condition, one.outer);

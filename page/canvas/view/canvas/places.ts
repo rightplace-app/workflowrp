@@ -1,20 +1,21 @@
 /** The places beside a step, and what one meets first in it. */
 import type { Box, Gap, Layout, Word } from "../../layout/types.ts";
-import { placeAfter, placeBefore } from "../../model/identity.ts";
 import type { Part, Place, Script } from "../../model/types.ts";
-import type { ValueAt } from "../../state/types.ts";
+import { placeAbove, placeBelow } from "../../state/drafts.ts";
+import type { Unfinished, ValueAt } from "../../state/types.ts";
 
-const placeOf = ({ list, at }: Place): Place => ({ list, at });
+/** The place alone, without where it is on the canvas. */
+export const placeOf = ({ list, at, before }: Place): Place => ({ list, at, ...(before === undefined ? {} : { before }) });
 
 /**
  * Where a step would be added below this one, or above it. The canvas knows it best: it knows steps that
  * are not finished, too, and the first card of a part. Without a step: at the end of the part.
  */
-export function placeBeside(layout: Layout, script: Script, part: Part, id: string | null, above = false): Place | null {
+export function placeBeside(layout: Layout, { script, unfinished }: { script: Script; unfinished: readonly Unfinished[] }, part: Part, id: string | null, above = false): Place | null {
   if (id !== null) {
     const beside = layout.gaps.find((gap: Gap) => (above ? gap.below : gap.above) === id);
     if (beside) return placeOf(beside);
-    const place = above ? placeBefore(script, id) : placeAfter(script, id);
+    const place = above ? placeAbove(script, unfinished, id) : placeBelow(script, unfinished, id);
     if (place) return place;
   }
   const end = layout.boxes.findLast((box) => box.kind === "add" && box.place.list === part.list.id);

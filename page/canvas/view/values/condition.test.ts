@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { whyNot } from "../../model/edit.ts";
+import { EMPTY_TEST } from "../../model/gap.ts";
 import { groupsOf, joinAs, moreGroup, moreTest, moveTo, OPS, rightOf, setOp, stepTo, testsOf, treeOf, without } from "./condition.ts";
 import type { Group, Op, Test } from "./condition.ts";
 import { partAt, textAt } from "./pieces.ts";
@@ -140,4 +141,13 @@ test("what is turned round stays turned round when it is changed, moved or gets 
   assert.equal(moveTo("$x and not ($a > 1) and $b", 1, 0), "not ($a > 1) and $x and $b");
   assert.equal(moveTo("$x and not ($a > 1) and $b", 1, 2), "$x and $b and not ($a > 1)");
   assert.equal(without("$x and not ($a > 1)", testsOf(treeOf("$x and not ($a > 1)")!)[1]), "$x");
+});
+
+test("in a block that is not in the script yet a new test is empty, too, and one begins with its first value", () => {
+  const more = moreTest(EMPTY_TEST, null, true)!;
+  assert.equal(more.text, `${EMPTY_TEST} and ${EMPTY_TEST}`);
+  assert.deepEqual(more.path, [1, 0]);
+  const group = moreGroup(EMPTY_TEST, null, true)!;
+  assert.equal(group.text, `${EMPTY_TEST} and (${EMPTY_TEST} or ${EMPTY_TEST})`);
+  assert.deepEqual(partAt(group.text, group.path)?.type, "text");
 });

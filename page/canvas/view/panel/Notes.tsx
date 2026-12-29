@@ -1,6 +1,6 @@
 /** The last parts of the panel: what a person says about a step, and the lines with "@" that the form does not know. */
 import { useEffect } from "react";
-import type { Mark, Step } from "../../model/types.ts";
+import type { Mark } from "../../model/types.ts";
 import type { Ctx } from "../../model/sentence.ts";
 import type { CanvasEditor } from "../../state/editor.ts";
 import { useEditor } from "../../state/use-editor.ts";
@@ -10,8 +10,16 @@ import { Fold, Section } from "./Section.tsx";
 
 const KEYS = ["title", "note", "tail", "desc"] as const;
 
+/** What this part has to know of a step, also of one that is not in the script yet. */
+export interface Told {
+  id: string;
+  /** Some blocks have their name on their own line. It is the first field of the form then, and not here once more. */
+  isNamed: boolean;
+  tail: boolean;
+}
+
 /** `open`: as the person left it. It opens by itself when the cursor is wanted in it, and while a text in it is not saved. */
-export function Notes({ editor, ctx, step, open, onOpen }: { editor: CanvasEditor; ctx: Ctx; step: Step; open: boolean; onOpen(open: boolean): void }) {
+export function Notes({ editor, ctx, step, open, onOpen }: { editor: CanvasEditor; ctx: Ctx; step: Told; open: boolean; onOpen(open: boolean): void }) {
   const { typing, unsaved, unfinished } = useEditor(editor);
   const isAsked = (...keys: readonly string[]) => [typing?.at, ...unsaved.map((one) => one.at)].some((at) => at?.step === step.id && keys.includes(at.key));
   const isWanted = isAsked(...KEYS);
@@ -19,8 +27,7 @@ export function Notes({ editor, ctx, step, open, onOpen }: { editor: CanvasEdito
   useEffect(() => {
     if (isWanted && !open) onOpen(true);
   }, [isWanted, open, onOpen]);
-  // Some blocks have their name on their own line. It is the first field of the form then, and not here once more.
-  const isNamed = step.slots.some((slot) => slot.key === "title");
+  const { isNamed } = step;
   const said = (key: string) => heldAt({ ctx, unfinished }, { step: step.id, key })?.text ?? "";
   const hint = (isNamed ? KEYS.slice(1) : KEYS).map(said).find((text) => text.trim() !== "")?.split("\n")[0];
   const at = (key: string) => ({ step: step.id, key });

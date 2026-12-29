@@ -14,6 +14,7 @@ import { childrenOf } from "./edit-condition.ts";
 import { asText } from "./edit-text.ts";
 import { plainLines } from "./edit-values.ts";
 import { readValue } from "./expr.ts";
+import { isGap } from "./gap.ts";
 import { callersOf, inputsOf, numbersOf } from "./names.ts";
 import { countSteps, placeOfStep, stepsOf, textOf, walk } from "./read.ts";
 import type { Expr, NameRef, Part, Script, Slot, Step, Way } from "./types.ts";
@@ -173,6 +174,7 @@ function shown(text: string, expr: Expr): string {
 
 /** One value as a pill. */
 export function valueAtom(text: string, expr: Expr, key?: string, path: readonly number[] = []): Atom {
+  if (isGap(expr) && key !== undefined) return { ...gap("value", key), ...(path.length > 0 ? { path: [...path] } : {}) };
   const raw = text.slice(expr.span.from, expr.span.to);
   const s = shown(text, expr);
   return { t: expr.type === "name" ? "n" : "v", s, ...(key === undefined ? {} : { key }), ...(path.length > 0 ? { path: [...path] } : {}), ...(s === raw ? {} : { code: raw }) };
@@ -199,6 +201,7 @@ function unwrapped(expr: Expr, path: number[] = []): [Expr, number[]] {
 /** A value that is written out, as far as a test needs it; `undefined` when it is known only when the workflow runs. */
 function literalOf(whole: Expr): string | number | boolean | null | undefined {
   const [expr] = unwrapped(whole);
+  if (isGap(expr)) return undefined;
   switch (expr.type) {
     case "text": return expr.quote === "`" && expr.value.includes("$") ? undefined : expr.value;
     case "number": case "flag": return expr.value;

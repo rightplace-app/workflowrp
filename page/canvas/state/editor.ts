@@ -17,7 +17,7 @@ import type { Catalog } from "../model/catalog.ts";
 import {
   addPart, addSection, addValue, addWay, mendStep, missingEnd, moveValue, moveWay, purposeOf, removeWay, renameName, renamePart, renameReads, setMark, setParams, setSection, unwrap,
 } from "../model/edit.ts";
-import type { NewWay, WrapKind } from "../model/edit.ts";
+import type { NewWay } from "../model/edit.ts";
 import type { Ctx } from "../model/sentence.ts";
 import type { Place, Script } from "../model/types.ts";
 import { addingActions, newId } from "./adding.ts";
@@ -27,6 +27,7 @@ import type { CoreOptions, From } from "./core.ts";
 import { keep, unpack } from "./kept.ts";
 import type { Kept } from "./kept.ts";
 import { partOf } from "./places.ts";
+import type { PutKind } from "./statement.ts";
 import { stepActions } from "./steps.ts";
 import type { Clipboard, StepActions } from "./steps.ts";
 import type { EditorState, Unsaved, ValueAt } from "./types.ts";
@@ -50,7 +51,7 @@ export interface EditorOptions extends CoreOptions {
 
 export interface CanvasEditor extends
   Pick<TypingActions, "startTyping" | "type" | "moveRow" | "openName" | "leave" | "keepTyped" | "useNew" | "rows" | "addRows" | "preview">,
-  Pick<AddingActions, "openAdd" | "typeAdd" | "refuseAdd" | "pick">,
+  Pick<AddingActions, "openAdd" | "typeAdd" | "refuseAdd" | "pick" | "startGap">,
   StepActions {
   /** Stays the same object while nothing changed. */
   get(): EditorState;
@@ -77,6 +78,8 @@ export interface CanvasEditor extends
   cancel(): boolean;
   /** Copies what was typed for a step or a value that is gone. */
   copyTyped(): Promise<boolean>;
+  /** Copies a name or other words of a card. */
+  copyWords(text: string): Promise<boolean>;
 
   /** Writes a value that was chosen and not typed; `null` takes it away. For a step in the script or an unfinished one. */
   setValue(id: string, key: string, text: string | null, path?: number[]): boolean;
@@ -88,7 +91,8 @@ export interface CanvasEditor extends
   setDescription(id: string, text: string | null): boolean;
   setMark(id: string, name: string, args: string | null): boolean;
 
-  wrap(kind: WrapKind, ids?: readonly string[]): boolean;
+  /** Puts steps into a block, or with "def" into a new function. */
+  wrap(kind: PutKind, ids?: readonly string[]): boolean;
   unwrap(id: string, options?: { way?: number; lose?: boolean }): boolean;
   /** Without its condition an "Otherwise if" opens a field for it first. */
   addWay(id: string, kind: NewWay, text?: string): boolean;
@@ -154,6 +158,16 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     return !core.isLocked() && typing.put({ step: core.idNow(id), key, ...(path ? { path } : {}) }, text);
   };
 
+  const write = async (text: string): Promise<boolean> => {
+    try {
+      await options.clipboard?.write(text);
+    } catch {
+      act(() => core.say("The clipboard could not be used. Nothing was copied."));
+      return false;
+    }
+    return true;
+  };
+
   /** What was kept, while the script can not be read: there are no steps yet to which it could go back. */
   let waiting: unknown = null;
   const restore = (kept: unknown): void => {
@@ -194,15 +208,11 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     keepTyped: one(typing.keepTyped),
     useNew: one(typing.useNew),
     cancel: one(() => typing.cancel() || adding.closeAdd()),
-    async copyTyped() {
-      const text = state().typing?.text ?? "";
-      try {
-        await options.clipboard?.write(text);
-      } catch {
-        act(() => core.say("The clipboard could not be used. Nothing was copied."));
-        return false;
-      }
-      return true;
+    copyTyped: () => write(state().typing?.text ?? ""),
+    async copyWords(text) {
+      const done = await write(text);
+      if (done) act(() => core.say(`${text} copied`));
+      return done;
     },
     rows: typing.rows,
     addRows: typing.addRows,
@@ -212,15 +222,19 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     typeAdd: one(adding.typeAdd),
     refuseAdd: one(adding.refuseAdd),
     pick: one(adding.pick),
-    wrap: one((kind: WrapKind, ids?: readonly string[]) => {
+    startGap: one((id: string, where?: "card" | "panel") => {
+      typing.depart();
+      return adding.startGap(core.idNow(id), where);
+    }),
+    wrap: one((kind: PutKind, ids?: readonly string[]) => {
       typing.depart();
       return adding.wrap(kind, (ids ?? state().chosen).map(core.idNow));
     }),
 
-    choose: one(steps.choose), chooseNext: one(steps.chooseNext), choosePrevious: one(steps.choosePrevious), chooseAll: one(steps.chooseAll),
+    choose: one(steps.choose), chooseNext: one(steps.chooseNext), choosePrevious: one(steps.choosePrevious), chooseAll: one(steps.chooseAll), box: one(steps.box),
     fold: one(steps.fold), unfold: one(steps.unfold), foldAll: one(steps.foldAll),
     remove: one(steps.remove), duplicate: one(steps.duplicate), move: one(steps.move), nudge: one(steps.nudge),
-    copy: steps.copy, cut: steps.cut, paste: steps.paste,
+    copy: steps.copy, cut: steps.cut, paste: steps.paste, pasteOver: steps.pasteOver,
     apply: one(steps.apply), openPart: one(steps.openPart), removePart: one(steps.removePart),
 
     setValue: one(put),
@@ -233,8 +247,17 @@ export function createEditor(options: EditorOptions): CanvasEditor {
     setMark: editStep((script, id, name: string, args: string | null) => setMark(script, id, name, args)),
 
     unwrap: editStep(unwrap),
-    addWay: one((id: string, kind: NewWay, text?: string) =>
-      kind === "elseif" && text === undefined ? typing.startTyping({ step: id, key: "elseif" }, "panel") : steps.apply((script) => addWay(script, core.idNow(id), kind, text))),
+    addWay: one((id: string, kind: NewWay, text?: string) => {
+      const draft = state().unfinished.find((one) => one.id === id);
+      if (draft) {
+        // It has one way, and that one has no condition yet. So the condition is asked for.
+        typing.depart();
+        adding.startGap(core.idNow(id), "panel");
+        core.say("First say when to go this way. Then it can have another one.");
+        return false;
+      }
+      return kind === "elseif" && text === undefined ? typing.startTyping({ step: id, key: "elseif" }, "panel") : steps.apply((script) => addWay(script, core.idNow(id), kind, text));
+    }),
     removeWay: one((id: string, way: number) => {
       typing.depart();
       const step = core.idNow(id);

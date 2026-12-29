@@ -31,7 +31,7 @@ export interface Sized {
 }
 
 /** What the end of a column is next to: its place, unless that has its gap somewhere else. */
-export interface Edge { id: string | null; at: number | null }
+export interface Edge { id: string | null; at: number | null; before?: string }
 
 export interface Column extends Sized {
   list: string;
@@ -78,7 +78,7 @@ export function path(paper: Paper, d: string, look: Line["look"], top: number, b
 
 /** What is between two things: the place, when it is one of its own, and the line. */
 export function joint(paper: Paper, x: number, from: number, to: number, { list, above, below }: { list: string; above: Edge; below: Edge }, W: number, line: "arrow" | "line" | "none"): void {
-  const gap = below.at === null ? null : paper.gaps.push({ list, at: below.at, x: x - W / 2, y: from, w: W, h: to - from, above: above.id, below: below.id }) - 1;
+  const gap = below.at === null ? null : paper.gaps.push({ list, at: below.at, ...(below.before === undefined ? {} : { before: below.before }), x: x - W / 2, y: from, w: W, h: to - from, above: above.id, below: below.id }) - 1;
   if (line !== "none") down(paper, x, from, to, line === "arrow", "line", gap);
 }
 

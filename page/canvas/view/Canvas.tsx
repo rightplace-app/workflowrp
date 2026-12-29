@@ -9,29 +9,27 @@
  * - What is typed is asked for by the card it is typed in, and by no other.
  */
 import { flushSync } from "react-dom";
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { FocusEvent, KeyboardEvent, MouseEvent, ReactNode } from "react";
-import { ContextMenu } from "@rightplace/ui";
-import type { ContextMenuItem, ContextMenuState } from "@rightplace/ui";
+import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode, Ref } from "react";
 import type { CanvasView } from "../../lib/canvas-views.ts";
 import type { RunMarks } from "../../lib/run/marks.ts";
 import { boxesIn, fixesOf, layoutPart, measureInPage, watchFont } from "../layout/layout.ts";
 import type { Box, Layout, Measure } from "../layout/types.ts";
 import { functionOf } from "../model/sentence.ts";
-import { findStep, walk } from "../model/read.ts";
+import { blocksIn, findStep } from "../model/read.ts";
 import type { Ctx } from "../model/sentence.ts";
-import type { Step } from "../model/types.ts";
 import type { CanvasEditor } from "../state/editor.ts";
 import type { ValueAt } from "../state/types.ts";
 import { useEditorValue } from "../state/use-editor.ts";
-import { bandOf, bringIn, firstView, isSeen, keepNear, nextZoom, resized, wholeView, zoomAt } from "./canvas/camera.ts";
-import type { Camera, Size } from "./canvas/camera.ts";
+import { bandOf, bringIn, firstView, isSeen, keepNear, nextZoom, resized, wholeView, withoutHole, zoomAt } from "./canvas/camera.ts";
+import type { Area, Camera, Size } from "./canvas/camera.ts";
 import { heightOf } from "./canvas/AddList.tsx";
 import { createCameraStore } from "./canvas/camera-store.ts";
 import { Card } from "./canvas/Card.tsx";
 import { stepsInBox } from "./canvas/choose-box.ts";
 import { DeskContext } from "./canvas/context.ts";
 import type { Desk } from "./canvas/context.ts";
+import { DragOver, DropBar, DropWay } from "./canvas/DragOver.tsx";
 import { Folded, Frame, FrameHead } from "./canvas/Frame.tsx";
 import { itemId } from "./canvas/item.ts";
 import type { Failure } from "./canvas/item.ts";
@@ -41,12 +39,17 @@ import type { CommandId } from "./canvas/keys.ts";
 import { marksOf, NONE } from "./canvas/marks.ts";
 import { isSamePlace, marksWhile } from "./canvas/pointed.ts";
 import type { Pointed } from "./canvas/pointed.ts";
-import { canvasMenu, stepMenu, wayMenu } from "./canvas/menu.ts";
+import { Menu } from "./canvas/Menu.tsx";
+import type { MenuState } from "./canvas/Menu.tsx";
+import { canvasMenu, nameMenu, putMenu, stepMenu, wayMenu } from "./canvas/menu.ts";
+import type { MenuDesk, Offers } from "./canvas/menu.ts";
 import { Over, Under } from "./canvas/Over.tsx";
 import { areaOf, firstValue, placeBeside } from "./canvas/places.ts";
 import { isField, isOwn, stepAt, valueAt, wayAt } from "./canvas/press.ts";
 import { SetCard } from "./canvas/SetCard.tsx";
+import { SeveralBar, underBar } from "./canvas/SeveralBar.tsx";
 import { Add, Gap, LinesBetween, Section } from "./canvas/Small.tsx";
+import { useCanvasDrag } from "./canvas/use-canvas-drag.ts";
 import { useMoving } from "./canvas/use-moving.ts";
 import { FoldedWay, Foot, MoreWays, Way } from "./canvas/Way.tsx";
 import { WriteCard } from "./canvas/WriteCard.tsx";
@@ -54,6 +57,7 @@ import { ZoomBar } from "./canvas/ZoomBar.tsx";
 import { idAtLine } from "./code-lines.ts";
 import { lockOf, WrongPlace } from "./Problem.tsx";
 import { stepKey } from "./step-keys.ts";
+import type { CanvasControls } from "./use-go-about.tsx";
 import "./canvas.css";
 
 export interface CanvasProps {
@@ -69,6 +73,12 @@ export interface CanvasProps {
   onCode?(line: number): void;
   /** Where the last run went wrong. Not the run itself: that changes with every line of its log. */
   runMarks?: RunMarks | null;
+  /** Lets the rest of the editor do what needs the canvas. */
+  controls?: Ref<CanvasControls>;
+  /** What was done here and is no change of the editor, in words for those who do not see it. */
+  onTold?(text: string): void;
+  /** What the menus offer and is done outside of the canvas. */
+  offers?: Offers;
 }
 
 /** The canvas of another part takes the place of this one: the keys go on working there. `pointed`: somebody works with the mouse, and no ring is shown. */
@@ -79,7 +89,7 @@ const NOTHING: readonly string[] = [];
 /** The window of the canvas on the page. */
 interface Window extends Size { left: number }
 
-export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMarks = null }: CanvasProps) {
+export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMarks = null, controls, onTold, offers }: CanvasProps) {
   const script = useEditorValue(editor, (state) => state.script);
   const partId = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
@@ -87,6 +97,8 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   const folds = useEditorValue(editor, (state) => state.folds);
   const unfinished = useEditorValue(editor, (state) => state.unfinished);
   const finding = useEditorValue(editor, (state) => state.finding);
+  const boxed = useEditorValue(editor, (state) => state.boxed);
+  const back = useEditorValue(editor, (state) => state.back);
   const adding = useEditorValue(editor, (state) => state.adding?.place ?? null);
   const typingAt = useEditorValue(editor, (state) => (state.typing?.where === "card" ? state.typing.at : null));
 
@@ -104,7 +116,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   const [measure, setMeasure] = useState<Measure | null>(null);
   const [size, setSize] = useState<Window | null>(null);
   const [band, setBand] = useState({ top: 0, bottom: 0 });
-  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
 
   const fixes = useMemo(() => fixesOf(ctx), [ctx]);
   const layout = useMemo(
@@ -212,12 +224,12 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   /** What must not move while the rest of the canvas changes. */
   const held = useRef<string | null>(null);
   const stay = () => void (seen.current = editor.get().chosen);
-  const drawn = useRef<{ layout: Layout; part: string; chosen: readonly string[]; adding: unknown; typingAt: unknown; wrong: string | null; view: CanvasView | null | undefined } | null>(null);
+  const drawn = useRef<{ layout: Layout; part: string; chosen: readonly string[]; back: readonly string[] | null; adding: unknown; typingAt: unknown; wrong: string | null; view: CanvasView | null | undefined } | null>(null);
 
   useLayoutEffect(() => {
     if (!layout || !size) return;
     const before = drawn.current;
-    drawn.current = { layout, part: part.id, chosen, adding, typingAt, wrong, view };
+    drawn.current = { layout, part: part.id, chosen, back, adding, typingAt, wrong, view };
     const target = wrong ?? cursor ?? chosen.at(-1) ?? null;
     if (!before || before.part !== part.id) {
       moved.current = false;
@@ -227,10 +239,14 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
       return;
     }
     let next = camera.get();
-    if (view && view !== before.view && !moved.current && !isSameView(view, before.view)) next = view;
+    const isBack = back !== null && back !== before.back;
+    // What this canvas told a moment ago comes back as the kept view. One is there already, and must not lose the hold on what one looks at.
+    const here = { ...next, x: Math.round(next.x), y: Math.round(next.y) };
+    if (view && view !== before.view && !moved.current && !isSameView(view, before.view) && !isSameView(view, here)) next = view;
     else if (before.layout !== layout) {
       // What one pressed stays where it is on the screen, else the chosen step, else what stands highest.
-      const anchor = [held.current, target, topMost(before.layout, next, size)].find((id): id is string => id !== null && before.layout.boxOf(id) !== null && layout.boxOf(id) !== null && (id === held.current || isSeen(next, before.layout.boxOf(id)!, size)));
+      // After "Undo" the chosen step may stand far away from where it was. There something else keeps its place, and one is brought to it.
+      const anchor = (isBack ? [topMost(before.layout, next, size, back)] : [held.current, target, topMost(before.layout, next, size)]).find((id): id is string => id !== null && before.layout.boxOf(id) !== null && layout.boxOf(id) !== null && (id === held.current || isSeen(next, before.layout.boxOf(id)!, size)));
       if (anchor !== undefined) {
         const [a, b] = [before.layout.boxOf(anchor)!, layout.boxOf(anchor)!];
         const row = (areaOf(before.layout, anchor)?.y ?? a.y) - (areaOf(layout, anchor)?.y ?? b.y);
@@ -245,17 +261,31 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
     const isWrong = wrong !== null && wrong !== before.wrong ? areaOf(layout, wrong) : null;
     if (isWrong) next = bringAllIn(next, isWrong, size, paperOf(layout));
     else if (write) next = roomBelow(next.zoom < 0.7 ? zoomAt(next, 1, size.w / 2, size.h / 2) : next, write, size, paperOf(layout));
-    else if (target !== null && (chosen !== before.chosen || (typingAt && typingAt !== before.typingAt))) {
+    else if (isBack) {
+      const paper = paperOf(layout);
+      const area = [...(target !== null && (back.length === 0 || back.includes(target)) ? [target] : []), ...back].map((id) => areaOf(layout, id)).find((one) => one !== null);
+      next = withoutHole(next, paper, size);
+      if (area) next = bringIn(next, area, size, paper);
+    } else if (target !== null && (chosen !== before.chosen || (typingAt && typingAt !== before.typingAt))) {
       const area = areaOf(layout, target);
-      if (area && seen.current !== chosen) next = bringIn(next, area, size, paperOf(layout));
+      if (area && seen.current !== chosen) next = bringIn(next, chosen.length > 1 ? { ...area, h: area.h + underBar(size.w) / next.zoom } : area, size, paperOf(layout));
     }
     look(next, before.layout !== layout || next !== camera.get());
-  }, [layout, size, part.id, chosen, cursor, adding, typingAt, wrong, view, camera, look]);
+  }, [layout, size, part.id, chosen, cursor, back, adding, typingAt, wrong, view, camera, look]);
 
   /* ---------------------------------------------------- what is drawn */
 
-  // While it is locked nothing is chosen: there is nothing one could do with it.
-  const lit = locked ? NOTHING : chosen;
+  const { drag, dragging, ghosts, grip } = useCanvasDrag({
+    editor, view: tree, camera, layout, size, locked,
+    look: (next) => {
+      moved.current = true;
+      look(next);
+    },
+    hold: (id) => void (held.current = id),
+    dropped: () => void (pressed.current = editor.get().chosen),
+  });
+  // While it is locked nothing is chosen: there is nothing one could do with it. What is dragged leaves its place, and the ring with it.
+  const lit = locked || dragging ? NOTHING : chosen;
   const marks = useMemo(() => marksOf(script, lit, finding), [script, lit, finding]);
   /** What the pointer is over. */
   const [pointed, setPointed] = useState<Pointed | null>(null);
@@ -277,7 +307,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
     const { left, bottom } = button.getBoundingClientRect();
     menuAt.current(left, bottom + 4, "step");
   }, [editor]);
-  const desk = useMemo<Desk | null>(() => measure && { editor, measure, hold, openMenu }, [editor, measure, hold, openMenu]);
+  const desk = useMemo<Desk | null>(() => measure && { editor, measure, hold, openMenu, onAll: offers?.onAll }, [editor, measure, hold, openMenu, offers]);
 
   /* ------------------------------------------------------ what one does */
 
@@ -295,19 +325,25 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
     look(zoomAt(old, to === "full" ? 1 : nextZoom(old.zoom, to), x, y));
   };
 
+  const zoomByKey = (to: 1 | -1 | "full" | "fit") => {
+    zoomTo(to);
+    onTold?.(`${Math.round(camera.get().zoom * 100)}%`);
+  };
+
   const run = (command: CommandId): void => {
     if (!layout || !size) return;
     const [id = null] = chosen;
     const last = chosen.at(-1) ?? null;
     const step = last === null ? null : findStep(script, last);
     const open = (above: boolean) => {
-      const place = placeBeside(layout, script, part, above ? id : last, above);
+      const place = placeBeside(layout, { script, unfinished }, part, above ? id : last, above);
       if (place) editor.openAdd(place);
     };
     switch (command) {
       case "above": return open(true);
       case "below": return open(false);
       case "edit": {
+        if (last !== null && unfinished.some((one) => one.id === last)) return void editor.startGap(last);
         const at = last === null ? null : firstValue(layout.boxOf(last), last);
         if (at) return void editor.startTyping(at, "card");
         return last === null ? undefined : editor.setPanel(true);
@@ -322,7 +358,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
         return void (own && editor.openPart(own.id));
       }
       case "pasteAbove": {
-        const place = placeBeside(layout, script, part, id, true);
+        const place = placeBeside(layout, { script, unfinished }, part, id, true);
         return void (place && editor.paste(place));
       }
       case "foldIn":
@@ -330,20 +366,25 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
         if (!step) return;
         hold(step.id);
         for (const id of blocksIn(step)) command === "foldIn" ? editor.fold(id) : editor.unfold(id);
-        return;
+        return onTold?.(command === "foldIn" ? "All inside folded" : "All inside opened");
+      case "putInto":
+        if (last === null) return editor.say("Choose a step first.");
+      // falls through
       case "menu": {
         const area = last === null ? null : areaOf(layout, last);
         const { x, y, zoom } = camera.get();
-        return menuAt.current(size.left + (area ? area.x * zoom + x + 40 : 40), tree.current!.getBoundingClientRect().top + (area ? area.y * zoom + y + 30 : 40), area ? "step" : "canvas");
+        return menuAt.current(size.left + (area ? area.x * zoom + x + 40 : 40), tree.current!.getBoundingClientRect().top + (area ? area.y * zoom + y + 30 : 40), !area ? "canvas" : command === "putInto" ? "put" : "step");
       }
       case "chosen": {
         const area = last === null ? null : areaOf(layout, last);
-        return area ? look(bringIn(zoomAt(camera.get(), 1, 0, 0), area, size, paperOf(layout))) : undefined;
+        if (!area) return;
+        look(bringIn(zoomAt(camera.get(), 1, 0, 0), area, size, paperOf(layout)));
+        return onTold?.("100%");
       }
-      case "larger": return zoomTo(1);
-      case "smaller": return zoomTo(-1);
-      case "full": return zoomTo("full");
-      case "fit": return zoomTo("fit");
+      case "larger": return zoomByKey(1);
+      case "smaller": return zoomByKey(-1);
+      case "full": return zoomByKey("full");
+      case "fit": return zoomByKey("fit");
       case "undo": return void editor.undo();
       case "redo": return void editor.redo();
     }
@@ -352,24 +393,43 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   // A menu stays open while the canvas is drawn again: what it does counts for the canvas as it is then.
   const runs = useRef(run);
   runs.current = run;
-  const menuAt = useRef((_x: number, _y: number, _of: "step" | "canvas" | { way: string; of: string }): void => undefined);
+  const menuDesk = useRef((): MenuDesk => ({ editor, run: () => undefined, hold }));
+  menuDesk.current = () => ({ editor, run: (command: CommandId) => runs.current(command), hold, onCode, ...offers });
+  useImperativeHandle(controls, () => ({ desk: () => menuDesk.current() }), []);
+  const menuAt = useRef((_x: number, _y: number, _of: "step" | "put" | "canvas" | { way: string; of: string } | { name: ValueAt }): void => undefined);
   menuAt.current = (x, y, of) => {
-    const desk = { editor, run: (command: CommandId) => runs.current(command), hold, onCode };
-    const items: ContextMenuItem[] = of === "step" ? stepMenu(desk) : of === "canvas" ? canvasMenu(desk) : wayMenu(desk, of.way, of.of);
+    const desk = menuDesk.current();
+    const items = of === "step" ? stepMenu(desk) : of === "put" ? putMenu(desk) : of === "canvas" ? canvasMenu(desk) : "name" in of ? nameMenu(desk, of.name) : wayMenu(desk, of.way, of.of);
     if (items.length > 0) setMenu({ x, y, items });
   };
 
+  const underBox = (layout: Layout, box: Area, more: boolean): string[] => {
+    const { x, y, zoom } = camera.get();
+    const ids = stepsInBox(layout, { x: (box.x - x) / zoom, y: (box.y - y) / zoom, w: box.w / zoom, h: box.h / zoom });
+    return more ? [...chosen, ...ids.filter((id) => !chosen.includes(id))] : ids;
+  };
   const moving = useMoving(tree, camera, (next) => {
     moved.current = true;
     look(next);
   }, locked ? null : (box, more) => {
     if (!layout) return;
-    const { x, y, zoom } = camera.get();
-    const ids = stepsInBox(layout, { x: (box.x - x) / zoom, y: (box.y - y) / zoom, w: box.w / zoom, h: box.h / zoom });
-    editor.choose(more ? [...chosen, ...ids.filter((id) => !chosen.includes(id))] : ids);
+    editor.choose(underBox(layout, box, more));
     stay();
     focusCanvas();
   });
+
+  // While one draws, the cards under the box are marked already, and the footer counts them.
+  const { box } = moving;
+  useLayoutEffect(() => {
+    if (layout) editor.box(box && underBox(layout, box, box.more));
+  }, [box, layout]);
+  useEffect(() => () => editor.box(null), [editor]);
+
+  /** A press on a card may become a drag. With Space it is the canvas that moves. */
+  const onPointerDown = (event: PointerEvent) => {
+    moving.handlers.onPointerDown(event);
+    if (!moving.space) drag.down(event.nativeEvent);
+  };
 
   /** The value one was writing in the panel when the press began. */
   const typedAt = useRef<ValueAt | null>(null);
@@ -390,7 +450,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   };
 
   const onClick = (event: MouseEvent) => {
-    if (moving.wasDrag() || locked) return;
+    if (moving.wasDrag() || drag.wasDrag() || locked) return;
     if (!isOwn(event.target)) {
       const id = stepAt(event.target);
       const at = id === null ? null : valueAt(event.target, id);
@@ -415,7 +475,8 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   const onContextMenu = (event: MouseEvent) => {
     if (isField(event.target)) return;
     event.preventDefault();
-    if (locked) return;
+    // A second button in the middle of a drag puts the step back, and asks for no menu.
+    if (locked || drag.wasDrag()) return;
     const way = wayAt(event.target);
     const owner = way === null ? undefined : layout?.boxes.find((box) => box.kind === "way" && box.id === way);
     if (way !== null && owner?.kind === "way" && owner.step) return menuAt.current(event.clientX, event.clientY, { way, of: owner.step.id });
@@ -424,7 +485,8 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
       editor.choose(id);
       stay();
     }
-    menuAt.current(event.clientX, event.clientY, id === null ? "canvas" : "step");
+    const name = id === null ? null : valueAt(event.target, id);
+    menuAt.current(event.clientX, event.clientY, id === null ? "canvas" : name && nameMenu({ editor }, name).length > 0 ? { name } : "step");
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -474,9 +536,10 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
     wasWriting.current = isWriting;
   }, [isWriting]);
 
-  const several = lit.length > 1;
-  const canAdd = !locked && !several;
-  const isOnly = (id: string) => !several && !locked && chosen[0] === id;
+  const several = lit.length > 1 && boxed === null;
+  const canAdd = !locked && !several && boxed === null;
+  const isLit = (id: string) => (boxed ?? lit).includes(id);
+  const isOnly = (id: string) => !several && !locked && !dragging && chosen[0] === id;
   const lineOf = useMemo(() => new Map(shown?.lines.flatMap((line) => (line.gap === null ? [] : [[layout!.gaps[line.gap], line.arrow] as const]))), [shown, layout]);
   const active = cursor !== null && shown?.boxes.some((box) => box.id === cursor || (box.kind === "set" && box.rows.some((row) => row.id === cursor))) ? itemId(cursor) : undefined;
 
@@ -485,7 +548,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
     const key = `${box.kind} ${box.id}`;
     const common = () => {
       const fail = failure(box.id);
-      return { chosen: lit.includes(box.id), alone: isOnly(box.id), marked: lights(box.id), label: labelOfBox(box, ctx, part), aloud: readAloud(box, ctx, part, marks(box.id), undefined, fail), ...fail };
+      return { chosen: isLit(box.id), alone: isOnly(box.id), marked: lights(box.id), ghost: ghosts.has(box.id), label: labelOfBox(box, ctx, part), aloud: readAloud(box, ctx, part, marks(box.id), undefined, fail), ...fail };
     };
     switch (box.kind) {
       case "card": return <Card key={key} box={box} {...common()} />;
@@ -494,12 +557,12 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
       case "set": return (
         <SetCard key={key} box={box} rows={box.rows.map((row) => {
           const fail = failure(row.id);
-          return { chosen: lit.includes(row.id), alone: isOnly(row.id), marked: lights(row.id), label: labelOfStep(row.step, ctx), aloud: readAloud(box, ctx, part, marks(row.id), row, fail), ...fail };
+          return { chosen: isLit(row.id), alone: isOnly(row.id), marked: lights(row.id), ghost: ghosts.has(row.id), label: labelOfStep(row.step, ctx), aloud: readAloud(box, ctx, part, marks(row.id), row, fail), ...fail };
         })} />
       );
       case "way": return <Way key={key} box={box} alone={box.step !== null && isOnly(box.step.id)} marked={box.step ? lights(box.step.id) : NONE} />;
       case "foot": return <Foot key={key} box={box} />;
-      case "section": return <Section key={key} box={box} chosen={lit.includes(box.id)} aloud={readAloud(box, ctx, part, NONE)} />;
+      case "section": return <Section key={key} box={box} chosen={isLit(box.id)} aloud={readAloud(box, ctx, part, NONE)} />;
       case "add": return <Add key={key} box={box} />;
       case "write": return <WriteCard key={key} box={box} />;
       case "more": return <MoreWays key={key} box={box} />;
@@ -511,22 +574,24 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   return (
     <div
       ref={root} onFocusCapture={() => void (goesTo.current = null)} onBlurCapture={(event) => void (goesTo.current = event.relatedTarget)}
-      className={["wf-canvas", locked && "wf-canvas--locked", moving.space && "wf-canvas--space", moving.moving && "wf-canvas--moving"].filter(Boolean).join(" ")}
+      className={["wf-canvas", locked && "wf-canvas--locked", moving.space && "wf-canvas--space", moving.moving && "wf-canvas--moving", dragging && "wf-canvas--dragging"].filter(Boolean).join(" ")}
     >
       <div className="wf-canvas__dots" aria-hidden="true" />
       <div
         ref={tree} className="wf-canvas__view" tabIndex={0} role="tree" aria-label={`Steps of ${name}`} aria-multiselectable="true" aria-activedescendant={active}
-        onMouseDown={onMouseDown} onClick={onClick} onContextMenu={onContextMenu} onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={onBlur} onMouseOver={point} onMouseLeave={() => setPointed(null)} {...moving.handlers}
+        onMouseDown={onMouseDown} onClick={onClick} onContextMenu={onContextMenu} onKeyDown={onKeyDown} onKeyUp={onKeyUp} onBlur={onBlur} onMouseOver={point} onMouseLeave={() => setPointed(null)} {...moving.handlers} onPointerDown={onPointerDown}
       >
         <div className="wf-canvas__pan">
           {desk && layout && shown && (
             <DeskContext value={desk}>
-              {shown.boxes.map((box) => box.kind === "frame" && <Frame key={box.id} box={box} chosen={lit.includes(box.id)} failed={failure(box.id).failed} />)}
+              {shown.boxes.map((box) => box.kind === "frame" && <Frame key={box.id} box={box} chosen={isLit(box.id)} failed={failure(box.id).failed} ghost={ghosts.has(box.id)} />)}
+              {dragging && <DropWay drag={drag} layout={layout} ctx={ctx} />}
               <LinesBetween lines={shown.lines} />
               {shown.gaps.map((gap) => !gap.row && (
-                <Gap key={`${gap.list} ${gap.at}`} gap={gap} arrow={lineOf.get(gap) ?? null} open={canAdd} near={!several && chosen.length === 1 && (gap.above === chosen[0] || gap.below === chosen[0]) && !adding && !typingAt} />
+                <Gap key={`${gap.list} ${gap.at} ${gap.before ?? ""}`} gap={gap} arrow={lineOf.get(gap) ?? null} open={canAdd} near={!several && chosen.length === 1 && (gap.above === chosen[0] || gap.below === chosen[0]) && !adding && !typingAt} />
               ))}
               {shown.boxes.map(piece)}
+              {dragging && <DropBar drag={drag} ctx={ctx} camera={camera} />}
               {wrongArea && <WrongPlace area={wrongArea} isBlock={layout.boxOf(wrong!)?.kind === "frame"} seen={size!.w - 20} problem={lock!} />}
             </DeskContext>
           )}
@@ -541,35 +606,23 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
           </div>
         </DeskContext>
       )}
+      {desk && layout && dragging && <DeskContext value={desk}><DragOver drag={drag} grip={grip.current} layout={layout} ctx={ctx} unfinished={unfinished} camera={camera} /></DeskContext>}
       <ZoomBar camera={camera} onZoom={zoomTo} />
-      <Told editor={editor} />
-      <ContextMenu state={menu} onClose={() => setMenu(null)} keyboard returnFocusTo={tree.current} />
+      {several && !adding && <SeveralBar desk={menuDesk.current()} canvas={() => tree.current} />}
+      <Menu state={menu} onClose={() => setMenu(null)} returnFocusTo={tree.current} />
     </div>
   );
 }
 
-/** What was just done, in words, for those who do not see the canvas change. */
-function Told({ editor }: { editor: CanvasEditor }) {
-  const text = useEditorValue(editor, (state) => state.notice?.text ?? "");
-  return <div className="wf-canvas__told" role="status">{text}</div>;
-}
-
 const paperOf = ({ width, height }: Layout): Size => ({ w: width, h: height });
-
-/** The block itself and all blocks in it. */
-function blocksIn(step: Step): string[] {
-  const ids: string[] = step.ways.length > 0 ? [step.id] : [];
-  for (const way of step.ways) walk(way.list, (one) => void (one.ways.length > 0 && ids.push(one.id)));
-  return ids;
-}
 
 const isSameView = (a: CanvasView, b: CanvasView | null | undefined): boolean => Boolean(b && a.x === b.x && a.y === b.y && a.zoom === b.zoom);
 
-/** The step or heading that stands highest in the window. */
-function topMost(layout: Layout, camera: Camera, size: Size): string | null {
+/** The step or heading that stands highest in the window, but none of these. */
+function topMost(layout: Layout, camera: Camera, size: Size, but: readonly string[] = NOTHING): string | null {
   const top = -camera.y / camera.zoom;
   const { boxes } = boxesIn(layout, top, top + size.h / camera.zoom);
-  const first = boxes.find((box) => box.y >= top && ["card", "set", "section", "folded", "frame"].includes(box.kind) && !(box.kind === "section" && box.quiet));
+  const first = boxes.find((box) => box.y >= top && ["card", "set", "section", "folded", "frame"].includes(box.kind) && !(box.kind === "section" && box.quiet) && !but.includes(box.kind === "set" ? box.rows[0].id : box.id));
   return first ? (first.kind === "set" ? first.rows[0].id : first.id) : null;
 }
 

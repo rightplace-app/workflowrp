@@ -81,6 +81,12 @@ export function keepNear(camera: Camera, paper: Size, window: Size): Camera {
   return { zoom, x: between(camera.x, piece - paper.w * zoom, window.w - piece), y: between(camera.y, piece - paper.h * zoom, window.h - piece) };
 }
 
+/** No more empty canvas above the first card and below the last step than one has at the beginning. */
+export function withoutHole(camera: Camera, paper: Size, window: Size): Camera {
+  const end = window.h - EDGE.bottom - paper.h * camera.zoom;
+  return { ...camera, y: between(camera.y, Math.min(EDGE.top, end), Math.max(EDGE.top, end)) };
+}
+
 /**
  * The heights between which things are drawn: what is in sight and some more, in large steps. So moving
  * the canvas draws something new only now and then, and never something that is drawn already.

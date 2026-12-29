@@ -9,7 +9,7 @@ import type { ItemProps } from "./item.ts";
 import { Lines, useSpot, WordView } from "./Words.tsx";
 import type { WordsOf } from "./Words.tsx";
 
-export const Card = memo(function Card({ box, chosen, alone, marked, label, aloud, failed }: ItemProps<CardBox>) {
+export const Card = memo(function Card({ box, chosen, alone, marked, ghost, label, aloud, failed }: ItemProps<CardBox>) {
   const typing = useTyping(box.id);
   const { measure } = useDesk();
   const { body, ...typed } = useSpot(box, typing);
@@ -19,7 +19,7 @@ export const Card = memo(function Card({ box, chosen, alone, marked, label, alou
   const isResultTyped = box.result !== null && spot !== null && spot.word === box.result.word;
   return (
     <div
-      className={classes("wf-card", box.shape !== "step" && `wf-card--${box.shape}`, box.state && `wf-card--${box.state}`, chosen && "wf-card--chosen", failed && "wf-card--failed")}
+      className={classes("wf-card", box.shape !== "step" && `wf-card--${box.shape}`, box.state && `wf-card--${box.state}`, chosen && "wf-card--chosen", failed && "wf-card--failed", ghost && "wf-card--ghost")}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h }} {...itemOf(box.id, { chosen, label, aloud, depth: box.depth, marked })}
     >
       <div className="wf-card__icon"><Icon name={box.icon} size={14} /></div>

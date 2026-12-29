@@ -11,7 +11,7 @@ const page = draw(SCRIPT);
 const steps: Step[] = [];
 walk(page.part.list, (step) => void steps.push(step));
 const [a, b, block, , last] = steps;
-const beside = (id: string | null, above = false) => placeBeside(page, page.ctx.script, page.part, id, above);
+const beside = (id: string | null, above = false) => placeBeside(page, { script: page.ctx.script, unfinished: [] }, page.part, id, above);
 
 test("above and below a step, also between the rows of one card", () => {
   const list = page.part.list.id;

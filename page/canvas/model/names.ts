@@ -12,7 +12,7 @@
  */
 import { childrenOf } from "./edit-condition.ts";
 import { callsOf } from "./edit-names.ts";
-import { listsOf, placeOfStep, textOf, walk } from "./read.ts";
+import { countSteps, listsOf, placeOfStep, textOf, walk } from "./read.ts";
 import { calledBy, heardBy, isRoom, isShut } from "./scopes.ts";
 import { tokensOf } from "./tokens.ts";
 import type { Expr, List, NameRef, Part, Place, Script, Step } from "./types.ts";
@@ -175,9 +175,18 @@ export function inPart(script: Script, id: string, here: string | undefined): st
   return part.kind === "on" ? `on ${part.name}` : `in ${part.name}`;
 }
 
-/** "Deleted step 12", "Moved 3 steps": what was done to steps, for the footer and for undo. The number is the one the step had before, for that one was seen. */
-export function doneTo(script: Script, steps: readonly Step[], done: string): string {
-  return `${done} ${steps.length === 1 ? `step ${numbersOf(script).get(steps[0].id)}` : `${steps.length} steps`}`;
+/** How many steps these are, with all that are in them. */
+export const countWith = (steps: readonly Step[]): number => steps.reduce((sum, step) => sum + 1 + step.ways.reduce((inside, way) => inside + countSteps(way.list), 0), 0);
+
+/**
+ * "Deleted step 12", "Deleted step 10 with its 4 steps", "Moved 7 steps": what was done to steps, for the footer
+ * and for undo. The number is the one the step had before, for that one was seen. The steps inside count, too:
+ * 19 were chosen, and 19 are gone. `alone`: only the step itself was changed, not what is in it.
+ */
+export function doneTo(script: Script, steps: readonly Step[], done: string, alone = false): string {
+  const count = countWith(steps);
+  if (steps.length !== 1) return `${done} ${count} steps`;
+  return `${done} step ${numbersOf(script).get(steps[0].id)}${alone || count === 1 ? "" : count === 2 ? " with its step" : ` with its ${count - 1} steps`}`;
 }
 
 /**

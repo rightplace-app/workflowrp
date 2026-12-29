@@ -4,6 +4,7 @@ import type { AddBox, Gap as GapPlace, Line, SectionBox } from "../../layout/typ
 import { Icon } from "../Icon.tsx";
 import { useDesk } from "./context.ts";
 import { classes, isSameItem, itemOf } from "./item.ts";
+import { placeOf } from "./places.ts";
 
 /** An arrow with its "+" is drawn by its place: the head of the arrow makes room for the "+". */
 export const LinesBetween = memo(function LinesBetween({ lines }: { lines: readonly Line[] }) {
@@ -34,7 +35,7 @@ export const Gap = memo(function Gap({ gap, arrow, open, near }: GapProps) {
     <div className={classes("wf-gap", open && "wf-gap--open", open && near && "wf-gap--near")} style={{ left: gap.x, top: gap.y, width: gap.w, height: gap.h }}>
       {arrow && <svg className="wf-gap__arrow" width="1" height="1" aria-hidden="true"><path className="wf-lines__arrow" d={tipAt(arrow.x - gap.x, arrow.y - gap.y)} /></svg>}
       {open && (
-        <button type="button" className="wf-plus" style={{ left: gap.w / 2 - 16, top: gap.h / 2 - 14 }} tabIndex={-1} data-own title="Add a step here" aria-label="Add a step here" onClick={() => editor.openAdd({ list: gap.list, at: gap.at })}>
+        <button type="button" className="wf-plus" style={{ left: gap.w / 2 - 16, top: gap.h / 2 - 14 }} tabIndex={-1} data-own title="Add a step here" aria-label="Add a step here" onClick={() => editor.openAdd(placeOf(gap))}>
           <span className="wf-plus__ring"><Icon name="Plus" size={14} /></span>
         </button>
       )}

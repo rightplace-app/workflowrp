@@ -193,7 +193,12 @@ export interface Script {
 /* ------------------------------------------------------------------- edits */
 
 /** Where something can stand: in this list, before the item at this position; `items.length` is the end. */
-export interface Place { list: string; at: number }
+export interface Place {
+  list: string;
+  at: number;
+  /** Of several unfinished steps that wait at this position: directly above this one, and not below all of them. Only the editor knows these; for an edit of the script it means nothing. */
+  before?: string;
+}
 
 /** One replacement of text. The positions are those of the text before the edit. */
 export interface Splice { span: Span; text: string }

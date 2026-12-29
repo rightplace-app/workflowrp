@@ -13,6 +13,7 @@ export type { Edit, Place, Splice } from "./types.ts";
 
 /* Whole steps */
 export { copyText, duplicate, insert, move, remove } from "./edit-lines.ts";
+export { pasteOver } from "./edit-over.ts";
 
 /* What stands above a step, and its line of code */
 export { replaceStep, setDescription, setMark, setNote, setTail, setTitle, statementText, tailText } from "./edit-notes.ts";
@@ -37,6 +38,6 @@ export { missingEnd } from "./mend.ts";
 export type { MissingEnd } from "./mend.ts";
 
 /* Headings, functions, events, and names in all steps */
-export { addPart, addSection, purposeOf, removePart, removePurpose, removeSection, renamePart, setParams, setSection, usesOfPart } from "./edit-parts.ts";
+export { addPart, addSection, intoFunction, purposeOf, removePart, removePurpose, removeSection, renamePart, setParams, setSection, usesOfPart } from "./edit-parts.ts";
 export { renameName, renameReads, uses } from "./edit-names.ts";
 export type { Use } from "./edit-names.ts";

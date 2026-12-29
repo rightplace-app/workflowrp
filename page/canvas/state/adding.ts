@@ -7,19 +7,21 @@
  */
 import type { CatalogStep } from "../model/catalog.ts";
 import { insert, purposeOf } from "../model/edit.ts";
-import type { WrapKind } from "../model/edit.ts";
 import { rootsOf } from "../model/edit-lines.ts";
 import { placeAfter, placeBefore } from "../model/identity.ts";
-import { listsOf } from "../model/read.ts";
+import { findStep, listsOf } from "../model/read.ts";
 import type { Place, Script } from "../model/types.ts";
+import { filled, resultFor, valuesFor } from "./beginning.ts";
 import type { Core } from "./core.ts";
+import { draftsAt, partedBy, placeBelow, putAmong } from "./drafts.ts";
 import { nextGap } from "./fields.ts";
-import { hold } from "./places.ts";
+import { exists, hold } from "./places.ts";
 import type { AddRow } from "./rows.ts";
-import { canWrap, finishEdit, itemNameFor, missingIn, refusedIn, whyRefused } from "./statement.ts";
+import { canWrap, finishEdit, missingIn, refusedIn, whyRefused } from "./statement.ts";
+import type { PutKind } from "./statement.ts";
 import type { EditorState, Unfinished, Unsaved } from "./types.ts";
 import type { Drafts, TypingActions } from "./typing.ts";
-import { freeName, heldAt, isSame, shown, statementOf } from "./values.ts";
+import { editOf, heldAt, isSame, SAID, shown, statementOf } from "./values.ts";
 import { stoodOf, waitingId } from "./waiting.ts";
 
 let last = 0;
@@ -34,25 +36,29 @@ export interface AddingActions extends Drafts {
   /** Takes a row of the list, by its number, or a step of the catalog by its id. `more`: and opens the next line. */
   pick(what?: string | number, then?: "fill" | "more"): boolean;
   closeAdd(): boolean;
+  /** The cursor goes into the first value that a step still needs. */
+  startGap(id: string, where?: "card" | "panel"): boolean;
   /** Writes what was typed, and tells where a place is after that. */
   departTo(place: Place): Place;
-  wrap(kind: WrapKind, ids: readonly string[]): boolean;
+  /** Puts steps into a block or into a new function. What that still needs is asked for, and until then the steps stay as they are. */
+  wrap(kind: PutKind, ids: readonly string[]): boolean;
 }
 
 /** `typing` is asked for when it is needed: the two know each other. */
 export function addingActions(core: Core, typing: () => TypingActions): AddingActions {
-  /** What was chosen before the card was opened. */
+  /** What was chosen before the card was opened. Undo goes back to it, and not to the card. */
   let earlier: string[] = [];
+
+  const chosenEarlier = (): string[] => earlier.map((id) => core.idNow(id)).filter((id) => exists(core.state().script, core.state().unfinished, id));
 
   const draftOf = (id: string): Unfinished | undefined => core.state().unfinished.find((one) => one.id === id);
   const entryOf = (draft: Unfinished): CatalogStep | undefined => core.ctx().catalog.byId.get(draft.entry);
 
-  /** The first field one types in. The item of a loop gets its name from the list, so the list comes first. */
-  const startGap = (id: string): void => {
-    const draft = draftOf(id);
-    const at = draft?.entry === "for" && !draft.values.list ? { step: id, key: "list" } : nextGap(core.desk(), id);
-    if (at) typing().begin(at, "card");
+  const startGap = (id: string, where: "card" | "panel" = "card"): boolean => {
+    const at = nextGap(core.desk(), id);
+    return at !== null && typing().begin(at, where);
   };
+  const others = (id: string): Unfinished[] => core.state().unfinished.filter((one) => one.id !== id);
 
   /** The state when a step came into the script: it takes the place of the unfinished one everywhere. */
   const arrived = (draft: Unfinished, key: string, after: Script, id: string | undefined): Partial<EditorState> => {
@@ -63,14 +69,17 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
     if (index >= 0) core.turn(draft.id, id);
     // The first words of a script are on the first card, so that is what one sees chosen.
     if (purposeOf(after)?.id === id) return { unfinished: rest, chosen: [after.parts[0].id] };
-    const [before, behind] = [placeBefore(after, id)!, placeAfter(after, id)!];
-    const isBehind = (one: Unfinished) => index >= 0 && unfinished.indexOf(one) > index && one.around.length === 0 && one.place.list === before.list && one.place.at === before.at;
+    // Those that stood below it at the same place stand below it now, too. Of a block round steps they all stand above.
+    const next = index >= 0 ? unfinished[index + 1]?.id : draft.place.before;
+    const below = next === undefined || draft.around.length > 0 ? [] : unfinished.slice(unfinished.findIndex((one) => one.id === next));
+    const [here, behind] = [draftsAt(unfinished, placeBefore(after, id)!), placeAfter(after, id)!];
     const isPart = after.parts.some((one) => one.id === id);
+    const opened = isPart ? after.parts.find((one) => one.id === id && id !== part) : undefined;
+    if (opened) earlier = [id];
     // What waits in another field of it belongs to the statement that is there now, and that nobody else wrote.
     const desk = { ctx: core.ctx(), unfinished: rest };
     return {
-      // Those that stood behind it at the same place stand behind it now, too.
-      unfinished: rest.map((one) => (isBehind(one) ? { ...one, place: behind } : one)),
+      unfinished: rest.map((one) => (here.includes(one) && below.includes(one) ? { ...one, place: behind } : one)),
       unsaved: unsaved.flatMap((one) => {
         if (one.at.step !== draft.id) return [one];
         const at = { ...one.at, step: id };
@@ -78,8 +87,8 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
         return one.at.key === key ? [] : [{ ...others, at, statement: statementOf(desk, at) ?? "", stood: stoodOf(desk, at) }];
       }),
       chosen: index < 0 ? [id] : chosen.map((one) => (one === draft.id ? id : one)),
-      // A new function opens at once: its steps are not on this page.
-      ...(isPart && id !== part ? { part: id, chosen: [id] } : {}),
+      // A new function opens at once, for its steps are not on this page, and asks for the first one.
+      ...(opened ? { part: id, chosen: [id], adding: { place: { list: opened.list.id, at: 0 }, text: "", row: 0 } } : {}),
     };
   };
 
@@ -87,7 +96,16 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
   const finish = (draft: Unfinished, key = ""): string | null => {
     const edit = finishEdit(core.ctx(), draft);
     if (!edit.ok) return edit.why;
-    core.write(edit, { at: { step: draft.id, key }, also: (after, made) => arrived(draft, key, after, made[0]) });
+    core.write(edit, {
+      at: { step: draft.id, key },
+      // Of steps that went into a function one still sees the step that calls it, and stays there.
+      also: (after, made) => arrived(draft, key, after, draft.around.length > 0 ? (made.find((id) => !after.parts.some((part) => part.id === id)) ?? made[0]) : made[0]),
+    });
+    // What was said about it stands above the step, so the step comes first. It is one thing to take back all the same.
+    for (const about of SAID) {
+      const text = draft.values[about];
+      if (text) core.write((script) => editOf({ ...core.ctx(), script }, { step: core.idNow(draft.id), key: about }, text), { joined: true, label: edit.label });
+    }
     return null;
   };
 
@@ -95,16 +113,11 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
     const draft = draftOf(id);
     const entry = draft && entryOf(draft);
     if (!draft || !entry) return "This step is not known any more. Nothing was changed.";
-    const values = { ...draft.values };
-    let { result } = draft;
-    if (key === "result") result = text;
-    else if (text === null) delete values[key];
-    else values[key] = text;
+    const next = filled(entry, draft, key, text, core.ctx().script, others(id));
+    const { values } = next;
     // What can never stand there is said at once, and at its own field.
     const why = whyRefused(entry, values, key);
     if (why !== null) return why;
-    if (draft.entry === "for" && key === "list" && text !== null && !values.name) values.name = freeName(core.ctx().script, itemNameFor(text));
-    const next: Unfinished = { ...draft, values, result };
     if (missingIn(entry, values).length > 0) {
       core.note(text === null ? `Value removed from ${entry.name}` : `Value of ${entry.name} filled in`, {
         unfinished: core.state().unfinished.map((one) => (one.id === id ? next : one)),
@@ -147,19 +160,18 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
       core.say("A note belongs to a step, and there is none here yet. A heading can stand alone.");
       return false;
     }
-    const values: Record<string, string> = entry.id === "count" ? { name: freeName(script, "i") } : {};
-    const draft: Unfinished = { id: newId(), place, entry: entry.id, values, result: null, around: [] };
+    const values = valuesFor(entry.id, script);
+    const draft: Unfinished = { id: newId(), place, entry: entry.id, values, result: resultFor(entry, values, script, core.state().unfinished), around: [] };
     if (missingIn(entry, values).length === 0) {
       const why = finish(draft);
       if (why !== null) {
         core.say(why);
         return false;
       }
-    } else core.note(`Added “${entry.name}”`, { unfinished: [...core.state().unfinished, draft], chosen: [draft.id] });
+    } else core.note(`Added “${entry.name}”`, { unfinished: putAmong(core.state().unfinished, [draft], place.before), chosen: [draft.id] });
     const [id] = core.state().chosen;
     if (then === "more") {
-      // The next line stands behind an unfinished step at the same place, for that one takes no room in the script.
-      const next = draftOf(id) ? place : placeAfter(core.state().script, id);
+      const next = placeBelow(core.state().script, core.state().unfinished, id);
       if (next) return openAdd(next);
     } else startGap(id);
     return true;
@@ -172,12 +184,17 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
     const { script: now } = core.state();
     if (now === script) return place;
     const id = draft && core.idNow(draft.id);
-    // The step one was typing in is in the script now. The next one is meant to stand behind it.
-    const behind = id !== undefined && id !== draft?.id && draft?.place.list === place.list && draft.place.at === place.at ? placeAfter(now, id) : null;
-    return behind ?? hold(script, place, now);
+    // The step one was typing in is in the script now. What was below it stays below it.
+    const isBeside = id !== undefined && id !== draft?.id && draft?.place.list === place.list && draft.place.at === place.at;
+    if (!isBeside) return hold(script, place, now);
+    const isAbove = place.before !== undefined && unfinished.findIndex((one) => one.id === place.before) <= unfinished.indexOf(draft!);
+    const beside = isAbove ? placeBefore(now, id) : placeAfter(now, id);
+    return { ...beside!, ...(place.before === undefined || place.before === draft!.id ? {} : { before: place.before }) };
   };
 
   const openAdd = (wanted: Place, text = ""): boolean => {
+    // From one card to another one it is still what was chosen before the first.
+    const isOpen = core.state().adding !== null;
     const place = departTo(wanted);
     if (core.isLocked()) return false;
     const block = draftOf(core.idNow(place.list));
@@ -193,14 +210,21 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
     }
     const { chosen, begun } = core.state();
     const isHere = (one: { place: Place }) => one.place.list === place.list && one.place.at === place.at;
-    earlier = chosen;
+    if (!isOpen || chosen.length > 0) earlier = chosen;
     // Somebody was writing here and went elsewhere: it goes on.
     core.set({ adding: { place, text: text || (begun.find(isHere)?.text ?? ""), row: 0 }, begun: begun.filter((one) => !isHere(one)), chosen: [], part: known.part.id });
     return true;
   };
 
+  const openBelow = (id: string): boolean => {
+    const { script, unfinished } = core.state();
+    const [way] = findStep(script, id)?.ways ?? [];
+    const place = way && way.list.items.length === 0 ? { list: way.list.id, at: 0 } : placeBelow(script, unfinished, id);
+    return place !== null && openAdd(place);
+  };
+
   return {
-    fill, openAdd, departTo,
+    fill, openAdd, openBelow, departTo, startGap,
 
     typeAdd(text) {
       const { adding } = core.state();
@@ -224,16 +248,18 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
         core.say(`Nothing is called "${typeof what === "string" ? what : adding.text.trim()}".`);
         return false;
       }
-      core.set({ adding: null });
+      core.set({ adding: null, chosen: chosenEarlier() });
       if (row.kind === "step") return start(row.entry, adding.place, then);
-      const done = core.write((script) => insert(script, adding.place, row.text), { also: (_, made) => ({ chosen: made }) });
-      const next = then === "more" && done ? placeAfter(core.state().script, core.state().chosen.at(-1) ?? "") : null;
+      const { place } = adding;
+      const was = core.state().unfinished;
+      const done = core.write((script) => insert(script, place, row.text), { also: (after, made) => ({ unfinished: partedBy(made, after, place, was, core.state().unfinished), chosen: made }) });
+      const next = then === "more" && done ? placeBelow(core.state().script, core.state().unfinished, core.state().chosen.at(-1) ?? "") : null;
       return next ? openAdd(next) : done;
     },
 
     closeAdd() {
       if (!core.state().adding) return false;
-      core.set({ adding: null, chosen: earlier });
+      core.set({ adding: null, chosen: chosenEarlier() });
       return true;
     },
 
@@ -252,14 +278,15 @@ export function addingActions(core: Core, typing: () => TypingActions): AddingAc
         return false;
       }
       const place = placeBefore(ctx.script, roots[0])!;
-      const values: Record<string, string> = kind === "count" ? { name: freeName(ctx.script, "i") } : {};
+      const values = valuesFor(kind, ctx.script);
       const draft: Unfinished = { id: newId(), place, entry: kind, values, result: null, around: roots };
       if (missingIn(entry, values).length === 0) {
         const why = finish(draft);
         if (why !== null) core.say(why);
         return why === null;
       }
-      core.note(`${roots.length === 1 ? "1 step" : `${roots.length} steps`} put into ${entry.name}`, { unfinished: [...core.state().unfinished, draft], chosen: [draft.id] });
+      const { label } = trial;
+      core.note(kind === "def" ? label.replace(/ into .*$/s, " into a new function") : label, { unfinished: putAmong(core.state().unfinished, [draft]), chosen: [draft.id] });
       startGap(draft.id);
       return true;
     },

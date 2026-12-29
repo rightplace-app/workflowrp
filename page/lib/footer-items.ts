@@ -4,6 +4,7 @@ import { fixesOf } from "../canvas/layout/fixes.ts";
 import { inPart, numbersOf } from "../canvas/model/names.ts";
 import type { Ctx } from "../canvas/model/sentence.ts";
 import { notFinished, notSaved } from "../canvas/state/editor.ts";
+import { countChosen } from "../canvas/state/places.ts";
 import type { EditorState } from "../canvas/state/types.ts";
 import { failedStep, hasChanged } from "./run/marks.ts";
 import type { Run } from "./run/types.ts";
@@ -64,7 +65,8 @@ export function footerItems(state: EditorState, ctx: Ctx, cursor: { line: number
   if (cursor) items.push(item(`Line ${cursor.line}, column ${cursor.column}`, { tone: "muted" }));
   // Nothing is counted while the script cannot be read: it would only be the steps that could.
   const steps = rowFor(script, state.part).steps ?? 0;
-  if (chosen.length > 1) items.push(item(`${chosen.length} steps chosen`, { tone: "muted" }));
+  const some = state.boxed ?? chosen;
+  if (some.length > 1 || state.boxed?.length) items.push(item(some.length === 1 ? "1 step chosen" : `${countChosen(script, some)} steps chosen`, { tone: "muted" }));
   else if (!lock && steps > 0) items.push(item(steps === 1 ? "1 step" : `${steps} steps`, { tone: "muted" }));
   return items.slice(0, MOST);
 }

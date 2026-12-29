@@ -6,11 +6,11 @@ The node view of a workflow. It shows a script as sentences on cards and writes 
 
 1. **The script text is the only truth.** `model/read.ts` reads it into parts, lists and steps with the exact range of each. An edit replaces a range. Nothing is printed from a tree.
 2. **What is not understood stays.** It is shown as text and never rewritten. A form that cannot show a step completely does not write it.
-3. **One notion of a place**: a list and a position in it (`Place`). "+", paste, drop, "Add before", "Put into" all use it. When the place is gone, nothing is written: "This step could not be placed. Nothing was changed."
+3. **One notion of a place**: a list and a position in it (`Place`). "+", paste, drop, "Add before", "Put into" all use it. When the place is gone, nothing is written: "This step could not be placed. Nothing was changed." Several unfinished steps can wait at one position: `Place.before` names the one a new thing stands above.
 4. **The lines of a step** are the comment that touches it, its `@` lines, and the statement to its last line. An empty line ends them. Copy, cut, delete, move and duplicate all take these lines.
 5. **A step has an identity** that lasts over edits, moves and changes made by others. Selection, panel, folds and a value being typed hold on to it, never to a line number.
 6. **One draft for one value.** The card and the panel show the same draft. It belongs to its step and is written to that step only, and only while the step still has the text the draft began with.
-7. **One selection** for canvas, step list, panel and code.
+7. **One selection** for canvas, step list, panel and code, **and one row of steps back** for all of them. The code editor has an undo of its own, which is never asked: it would take back what was done on the canvas without knowing it.
 8. Below `model/` and `layout/` nothing knows React or the page, so all of it runs under `node --test`.
 
 ## Folders
@@ -19,7 +19,18 @@ The node view of a workflow. It shows a script as sentences on cards and writes 
 |---|---|
 | `model/` | `types.ts` the contract · `tokens.ts`, `expr.ts`, `read.ts` reading · `edit.ts` every change of the script · `identity.ts` the same step after a change · `names.ts` who makes and who reads a name · `catalog.ts` the steps that can be added, with their values · `sentence.ts` the one place that puts a step into words · `fields.ts` the values of a step for the panel · `off.ts` why no step is shown as off yet |
 | `layout/` | Sizes and positions as a plain function: boxes, lines, gaps |
-| `state/` | Selection, folds, drafts, undo |
-| `view/` | React: canvas, cards, frames, panel, step list, menus, and the run of the workflow (what runs it is `page/lib/run/`) |
+| `state/` | `editor.ts` everything a person can do, one function each · `core.ts` writes it, with `history.ts` for undo · `steps.ts`, `adding.ts`, `typing.ts`, `values.ts` with steps, a new step, a value · `drafts.ts` the order of unfinished steps · `changed.ts` what to look at after undo · `kept.ts` what is there again the next time |
+| `view/` | React: canvas, cards, frames, panel, step list, menus, code, and the run of the workflow (what runs it is `page/lib/run/`) |
+
+## Where to look
+
+| What | Files |
+|---|---|
+| Steps that are not finished | They stand in the state, not in the script (`Unfinished`). `model/gap.ts` is the sign for an empty place in a condition, `state/beginning.ts` the values a new step begins with. When the last gap is filled the step goes into the script |
+| Dragging | `view/canvas/drag.ts` and `drag-list.ts` say where a step would land and in which words, `drag-run.ts` follows the pointer, on the canvas and in the step list alike. It asks the model before the drop, so what it shows is what happens |
+| Several steps | `use-moving.ts` draws the box, `choose-box.ts` finds the steps in it, `SeveralBar.tsx` offers what can be done. "Put into" is `editor.wrap`, its way back `take-out.ts` |
+| Keys and menus | `canvas/keys.ts` is the only table of keys: menus, tooltips and the window "Keys" read it. `canvas/menu.ts` has all menus. "Everything by name" (`command-list.ts`) is made from them, so a new entry is in both |
+| The canvas window | `camera.ts` are the rules by which it moves; `Canvas.tsx` keeps what one looks at in its place while the cards around it change |
+| Code | `CodePane.tsx` writes only the letters that differ into the code editor. `code-lines.ts` leads from a line to its step and back, `code-view.ts` is how it looks |
 
 The code editor and its checks still come from `page/vendor/robinpath-react`.

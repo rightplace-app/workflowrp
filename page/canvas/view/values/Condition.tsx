@@ -19,7 +19,8 @@ import { OneValue } from "./OneValue.tsx";
 import { focusRows, KEEP, keepCursor } from "./spots.ts";
 import { change, waits, WAITS } from "./whole.ts";
 
-export interface ConditionProps { editor: CanvasEditor; ctx: Ctx; step: string; field: string; text: string }
+/** `isNew`: of a block that is not in the script yet. What is added there begins empty, too, and not as something the language can read. */
+export interface ConditionProps { editor: CanvasEditor; ctx: Ctx; step: string; field: string; text: string; isNew?: boolean }
 
 const JOINS: Record<Join, string> = { and: "all of these are true", or: "any of these is true" };
 /** The same for `not ( … )`. */
@@ -28,7 +29,7 @@ const NOT_ONE = "this is not true";
 /** Beside everything that is there, and not in a group. */
 const BESIDE = -1;
 
-export function Condition({ editor, ctx, step, field, text }: ConditionProps) {
+export function Condition({ editor, ctx, step, field, text, isNew = false }: ConditionProps) {
   const state = useEditor(editor);
   const tree = treeOf(text);
   if (!tree) return null;
@@ -46,7 +47,7 @@ export function Condition({ editor, ctx, step, field, text }: ConditionProps) {
     }, own);
   const more = (run: typeof moreTest, group: number) => {
     let added: Added | null = null;
-    const next = write((now, _, all) => (added = run(now, all[group] ?? null))?.text ?? null);
+    const next = write((now, _, all) => (added = run(now, all[group] ?? null, isNew))?.text ?? null);
     if (next !== null && added) editor.startTyping(spot((added as Added).path), "panel", true);
   };
   const choose = (index: number, op: Op) => {
@@ -69,10 +70,10 @@ export function Condition({ editor, ctx, step, field, text }: ConditionProps) {
     const canGo = !waits(state, step, field, test.outer);
     return (
       <div key={index} className="wf-value-test" data-wf-row="">
-        <div className="wf-value-test__left"><OneValue editor={editor} ctx={ctx} at={spot(test.left.path)} label={`${name}, value`} placeholder="Value" /></div>
+        <div className="wf-value-test__left"><OneValue editor={editor} ctx={ctx} at={spot(test.left.path)} label={`${name}, value`} empty="Value" placeholder="Value" /></div>
         {isMany && <Grip label={`Move test ${index + 1}`} index={index} count={tests.length} disabled={isStuck} title={isStuck ? WAITS : undefined} onMove={(from, to) => void write((now) => moveTo(now, from, to))} onStep={nudge} />}
         <Words editor={editor} op={test.op} label={`${name}, how it is compared`} isStuck={isStuck} onChoose={(op) => choose(index, op)} />
-        {test.right && <div className="wf-value-test__right"><OneValue editor={editor} ctx={ctx} at={spot(test.right.path)} label={`${name}, compared with`} placeholder="Value" /></div>}
+        {test.right && <div className="wf-value-test__right"><OneValue editor={editor} ctx={ctx} at={spot(test.right.path)} label={`${name}, compared with`} empty="Value" placeholder="Value" /></div>}
         {isMany && (
           <button type="button" className="wf-value-x wf-value-test__x" title={canGo ? "Remove this test" : WAITS} aria-label={`Remove test ${index + 1}`} aria-disabled={!canGo || undefined}
             onClick={(event) => {

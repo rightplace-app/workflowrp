@@ -21,7 +21,7 @@ const ALWAYS = /^(?:math\.|string\.(?!charAt$)|add$|subtract$|multiply$|array\.(
 const reads = new WeakMap<Step, boolean>();
 
 /** Whether a step itself reads `$`: in a value, between backticks, or as `iftrue` does. */
-function readsLast(script: Script, step: Step): boolean {
+export function readsLast(script: Script, step: Step): boolean {
   let known = reads.get(step);
   if (known === undefined) {
     const { text } = script;
@@ -40,7 +40,8 @@ function findsLast(text: string): boolean {
   });
 }
 
-function givesAnew({ kind, name, form, slots }: Step): boolean {
+/** Whether it surely gives something back, so that nobody behind it reads an older `$`. */
+export function givesAnew({ kind, name, form, slots }: Step): boolean {
   if (kind === "call") return ALWAYS.test(name);
   const value = kind === "set" && form !== "default" ? slots.find((slot) => slot.key === "value")?.expr : undefined;
   return value !== undefined && ["number", "text", "flag", "list", "object"].includes(value.type);

@@ -148,14 +148,17 @@ test("Set steps share a card only when nothing is between them", () => {
   assert.deepEqual(says(apart).slice(1, -1), ["card Set $a to 1", "card Log value", "set $b=2 $c=3"]);
 });
 
-test("a step that is not finished stands at its place, and the place is there once", () => {
+test("a step that is not finished stands at its place, and one can add above it and below it", () => {
   const ctx = ctxOf("log 1\nlog 2\n");
   const unfinished = [draftAt("new", "log", "main", 1)];
   const layout = draw("", { ctx, unfinished });
   assert.deepEqual(says(layout), ["card Test", "card Log 1", "card Log value", "card Log 2", "add"]);
   assert.equal((layout.boxOf("new") as Of<"card">).state, "unfinished");
-  assert.deepEqual(places(layout.gaps), ["main 0", "main 1"]);
-  assert.deepEqual([layout.gaps[1].above, layout.gaps[1].below], ["new", ids(layout.part.list.items)[1]]);
+  assert.deepEqual(places(layout.gaps), ["main 0", "main 1", "main 1"]);
+  const [first, second] = ids(layout.part.list.items);
+  assert.deepEqual(layout.gaps.slice(1).map(({ before, above, below }) => [before, above, below]), [["new", first, "new"], [undefined, "new", second]]);
+  const between = draw("", { ctx, unfinished, adding: { place: { list: "main", at: 1, before: "new" } } });
+  assert.deepEqual(says(between), ["card Test", "card Log 1", "write", "card Log value", "card Log 2", "add"]);
   check(layout, ctx.script, layout.part, { unfinished });
 });
 

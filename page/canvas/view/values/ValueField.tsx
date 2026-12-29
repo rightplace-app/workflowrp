@@ -43,6 +43,7 @@ export function ValueField({ editor, ctx, step, field }: ValueFieldProps) {
 /** What an empty field says: what is taken without it, or how it could look. */
 export function emptyWords(field: Field): string {
   if (field.default) return `${shownText(field.default)}, when it stays empty`;
+  if (field.hint) return field.hint;
   if (field.type === "name") return field.proposed ? `Type a name, for example ${field.proposed.slice(1)}` : "Type a name";
   if (field.example) return `For example ${field.key === "text" ? field.example : shownText(field.example)}`;
   return field.type === "list" ? "A list" : "Value";

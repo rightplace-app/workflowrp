@@ -133,11 +133,14 @@ function nameRows(ctx: Ctx, { at, text: typed, fresh }: Typing, held: Held, name
   return [...rows, ...again.map((one): ValueRow => ({ kind: "here", label: one.name, text: one.name, group: "Or set one that exists again", about: one.kind, by: one.by }))];
 }
 
-/** The row that is marked when nobody has moved yet; -1 for none: then Enter takes nothing one did not ask for. */
+/**
+ * The row that is marked when nobody has moved yet; -1 for none: then Enter takes nothing one did not ask for.
+ * Where a step needs a list and has none, the nearest one is marked at once: hardly anybody types its name.
+ */
 export function firstRow(desk: Desk, typing: Typing, rows: readonly ValueRow[]): number {
   const held = heldAt(desk, typing.at);
   if (!held || rows.length === 0) return -1;
-  if (typing.fresh) return held.text === "" ? -1 : rows.findIndex((row) => row.text === held.text);
+  if (typing.fresh) return held.text !== "" ? rows.findIndex((row) => row.text === held.text) : held.required && held.type === "list" ? rows.findIndex((row) => row.about === "list") : -1;
   if (isNothing(typing.text, held)) {
     // Enter takes what leaving the field would write, too.
     const what = emptied(held);

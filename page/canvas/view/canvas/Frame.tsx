@@ -13,22 +13,22 @@ import { classes, isSameItem, itemOf } from "./item.ts";
 import type { Failure, ItemProps } from "./item.ts";
 import { Lines, Rails, useSpot } from "./Words.tsx";
 
-export const Frame = memo(function Frame({ box, chosen, failed }: { box: FrameBox; chosen: boolean; failed: string }) {
+export const Frame = memo(function Frame({ box, chosen, failed, ghost }: { box: FrameBox; chosen: boolean; failed: string; ghost?: boolean }) {
   return (
     <div
-      className={classes("wf-frame", box.state && `wf-frame--${box.state}`, chosen && "wf-frame--chosen", failed && "wf-frame--failed")}
+      className={classes("wf-frame", box.state && `wf-frame--${box.state}`, chosen && "wf-frame--chosen", failed && "wf-frame--failed", ghost && "wf-frame--ghost")}
       style={{ left: box.x, top: box.y, width: box.w, height: box.h, "--wf-depth": box.depth + 1 } as CSSProperties}
       data-step={box.id} aria-hidden="true"
     />
   );
 }, isSameItem);
 
-export const FrameHead = memo(function FrameHead({ box, chosen, alone, marked, label, aloud, failed, inside }: ItemProps<FrameBox>) {
+export const FrameHead = memo(function FrameHead({ box, chosen, alone, marked, ghost, label, aloud, failed, inside }: ItemProps<FrameBox>) {
   const typing = useTyping(box.id);
   const { body: _, ...typed } = useSpot(box, typing);
   return (
     <div
-      className={classes("wf-frame__head", box.state && `wf-frame__head--${box.state}`, chosen && "wf-frame__head--chosen")}
+      className={classes("wf-frame__head", box.state && `wf-frame__head--${box.state}`, chosen && "wf-frame__head--chosen", ghost && "wf-frame__head--ghost")}
       style={{ left: box.x + 1, top: box.y + 1, width: box.w - 2, height: box.head - 1 }}
       {...itemOf(box.id, { chosen, label, aloud, depth: box.depth, marked })} aria-expanded="true"
     >
@@ -50,7 +50,7 @@ export const FrameHead = memo(function FrameHead({ box, chosen, alone, marked, l
 }, isSameItem);
 
 /** Folded: a card that says in words what is in it. */
-export const Folded = memo(function Folded({ box, chosen, alone, marked, label, aloud, failed, inside }: ItemProps<FoldedBox>) {
+export const Folded = memo(function Folded({ box, chosen, alone, marked, ghost, label, aloud, failed, inside }: ItemProps<FoldedBox>) {
   const typing = useTyping(box.id);
   const { body: _, ...typed } = useSpot(box, typing);
   return (
@@ -58,7 +58,7 @@ export const Folded = memo(function Folded({ box, chosen, alone, marked, label, 
       <div className="wf-edge" style={{ left: box.x + 6, top: box.y + box.h, width: box.w - 12 }} aria-hidden="true" />
       <div className="wf-edge wf-edge--low" style={{ left: box.x + 12, top: box.y + box.h + 4, width: box.w - 24 }} aria-hidden="true" />
       <div
-        className={classes("wf-card wf-card--folded", box.state && `wf-card--${box.state}`, chosen && "wf-card--chosen", failed && "wf-card--failed")}
+        className={classes("wf-card wf-card--folded", box.state && `wf-card--${box.state}`, chosen && "wf-card--chosen", failed && "wf-card--failed", ghost && "wf-card--ghost")}
         style={{ left: box.x, top: box.y, width: box.w, height: box.h }} {...itemOf(box.id, { chosen, label, aloud, depth: box.depth, marked })} aria-expanded="false"
       >
         <div className="wf-card__icon"><Icon name={box.icon} size={14} /></div>

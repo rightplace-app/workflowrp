@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lines } from "../model/edit-testing.ts";
 import { setValue } from "../model/edit.ts";
-import { check, open } from "./testing.ts";
+import { countChosen, orderOf } from "./places.ts";
+import { check, open, said } from "./testing.ts";
 import type { Opened } from "./testing.ts";
 
 /** Puts an unfinished step at a place, and leaves it. */
@@ -196,4 +197,156 @@ test("what was done to a step is told with its number, for a step called \"Read 
   assert.equal(said(), "Added “Add numbers”");
   page.editor.remove([draft]);
   assert.equal(said(), "Deleted “Add numbers”");
+});
+
+test("what is pasted in the place of steps stands where they stood, and one undo brings them back", async () => {
+  const page = open(["log 1", "# why", "log 2", "log 3", "log 4"]);
+  const { editor } = page;
+  const before = page.text();
+  page.clip.text = "math.add 1 2 into $sum\nlog $sum\n";
+  editor.choose([page.id("log 2"), page.id("log 3")]);
+  assert.equal(await editor.pasteOver(), true);
+  assert.equal(page.text(), lines("log 1", "math.add 1 2 into $sum", "log $sum", "log 4"));
+  assert.deepEqual(page.chosen(), ["math.add 1 2 into $sum", "log $sum"]);
+  assert.match(editor.get().notice!.text, /^Replaced 2 steps/);
+  editor.undo();
+  assert.equal(page.text(), before);
+});
+
+test("the only step of a block is replaced inside of it, and an unfinished step by what is pasted", async () => {
+  const page = open(["if true", "  log 1", "endif"]);
+  const { editor } = page;
+  editor.choose(page.id("log 1"));
+  assert.equal(await editor.pasteOver(undefined, "log 5"), true);
+  assert.equal(page.text(), lines("if true", "  log 5", "endif"));
+  editor.openAdd({ list: "main", at: 1 });
+  editor.pick("math.add");
+  editor.cancel();
+  assert.equal(await editor.pasteOver(undefined, "log 6"), true);
+  assert.deepEqual([page.text(), editor.get().unfinished], [lines("if true", "  log 5", "endif", "log 6"), []]);
+});
+
+test("nothing is pasted in the place of nothing, nor of what was changed in the meantime", async () => {
+  const page = open(["log 1", "log 2"]);
+  const { editor } = page;
+  editor.choose(null);
+  assert.equal(await editor.pasteOver(undefined, "log 5"), false);
+  assert.match(editor.get().notice!.text, /Choose the step/);
+  page.clip.text = "log 5";
+  editor.choose(page.id("log 2"));
+  const answer = editor.pasteOver();
+  editor.receive(lines("log 1", "log 2 3"));
+  assert.equal(await answer, false);
+  assert.equal(page.text(), lines("log 1", "log 2 3"));
+  page.clip.text = "just some words";
+  editor.choose(page.id("log 1"));
+  assert.equal(await editor.pasteOver(), false);
+});
+
+test("the steps inside of a block count, before and after: so many are said to be deleted, copied and moved", async () => {
+  const page = open(["log 0", "if $a", "  log 1", "  log 2", "else", "  log 3", "endif", "log 4"]);
+  const { editor } = page;
+  const said = () => editor.get().notice!.text;
+  editor.choose([page.id("if"), page.id("log 1"), page.id("log 2"), page.id("log 3"), page.id("log 4")]);
+  assert.equal(countChosen(editor.get().script, editor.get().chosen), 5);
+  await editor.copy();
+  assert.equal(said(), "5 steps copied");
+  editor.duplicate();
+  assert.equal(said(), "Duplicated 5 steps");
+  editor.undo();
+  editor.remove([page.id("if"), page.id("log 4")]);
+  assert.equal(said(), "Deleted 5 steps");
+  editor.undo();
+  editor.remove([page.id("if"), page.id("log 1")]);
+  assert.equal(said(), "Deleted step 2 with its 3 steps");
+  editor.undo();
+  await editor.cut([page.id("log 4")]);
+  assert.equal(said(), "Cut step 6");
+  editor.undo();
+  const draft = draftAt(page, 1);
+  editor.remove([page.id("if"), draft]);
+  assert.equal(said(), "Deleted 5 steps");
+});
+
+test("a step that is pasted over itself stays chosen, and it says that nothing has changed", async () => {
+  const page = open(["log 1", "log 2"]);
+  const { editor } = page;
+  editor.choose(page.id("log 1"));
+  await editor.copy();
+  assert.equal(await editor.pasteOver(), false);
+  assert.deepEqual([page.chosen(), editor.get().undo], [["log 1"], null]);
+  assert.match(editor.get().notice!.text, /Nothing was changed/);
+});
+
+/* ------------------------------------------ among steps that are not finished */
+
+/** Two unfinished steps above "log 2", and the order in which all is read. */
+const between = () => {
+  const page = open(["log 1", "log 2"]);
+  const [first, second] = [draftAt(page, 1), draftAt(page, 1)];
+  const order = () => orderOf(page.editor.get().script, "main", new Set(), page.editor.get().unfinished).slice(1).map((id) => (id === first ? "first" : id === second ? "second" : said(page.editor, id)));
+  assert.deepEqual(order(), ["log 1", "first", "second", "log 2"]);
+  return { page, editor: page.editor, first, second, order };
+};
+
+test("between two steps that are not finished one can add, paste and drop", async () => {
+  const { page, editor, second, order } = between();
+  const place = { list: "main", at: 1, before: second };
+  editor.openAdd(place);
+  editor.pick("math.add");
+  editor.choose(null);
+  assert.deepEqual(order(), ["log 1", "first", "? math.add", "second", "log 2"]);
+  editor.undo();
+  assert.equal(await editor.paste(place, "log 5\nlog 6"), true);
+  assert.deepEqual(order(), ["log 1", "first", "log 5", "log 6", "second", "log 2"]);
+  editor.undo();
+  editor.move([page.id("log 2")], place);
+  assert.deepEqual(order(), ["log 1", "first", "log 2", "second"]);
+  assert.equal(page.text(), lines("log 1", "log 2"), "the script is the same");
+  editor.undo();
+  assert.deepEqual(order(), ["log 1", "first", "second", "log 2"]);
+  editor.move([page.id("log 1")], place);
+  assert.deepEqual(order(), ["first", "log 1", "second", "log 2"]);
+  check(editor);
+});
+
+test("a step that is not finished is dragged past another one, and copied to a place", () => {
+  const { editor, first, second, order } = between();
+  editor.move([second], { list: "main", at: 1, before: first });
+  assert.deepEqual(order(), ["log 1", "second", "first", "log 2"]);
+  assert.equal(editor.duplicate([first], { list: "main", at: 0 }), true);
+  assert.deepEqual(order(), ["? math.add", "log 1", "second", "first", "log 2"]);
+  check(editor);
+});
+
+test("one press goes past one step, whether it is finished or not", () => {
+  const { page, editor, second, order } = between();
+  editor.choose(page.id("log 1"));
+  editor.nudge(1);
+  assert.deepEqual(order(), ["first", "log 1", "second", "log 2"]);
+  editor.nudge(1);
+  assert.deepEqual(order(), ["first", "second", "log 1", "log 2"]);
+  editor.nudge(-1);
+  assert.deepEqual(order(), ["first", "log 1", "second", "log 2"]);
+  editor.choose(second);
+  editor.nudge(1);
+  assert.deepEqual(order(), ["first", "log 1", "log 2", "second"]);
+  check(editor);
+});
+
+test("a block that is not finished goes with its steps, takes one in, and lets one out", () => {
+  const page = open(["log 1", "log 2", "log 3", "log 4"]);
+  const { editor } = page;
+  editor.wrap("for", [page.id("log 2"), page.id("log 3")]);
+  editor.leave();
+  const [block] = editor.get().unfinished;
+  const inside = () => editor.get().unfinished[0].around.map((id) => said(editor, id));
+  assert.equal(editor.move([block.id], { list: "main", at: 0 }), true);
+  assert.equal(page.text(), lines("log 2", "log 3", "log 1", "log 4"));
+  assert.deepEqual(inside(), ["log 2", "log 3"]);
+  editor.move([page.id("log 4")], { list: "main", at: 1 });
+  assert.deepEqual(inside(), ["log 2", "log 4", "log 3"]);
+  editor.move([page.id("log 3")], { list: "main", at: 4 });
+  assert.deepEqual([page.text(), inside()], [lines("log 2", "log 4", "log 1", "log 3"), ["log 2", "log 4"]]);
+  check(editor);
 });

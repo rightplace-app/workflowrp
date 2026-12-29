@@ -1,12 +1,16 @@
+import { useState, type MouseEvent } from "react";
 import { Button } from "@rightplace/ui";
-import { House, Pencil, Plus, SquareFunction, Trash2, Workflow as WorkflowIcon, Zap, type LucideIcon } from "lucide-react";
+import type { SidebarHostMenuItem } from "@rightplace/applet-sdk/v2";
+import { Ellipsis, House, Plus, SquareFunction, Workflow as WorkflowIcon, Zap, type LucideIcon } from "lucide-react";
 import type { WorkflowRow } from "../api.js";
+import { Menu, type MenuState } from "../canvas/view/canvas/Menu.tsx";
+import type { MenuItem } from "../canvas/view/canvas/menu.ts";
 import type { Part } from "../lib/workflow-parts.js";
 
 const ICONS: Record<Part["kind"], LucideIcon> = { main: House, function: SquareFunction, event: Zap };
 
 /** The same menu inside the page, only where RightPlace has no left sidebar for it. The open workflow shows its parts. */
-export function WorkflowMenu({ rows, openId, openPart, parts, resourceId, onOpen, onNew, onDetails, onDelete }: {
+export function WorkflowMenu({ rows, openId, openPart, parts, resourceId, onOpen, onNew, menuOf }: {
   rows: WorkflowRow[];
   openId: string | null;
   openPart: string;
@@ -15,9 +19,19 @@ export function WorkflowMenu({ rows, openId, openPart, parts, resourceId, onOpen
   resourceId?: string;
   onOpen: (id: string, part?: string) => void;
   onNew: () => void;
-  onDetails: (row: WorkflowRow) => void;
-  onDelete: (row: WorkflowRow) => void;
+  /** What RightPlace's own sidebar offers for a workflow. */
+  menuOf: (row: WorkflowRow) => SidebarHostMenuItem[];
 }) {
+  const [menu, setMenu] = useState<MenuState | null>(null);
+  const [from, setFrom] = useState<HTMLElement | null>(null);
+  const openAt = (row: WorkflowRow, x: number, y: number, button: HTMLElement) => {
+    setFrom(button);
+    setMenu({ x, y, items: menuOf(row).map((item) => ({ ...item, label: item.label ?? "", onAction: item.onAction ?? (() => undefined) }) as MenuItem) });
+  };
+  const underPointer = (row: WorkflowRow) => (event: MouseEvent<HTMLElement>) => {
+    event.preventDefault();
+    openAt(row, event.clientX, event.clientY, event.currentTarget);
+  };
   return (
     <nav className="comp-workflow-menu" aria-label="Workflows">
       <div className="comp-workflow-menu__head" style={{ height: "var(--toolbar-height)" }}>
@@ -26,18 +40,20 @@ export function WorkflowMenu({ rows, openId, openPart, parts, resourceId, onOpen
       </div>
       {rows.map((row) => (
         <div key={row.id} className="comp-workflow-menu__workflow">
-          <div className="comp-workflow-menu__row" data-rp-id={row.id} data-rp-type="workflow.item" data-rp-label={row.name} data-rp-source={resourceId}>
+          <div className="comp-workflow-menu__row" data-rp-id={row.id} data-rp-type="workflow.item" data-rp-label={row.name} data-rp-source={resourceId} onContextMenu={underPointer(row)}>
             <button type="button" className="comp-workflow-menu__open" aria-current={row.id === openId} onClick={() => onOpen(row.id)}>
               <WorkflowIcon size={14} />
               <span className="comp-workflow-menu__label">{row.name}</span>
             </button>
-            <Button variant="ghost" size="icon" title="Details" aria-label={`Details of ${row.name}`} onClick={() => onDetails(row)}><Pencil /></Button>
-            <Button variant="ghost" size="icon" title="Delete" aria-label={`Delete ${row.name}`} onClick={() => onDelete(row)}><Trash2 /></Button>
+            <Button
+              variant="ghost" size="icon" title="More" aria-label={`More for ${row.name}`} aria-haspopup="menu"
+              onClick={({ currentTarget }) => openAt(row, currentTarget.getBoundingClientRect().left, currentTarget.getBoundingClientRect().bottom + 2, currentTarget)}
+            ><Ellipsis /></Button>
           </div>
           {row.id === openId && parts.map((part) => {
             const Icon = ICONS[part.kind];
             return (
-              <div key={part.id} className={`comp-workflow-menu__row comp-workflow-menu__row--part${part.id === openPart ? " comp-workflow-menu__row--active" : ""}`}>
+              <div key={part.id} className={`comp-workflow-menu__row comp-workflow-menu__row--part${part.id === openPart ? " comp-workflow-menu__row--active" : ""}`} onContextMenu={underPointer(row)}>
                 <button type="button" className="comp-workflow-menu__open" aria-current={part.id === openPart} onClick={() => onOpen(row.id, part.id)}>
                   <Icon size={14} />
                   <span className="comp-workflow-menu__label">{part.label}</span>
@@ -47,6 +63,7 @@ export function WorkflowMenu({ rows, openId, openPart, parts, resourceId, onOpen
           })}
         </div>
       ))}
+      <Menu state={menu} onClose={() => setMenu(null)} returnFocusTo={from} />
     </nav>
   );
 }

@@ -6,15 +6,17 @@
  * place of a value are decided in one place only, the model.
  */
 import type { CatalogStep } from "../model/catalog.ts";
-import { addPart, addSection, asName, insert, remove, setNamed, setResult, setValue, wrap } from "../model/edit.ts";
+import { addPart, addSection, asName, insert, intoFunction, remove, setNamed, setResult, setValue, wrap } from "../model/edit.ts";
 import type { WrapKind } from "../model/edit.ts";
 import { refuse } from "../model/edit-base.ts";
-import { draftFields } from "../model/fields.ts";
+import { draftFields, isMissing } from "../model/fields.ts";
+import { rootsOf } from "../model/edit-lines.ts";
 import { follow } from "../model/identity.ts";
-import { readScript, readValue, stepsOf } from "../model/read.ts";
+import { findStep, placeOfStep, readScript, readValue, stepsOf } from "../model/read.ts";
 import type { Ctx } from "../model/sentence.ts";
 import type { Edit, Script } from "../model/types.ts";
 import type { Unfinished } from "./types.ts";
+import { isSaid } from "./values.ts";
 
 export const isWrap = (id: string): id is WrapKind => ["if", "for", "count", "while", "repeat", "group", "try", "together"].includes(id);
 
@@ -26,7 +28,7 @@ const START: Record<string, string> = {
 
 /** The keys of the values it still needs, in the order of the sentence. */
 export const missingIn = (entry: CatalogStep, values: Readonly<Record<string, string>>): string[] =>
-  draftFields(entry, values).filter((field) => field.required && field.text.trim() === "").map((field) => field.key);
+  draftFields(entry, values).filter(isMissing).map((field) => field.key);
 
 type Turn = (script: Script, id: string) => Edit;
 
@@ -48,7 +50,7 @@ function through(start: string, turns: readonly (readonly [key: string, turn: Tu
 /** The values by the keys of the catalog. A field calls the item of a loop its `name`. */
 function byCatalog(entry: CatalogStep, values: Readonly<Record<string, string>>): Record<string, string> {
   const known = (key: string) => entry.values.some((one) => one.key === key);
-  return Object.fromEntries(Object.entries(values).filter(([, text]) => text.trim() !== "").map(([key, text]) => [key === "name" && !known("name") ? "item" : key === "0:cond" ? "cond" : key, text]));
+  return Object.fromEntries(Object.entries(values).filter(([key, text]) => text.trim() !== "" && (known(key) || !isSaid(key))).map(([key, text]) => [key === "name" && !known("name") ? "item" : key === "0:cond" ? "cond" : key, text]));
 }
 
 /** The statement, or why it can not be written. */
@@ -79,7 +81,7 @@ export function finishEdit(ctx: Ctx, draft: Unfinished): Edit {
   const { values, place, around, result } = draft;
   switch (entry.adds) {
     case "heading": return addSection(script, place, values.text ?? "");
-    case "function": return addPart(script, "def", values.name ?? "");
+    case "function": return around.length > 0 ? intoFunction(script, around, values.name ?? "") : addPart(script, "def", values.name ?? "");
     case "event": {
       const event = readValue(values.event ?? "");
       return addPart(script, "on", event?.type === "text" ? event.value : (values.event ?? ""));
@@ -109,8 +111,30 @@ export function whyRefused(entry: CatalogStep, values: Readonly<Record<string, s
   return refused?.key === key ? refused.why : null;
 }
 
-/** Whether steps can be put into a block of this kind at all. Its condition is asked for only when they can. */
-export function canWrap(ctx: Ctx, ids: readonly string[], kind: WrapKind): Edit {
+/** Why these steps can not be put into something, whatever that is; "" when they can. It is asked while a box is drawn over steps, so nothing is tried for it. */
+export function whyApart(script: Script, ids: readonly string[]): string {
+  const roots = rootsOf(script, ids);
+  if (roots.length === 0 || ids.some((id) => findStep(script, id) === null)) return "Finish the step first. Then it can go into a block.";
+  const places = roots.map((step) => placeOfStep(script, step.id)!);
+  const [first, last] = [places[0], places[places.length - 1]];
+  const between = first.list.items.slice(first.index, last.index + 1).filter((item) => item.type !== "section");
+  return places.every((place) => place.list === first.list) && between.length === roots.length ? "" : "Choose steps that follow each other.";
+}
+
+/** What steps can be put into: a block, or a new function. By its name in the catalog. */
+export type PutKind = WrapKind | "def";
+
+/** Whether steps can be put into a block of this kind, or into a function, at all. Its condition or its name is asked for only when they can. */
+export function canWrap(ctx: Ctx, ids: readonly string[], kind: PutKind): Edit {
+  if (kind === "def") {
+    // Any name that is free will do: only what stands around the steps counts here.
+    const isTaken = (name: string) => ctx.script.parts.some((part) => part.name === name);
+    let name = "theseSteps";
+    for (let next = 2; isTaken(name); next++) name = `theseSteps${next}`;
+    const edit = intoFunction(ctx.script, ids, name);
+    // Nobody has given it a name yet, so the reason does not speak of one.
+    return edit.ok ? edit : refuse(edit.why.replaceAll(`"${name}"`, "the function").replace(/(^|[.!?] )the function/g, "$1The function"));
+  }
   const sample = { cond: "true", item: "$item", list: "[]", from: "1", to: "2", times: "2" };
   return wrap(ctx.script, ids, { kind, values: sample });
 }

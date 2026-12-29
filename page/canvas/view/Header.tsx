@@ -2,10 +2,11 @@
 import { useLayoutEffect, useRef } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, HeaderTooltip } from "@rightplace/ui";
+import { Keyboard } from "lucide-react";
 import { CopyContextIcon } from "../../lib/CopyContextIcon.js";
 import type { RunDesk } from "../../lib/run/desk.ts";
 import { buttonWords, STOP, toldWords } from "../../lib/run/words.ts";
-import { RUN_KEYS, shown, STOP_KEYS } from "./canvas/keys.ts";
+import { keysOf, RUN_KEYS, shown, STOP_KEYS } from "./canvas/keys.ts";
 import { Icon } from "./Icon.tsx";
 import { pressOf } from "./run-press.ts";
 import { stepOfRun, useRun } from "./use-run.ts";
@@ -38,9 +39,12 @@ export interface HeaderProps {
   /** The runs of this workflow. Without them there is no button. */
   run?: RunDesk;
   onRun(): void;
+  /** Everything by name, and the window with all keys. */
+  onCommand(): void;
+  onKeys(): void;
 }
 
-export function Header({ name, onName, part, saving, mode, onMode, list, onList, panel, onPanel, onCopyContext, run, onRun }: HeaderProps) {
+export function Header({ name, onName, part, saving, mode, onMode, list, onList, panel, onPanel, onCopyContext, run, onRun, onCommand, onKeys }: HeaderProps) {
   return (
     <header className="wf-head">
       <HeadButton label="Step list" isOn={list} onPress={onList}><Icon name="ListTree" /></HeadButton>
@@ -60,7 +64,7 @@ export function Header({ name, onName, part, saving, mode, onMode, list, onList,
         <ModeButton label="Code" title="The code" isOn={mode === "code"} onPress={() => onMode("code")} />
       </div>
       <HeadButton label="Copy context" onPress={onCopyContext}><CopyContextIcon size={16} /></HeadButton>
-      <Settings mode={mode} onMode={onMode} list={list} onList={onList} panel={panel} onPanel={onPanel} />
+      <Settings mode={mode} onMode={onMode} list={list} onList={onList} panel={panel} onPanel={onPanel} onCommand={onCommand} onKeys={onKeys} />
     </header>
   );
 }
@@ -103,7 +107,9 @@ function RunButton({ run, onRun }: { run: RunDesk; onRun(): void }) {
 }
 
 /** Everything that changes how the workflow is looked at. A panel that was closed comes back from here, too. */
-function Settings({ mode, onMode, list, onList, panel, onPanel }: Pick<HeaderProps, "mode" | "onMode" | "list" | "onList" | "panel" | "onPanel">) {
+function Settings({ mode, onMode, list, onList, panel, onPanel, onCommand, onKeys }: Pick<HeaderProps, "mode" | "onMode" | "list" | "onList" | "panel" | "onPanel" | "onCommand" | "onKeys">) {
+  // A window that opens from here has the cursor. The menu would give it to its button when it goes.
+  const isLeaving = useRef(false);
   const row = (label: string, icon: string, isOn: boolean, onSelect: () => void) => (
     <DropdownMenuItem key={label} className="wf-menu__row" role="menuitemcheckbox" aria-checked={isOn} onSelect={onSelect}>
       <Icon name={icon} size={15} />
@@ -111,17 +117,33 @@ function Settings({ mode, onMode, list, onList, panel, onPanel }: Pick<HeaderPro
       {isOn && <Icon name="Check" size={15} />}
     </DropdownMenuItem>
   );
+  const open = (label: string, icon: ReactNode, keys: string, onSelect: () => void) => (
+    <DropdownMenuItem className="wf-menu__row" onSelect={() => { isLeaving.current = true; onSelect(); }}>
+      {icon}
+      <span className="wf-menu__words">{label}</span>
+      <span className="wf-menu__keys">{keys}</span>
+    </DropdownMenuItem>
+  );
   return (
     <DropdownMenu>
       <HeaderTooltip label="Settings">
         <DropdownMenuTrigger asChild><button type="button" className="wf-head__button" aria-label="Settings"><Icon name="Settings2" /></button></DropdownMenuTrigger>
       </HeaderTooltip>
-      <DropdownMenuContent align="end" className="wf-menu">
+      <DropdownMenuContent
+        align="end" className="wf-menu"
+        onCloseAutoFocus={(event) => {
+          if (isLeaving.current) event.preventDefault();
+          isLeaving.current = false;
+        }}
+      >
         <div className="wf-menu__title">View</div>
         {MODES.map((one) => row(one.label, one.icon, one.mode === mode, () => onMode(one.mode)))}
         <DropdownMenuSeparator />
         {row("Step list", "ListTree", list, onList)}
         {row("Panel", "PanelRight", panel, onPanel)}
+        <DropdownMenuSeparator />
+        {open("Everything by name", <Icon name="Search" size={15} />, keysOf("everything"), onCommand)}
+        {open("Keys", <Keyboard className="wf-icon" size={15} strokeWidth={1.75} aria-hidden="true" />, keysOf("keys"), onKeys)}
       </DropdownMenuContent>
     </DropdownMenu>
   );

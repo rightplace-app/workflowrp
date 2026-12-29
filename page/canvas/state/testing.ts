@@ -3,8 +3,9 @@ import assert from "node:assert/strict";
 import { catalog } from "../layout/layout-testing.ts";
 import { idOf, lines } from "../model/edit-testing.ts";
 import { thingsOf } from "../model/identity.ts";
-import { textOf, walk } from "../model/read.ts";
+import { placeOfStep, textOf, walk } from "../model/read.ts";
 import type { Script } from "../model/types.ts";
+import { inOrder } from "./drafts.ts";
 import { createEditor } from "./editor.ts";
 import type { CanvasEditor, EditorOptions } from "./editor.ts";
 import { GONE } from "./waiting.ts";
@@ -76,7 +77,11 @@ export function check(editor: CanvasEditor): void {
     for (const { place, around } of state.unfinished) {
       assert.ok(lists.has(place.list), `an unfinished step in a list that is not there: ${place.list}`);
       for (const id of around) assert.ok(known.has(id), `around a step that is not there: ${id}`);
+      const held = around.map((id) => placeOfStep(script, id)!);
+      held.forEach((one, index) => assert.ok(index === 0 || (one.list === held[0].list && one.index > held[index - 1].index), "a block round steps that are not together"));
+      assert.equal(place.before, undefined);
     }
+    assert.equal(inOrder(state.unfinished), state.unfinished, "unfinished steps out of their order");
   }
   assert.ok(script.parts.some((part) => part.id === state.part), "a part is shown that is not there");
   assert.equal(new Set(state.chosen).size, state.chosen.length, "chosen twice");

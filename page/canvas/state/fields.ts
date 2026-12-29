@@ -6,6 +6,7 @@ import { entryOf, gapsOf } from "../model/catalog.ts";
 import type { CatalogStep } from "../model/catalog.ts";
 import { draftFields, fieldsOf, resultField } from "../model/fields.ts";
 import type { Field } from "../model/fields.ts";
+import { firstGap, hasGap } from "../model/gap.ts";
 import { findStep } from "../model/read.ts";
 import { atomKey, draftSentence, sentence, waySentence } from "../model/sentence.ts";
 import type { Atom } from "../model/sentence.ts";
@@ -16,13 +17,19 @@ type Spot = Omit<ValueAt, "step">;
 
 const spotsIn = (atoms: readonly Atom[]): Spot[] => atoms.flatMap((atom) => (atom.key === undefined || atom.t === "b" ? [] : [{ key: atom.key, ...(atom.path && atom.path.length > 0 ? { path: atom.path } : {}) }]));
 
+/** An unfinished step keeps whole values, so a list is one field. Only a condition is filled in value by value. */
+function draftSpots(entry: CatalogStep, values: Readonly<Record<string, string>>, result: string | null): Spot[] {
+  const said = draftSentence(entry, values, result);
+  return spotsIn([...said.atoms, ...(said.result ? [said.result] : [])]).map((spot) => (spot.path && hasGap(values[spot.key] ?? "") ? spot : { key: spot.key }));
+}
+
 interface Fields { entry: CatalogStep | null; fields: Field[]; card: Spot[] }
 
 function fieldsAt({ ctx, unfinished }: Desk, id: string): Fields | null {
   const draft = unfinished.find((one) => one.id === id);
   if (draft) {
     const entry = ctx.catalog.byId.get(draft.entry);
-    return entry ? { entry, fields: draftFields(entry, draft.values), card: spotsIn(draftSentence(entry, draft.values, draft.result).atoms).map(({ key }) => ({ key })) } : null;
+    return entry ? { entry, fields: draftFields(entry, draft.values), card: draftSpots(entry, draft.values, draft.result) } : null;
   }
   const step = findStep(ctx.script, id);
   if (!step) return null;
@@ -54,8 +61,11 @@ export function nextGap(desk: Desk, step: string, behind?: string): ValueAt | nu
   const all = fieldsAt(desk, step);
   if (!all) return null;
   const offered = new Set(all.entry ? gapsOf(all.entry).map((key) => atomKey(all.entry!, key)) : []);
-  const isEmpty = (field: Field) => field.text.trim() === "" && field.key !== behind;
+  const isEmpty = (field: Field) => hasGap(field.text) || (field.text.trim() === "" && field.key !== behind);
+  // The list of a loop comes before the item that is named after it.
+  if (all.entry?.id === "for") all.fields.sort((a, b) => Number(b.key === "list") - Number(a.key === "list"));
   const from = all.fields.findIndex((field) => field.key === behind) + 1;
   const gap = all.fields.slice(from).find((field) => isEmpty(field) && (field.required || offered.has(field.key))) ?? all.fields.find((field) => isEmpty(field) && field.required);
-  return gap ? { step, key: gap.key } : null;
+  const path = gap && firstGap(gap.text);
+  return gap ? { step, key: gap.key, ...(path && path.length > 0 ? { path } : {}) } : null;
 }

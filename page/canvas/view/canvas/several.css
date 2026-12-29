@@ -1,0 +1,24 @@
+/*
+ * The bar for several steps. The two sides share what is left of the width, so the bar stands in the middle;
+ * the right one is never narrower than the zoom row, so on a narrow canvas the bar goes to the left.
+ */
+.wf-several { position: absolute; left: 12px; right: 12px; bottom: 12px; z-index: 8; display: flex; container-type: inline-size; pointer-events: none; }
+.wf-several__side { flex: 1 1 0; min-width: 0; }
+.wf-several__side--zoom { min-width: 151px; }
+.wf-several__bar {
+  flex: none; display: flex; align-items: center; gap: 6px; height: 38px; padding: 0 6px 0 14px; white-space: nowrap; pointer-events: auto;
+  border: 1px solid var(--border); border-radius: 9px; background: var(--popover); color: var(--popover-foreground); box-shadow: 0 6px 20px color-mix(in oklab, var(--wf-shade, black) 24%, transparent);
+}
+.wf-several__count { margin-right: 8px; font-weight: 600; }
+.wf-several__button, .wf-several__more { display: inline-flex; align-items: center; justify-content: center; height: 28px; border-radius: 6px; }
+.wf-several__button { gap: 7px; padding: 0 12px; border: 1px solid var(--border); background: var(--background); }
+.wf-several__button--main { background: var(--secondary); }
+.wf-several__button--off { opacity: 0.7; }
+.wf-several__button:hover, .wf-several__more:hover, .wf-several__button[data-state="open"], .wf-several__more[data-state="open"] { background: var(--accent); color: var(--accent-foreground); }
+.wf-several__more { width: 28px; }
+.wf-several__button:focus-visible, .wf-several__more:focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+/* No room beside the zoom row: then above it. */
+@container (max-width: 548px) {
+  .wf-several__bar { margin-bottom: 40px; }
+  .wf-several__side--zoom { min-width: 0; }
+}

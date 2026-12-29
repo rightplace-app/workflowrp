@@ -37,7 +37,6 @@
 .wf-canvas__over > * { pointer-events: auto; }
 .wf-under { position: absolute; width: min(400px, 100% - 24px); transform: translateX(-50%); }
 .wf-canvas__box { position: absolute; background: var(--selection); border: 1px solid var(--selection-border); border-radius: 3px; z-index: 7; pointer-events: none; }
-.wf-canvas__told { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .wf-canvas--space .wf-canvas__view { cursor: grab; }
 .wf-canvas--moving .wf-canvas__view { cursor: grabbing; }
 /* While the canvas is moved, nothing under the pointer answers. */
@@ -226,4 +225,42 @@
 .wf-add-list__words { flex: 1; min-width: 0; display: flex; align-items: center; gap: 4px; overflow: hidden; }
 .wf-add-list__words > * { flex: none; }
 .wf-add-list__words > .wf-pill { padding: 0 5px; }
+/* Its line takes the end of the foot, also when a long reason stands before it. */
+.wf-editor .wf-add-list__all { flex: none; margin-left: auto; color: var(--foreground); }
 .wf-add-list__where { flex: none; color: var(--muted-foreground); }
+
+/* -------------------------------------------------- a step that is dragged */
+
+/* The place it left: an outline, and quiet words. */
+.wf-canvas .wf-card--ghost, .wf-canvas .wf-frame--ghost { background: transparent; border: 1px dashed var(--wf-line); box-shadow: none; }
+.wf-card--ghost, .wf-set__row--ghost, .wf-frame__head--ghost, .wf-row--ghost { color: var(--muted-foreground); }
+.wf-canvas .wf-frame__head--ghost { background: transparent; }
+.wf-set__row--ghost { outline: 1px dashed var(--wf-line); outline-offset: -1px; }
+.wf-row--ghost, .wf-row--ghost:hover { background: none; }
+.wf-row--ghost:not(.wf-row--way) { outline: 1px dashed var(--wf-line-soft); outline-offset: -2px; border-radius: 5px; }
+/* Nothing under the pointer answers, and no place offers a "+". The pointer belongs to the canvas until the drop. */
+.wf-canvas--dragging .wf-canvas__view, .wf-list__rows--dragging { cursor: grabbing; }
+.wf-canvas--dragging .wf-canvas__pan, .wf-canvas--dragging .wf-canvas__over > *, .wf-list__rows--dragging .wf-list__all { pointer-events: none; }
+.wf-canvas--dragging .wf-plus { visibility: hidden; }
+.wf-canvas--dragging .wf-gap__arrow { visibility: visible; }
+
+/* What hangs at the pointer. The canvas cuts it off at its edge, the list does not. */
+.wf-drag { position: absolute; inset: 0; z-index: 9; pointer-events: none; overflow: clip; }
+.wf-drag--list { z-index: 12; overflow: visible; }
+.wf-drag__card { position: absolute; left: 0; top: 0; transform-origin: 0 0; opacity: 0.9; }
+.wf-drag__card > .wf-card, .wf-drag__head, .wf-drag__row { box-shadow: 0 12px 30px rgb(0 0 0 / 40%); }
+.wf-drag__head { position: absolute; border-radius: 9px; outline: 2px solid var(--ring); outline-offset: -1px; background: var(--card); color: var(--card-foreground); }
+.wf-drag__head > .wf-frame__head { border-radius: 9px; }
+.wf-drag__row { display: flex; align-items: center; gap: 7px; width: max-content; max-width: 100%; height: 100%; padding: 0 9px 0 8px; border-radius: 6px; outline: 2px solid var(--ring); outline-offset: -1px; background: var(--wf-sel); color: var(--card-foreground); white-space: nowrap; }
+.wf-drag__row > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.wf-drag__words { position: absolute; left: 0; top: 0; }
+.wf-drag__words b, .wf-drag__row b { font-weight: 600; }
+
+/* Where it would go. */
+.wf-drop-way { position: absolute; border-radius: 10px; background: var(--drop-valid); pointer-events: none; }
+.wf-drop { position: absolute; z-index: 5; height: 2px; background: var(--ring); transform-origin: 0 0; pointer-events: none; }
+.wf-drop::before, .wf-drop::after { content: ""; position: absolute; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--ring); }
+.wf-drop::before { left: -4px; }
+.wf-drop::after { right: -4px; }
+/* The way is empty: its box takes the step. */
+.wf-drop-box, .wf-drop-box:hover { z-index: 5; border-color: var(--ring); background: linear-gradient(var(--drop-valid), var(--drop-valid)), var(--background); }

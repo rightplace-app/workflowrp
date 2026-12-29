@@ -9,6 +9,8 @@ import { isPaper } from "./press.ts";
 /** Less than this is a press that was not quite still. */
 const STILL = 6;
 
+const isMore = (event: ReactPointerEvent): boolean => event.shiftKey || event.metaKey || event.ctrlKey;
+
 interface Drag { id: number; moves: boolean; x: number; y: number; from: { x: number; y: number }; far: boolean }
 
 /** Safari and the window of RightPlace on a Mac tell of a pinch with this event, not with the wheel. */
@@ -20,8 +22,8 @@ export interface Moving {
   setSpace(held: boolean): void;
   /** The canvas is being moved with the pointer. */
   moving: boolean;
-  /** The box that is being drawn, counted from the corner of the window of the canvas. */
-  box: Area | null;
+  /** The box that is being drawn, counted from the corner of the window of the canvas. `more`: what is chosen stays chosen. */
+  box: (Area & { more: boolean }) | null;
   /** The press that ends now was a drag, so it is no press. */
   wasDrag(): boolean;
   handlers: {
@@ -36,7 +38,7 @@ export interface Moving {
 export function useMoving(view: RefObject<HTMLElement | null>, camera: CameraStore, move: (camera: ReturnType<CameraStore["get"]>) => void, boxed: ((box: Area, more: boolean) => void) | null): Moving {
   const [space, setSpace] = useState(false);
   const [moving, setMoving] = useState(false);
-  const [box, setBox] = useState<Area | null>(null);
+  const [box, setBox] = useState<Moving["box"]>(null);
   const drag = useRef<Drag | null>(null);
   const dragged = useRef(false);
   const mover = useRef(move);
@@ -120,14 +122,14 @@ export function useMoving(view: RefObject<HTMLElement | null>, camera: CameraSto
           view.current?.setPointerCapture(event.pointerId);
         }
         if (now.moves) mover.current({ ...camera.get(), x: now.from.x + dx, y: now.from.y + dy });
-        else setBox(rectOf(now, event));
+        else setBox({ ...rectOf(now, event), more: isMore(event) });
       },
       onPointerUp(event) {
         const now = drag.current;
         if (!now || now.id !== event.pointerId) return;
         // With Space a press moves nothing and chooses nothing.
         if (now.moves) dragged.current = true;
-        if (!now.moves && now.far) boxed?.(rectOf(now, event), event.shiftKey || event.metaKey || event.ctrlKey);
+        if (!now.moves && now.far) boxed?.(rectOf(now, event), isMore(event));
         end();
       },
       onPointerCancel: end,

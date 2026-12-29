@@ -31,7 +31,7 @@ export function mendStep(script: Script, stepId: string): Edit {
   const step = findStep(script, stepId);
   if (!step) return refuse(NO_STEP);
   if (isRepeat(script, step)) return mendRepeat(script, stepId);
-  const label = doneTo(script, [step], "Repaired");
+  const label = doneTo(script, [step], "Repaired", true);
   const between = betweenOf(script, step);
   if (between) return finish(script, { label, splices: [between], changed: [stepId], proof: (after) => betweenOf(after, findStep(after, stepId)!) === null });
   if (!isOpen(step)) return refuse("This step is written the way the language wants it.");

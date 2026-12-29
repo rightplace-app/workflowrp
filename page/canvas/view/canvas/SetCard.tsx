@@ -12,7 +12,7 @@ import { useSpot, WordView } from "./Words.tsx";
 export interface SetProps {
   box: SetBox;
   /** One for each row, in the same order. */
-  rows: ({ chosen: boolean; alone: boolean; marked: Marked; label: string; aloud: string } & Failure)[];
+  rows: ({ chosen: boolean; alone: boolean; marked: Marked; ghost?: boolean; label: string; aloud: string } & Failure)[];
 }
 
 export const SetCard = memo(function SetCard({ box, rows }: SetProps) {
@@ -23,11 +23,11 @@ export const SetCard = memo(function SetCard({ box, rows }: SetProps) {
       <div className="wf-card__icon"><Icon name="Variable" size={14} /></div>
       <div className="wf-line" style={{ left: 40, top: 7 }} aria-hidden="true"><span className="wf-word wf-word--bold">{box.title}</span></div>
       {box.rows.map((row, index) => {
-        const { chosen, alone, marked, label, aloud, failed } = rows[index];
+        const { chosen, alone, marked, ghost, label, aloud, failed } = rows[index];
         const here = typing?.at.step === row.id ? typing : null;
         const of = here ? { open: alone, marked, ...typed } : { open: alone, marked, typing: null, spot: null, typed: typed.typed };
         return (
-          <div key={row.id} className={classes("wf-set__row", chosen && "wf-set__row--chosen", failed && !here && "wf-set__row--failed")} style={{ top: row.y }} {...itemOf(row.id, { chosen, label, aloud, depth: box.depth, marked })}>
+          <div key={row.id} className={classes("wf-set__row", chosen && "wf-set__row--chosen", failed && !here && "wf-set__row--failed", ghost && "wf-set__row--ghost")} style={{ top: row.y }} {...itemOf(row.id, { chosen, label, aloud, depth: box.depth, marked })}>
             <span className="wf-card__value" style={{ left: 40 }}><WordView word={row.name} of={of} /></span>
             <span className="wf-card__value" style={{ left: 48 + row.nameW }}><WordView word={row.value} of={of} /></span>
             {/* The field takes the whole row, so nothing else stands at its right end while one types. */}

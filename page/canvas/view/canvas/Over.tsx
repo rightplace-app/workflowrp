@@ -59,7 +59,7 @@ function TypingOver({ layout, ctx, camera, window, at }: OverProps & { at: Value
     const { box, spot } = found;
     const field = onScreen(now, { x: box.x + 1 + spot.x, y: box.y + 1 + spot.y, w: spot.w, h: 22 });
     // Beside a block, and not over its first steps, when there is room on one side of it.
-    const block = box.kind === "frame" ? onScreen(now, { x: box.x, y: box.y + spot.y - 6, w: box.w, h: 22 }) : null;
+    const block = box.kind === "frame" ? onScreen(now, { x: box.x, y: box.y + spot.y - 6, w: box.w, h: 34 }) : null;
     const isBeside = block !== null && Math.max(window.w - block.x - block.w, block.x) >= LIST + 20;
     return <ValueList editor={editor} ctx={ctx} anchor={isBeside ? block : field} bounds={window} beside={isBeside} gap={5} />;
   }

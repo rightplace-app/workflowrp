@@ -4,14 +4,15 @@
  */
 import { useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
-import { ContextMenu } from "@rightplace/ui";
-import type { ContextMenuState } from "@rightplace/ui";
 import { usesOfPart } from "../../model/edit.ts";
 import type { Ctx } from "../../model/sentence.ts";
 import type { Part, Section as Heading } from "../../model/types.ts";
 import type { CanvasEditor } from "../../state/editor.ts";
 import { useEditor } from "../../state/use-editor.ts";
+import { Menu } from "../canvas/Menu.tsx";
+import type { MenuState } from "../canvas/Menu.tsx";
 import { stepMenu } from "../canvas/menu.ts";
+import type { MenuDesk } from "../canvas/menu.ts";
 import { Icon, iconOf } from "../Icon.tsx";
 import { Thumb } from "../Thumb.tsx";
 import { ListBelow } from "../values/ListBelow.tsx";
@@ -32,19 +33,21 @@ export interface PanelProps {
   editor: CanvasEditor;
   ctx: Ctx;
   /** Shows the code, where the lines of the chosen step are marked. */
-  onOpenCode?(): void;
+  onOpenCode?(line: number): void;
   /** Stands above everything else about the chosen step: that the last run failed there. */
   above?: ReactNode;
+  /** What its menu offers and is done outside of the editor. */
+  offers?: Pick<MenuDesk, "onCopyContext">;
 }
 
-export function Panel({ editor, ctx: given, onOpenCode, above }: PanelProps) {
+export function Panel({ editor, ctx: given, onOpenCode, above, offers }: PanelProps) {
   const state = useEditor(editor);
   // The editor may be one change ahead of the page around it.
   const ctx = useMemo(() => (given.script === state.script ? given : { ...editor.ctx(), title: given.title }), [given, state.script, editor]);
   const shown = useMemo(() => shownOf(ctx, state), [ctx, state.chosen, state.unfinished]);
   // Kept from step to step: who writes one note often writes the next one, too.
   const [isNotesOpen, setNotesOpen] = useState(false);
-  const [menu, setMenu] = useState<ContextMenuState | null>(null);
+  const [menu, setMenu] = useState<MenuState | null>(null);
   const [asks, setAsks] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
   const { onFocus, onBlur } = useKeptFocus(root);
@@ -57,12 +60,12 @@ export function Panel({ editor, ctx: given, onOpenCode, above }: PanelProps) {
   const openMenu = (event: MouseEvent<HTMLButtonElement>) => {
     if (!shown) return;
     const { right, bottom } = event.currentTarget.getBoundingClientRect();
-    const items = stepMenu({ editor, run: (command) => runHere(editor, command), hold: () => undefined });
+    const items = stepMenu({ editor, run: (command) => runHere(editor, command), hold: () => undefined, onCode: onOpenCode, ...offers });
     if (shown.is === "part" && shown.part.kind !== "main") {
       const { id, kind } = shown.part;
       items.push({ label: "", separator: true, onAction: () => undefined }, { label: kind === "on" ? "Delete the event" : "Delete the function", icon: iconOf("Trash2"), danger: true, onAction: () => void (usesOfPart(ctx.script, id).length > 0 ? setAsks(id) : editor.removePart(id)) });
     }
-    setMenu({ x: right - 200, y: bottom + 4, items });
+    setMenu({ x: right - 246, y: bottom + 4, items });
   };
 
   const onKeyDown = (event: KeyboardEvent) => {
@@ -92,17 +95,17 @@ export function Panel({ editor, ctx: given, onOpenCode, above }: PanelProps) {
       </div>
       <Thumb key={`thumb ${shown?.id ?? "gone"}`} />
       <ListBelow editor={editor} ctx={ctx} where="panel" />
-      <ContextMenu state={menu} onClose={() => setMenu(null)} keyboard returnFocusTo={root.current} />
+      <Menu state={menu} onClose={() => setMenu(null)} returnFocusTo={root.current} />
     </aside>
   );
 }
 
-interface FormProps extends Omit<PanelProps, "above"> { shown: Shown; notes: { open: boolean; onOpen(open: boolean): void } }
+interface FormProps extends Omit<PanelProps, "above" | "offers"> { shown: Shown; notes: { open: boolean; onOpen(open: boolean): void } }
 
 function Form({ editor, ctx, shown, onOpenCode, notes }: FormProps) {
   switch (shown.is) {
     case "step": return <StepForm editor={editor} ctx={ctx} step={shown.step} onOpenCode={onOpenCode} notes={notes} />;
-    case "draft": return <DraftForm editor={editor} ctx={ctx} draft={shown.draft} entry={shown.entry} />;
+    case "draft": return <DraftForm editor={editor} ctx={ctx} draft={shown.draft} entry={shown.entry} notes={notes} />;
     case "part": return <PartForm editor={editor} ctx={ctx} part={shown.part} />;
     case "section": return <HeadingForm editor={editor} ctx={ctx} section={shown.section} />;
     case "several": return <Several editor={editor} ctx={ctx} ids={shown.ids} />;

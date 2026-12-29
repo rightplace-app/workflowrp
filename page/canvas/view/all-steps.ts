@@ -1,0 +1,89 @@
+/** What "All steps" shows: every step there is, in groups, and the larger groups under headings. */
+import type { Catalog, CatalogStep, CatalogValue } from "../model/catalog.ts";
+import { atomKey, draftSentence } from "../model/sentence.ts";
+
+export interface StepGroup {
+  name: string;
+  icon: string;
+  /** Of a module, and not of the language itself. */
+  isModule: boolean;
+  count: number;
+  /** `name` is empty where a group needs no headings. */
+  heads: { name: string; steps: CatalogStep[] }[];
+}
+
+/** The order of the groups, and the picture of those whose first step has another one. */
+const OWN = "Your functions";
+const PICTURES: Record<string, string> = { Together: "Layers", Notes: "StickyNote", [OWN]: "Workflow" };
+
+/** The names of the steps in the order in which they stand. A step that is missing here comes under "More". */
+const HEADS: Record<string, [string, string][]> = {
+  Math: [
+    ["Calculating", "math.add math.subtract math.multiply math.divide math.mod math.pow math.sqrt"],
+    ["Rounding", "math.round math.floor math.ceil math.abs"],
+    ["Smallest and largest", "math.min math.max"],
+    ["By chance", "math.random"],
+    ["Angles and fixed numbers", "math.sin math.cos math.tan math.pi math.e"],
+  ],
+  Text: [
+    ["Joining and splitting", "string.concat string.join string.split string.repeat"],
+    ["Changing", "string.replace string.trim string.upper string.lower string.padLeft string.padRight string.reverse"],
+    ["Parts of a text", "string.substring string.slice string.charAt"],
+    ["Looking into a text", "string.contains string.startsWith string.endsWith string.length string.indexOf string.lastIndexOf string.charCodeAt"],
+  ],
+  Lists: [
+    ["New lists", "array.create array.range array.concat"],
+    ["Adding and changing", "array.push array.unshift array.set"],
+    ["Taking out", "array.get array.first array.last array.slice"],
+    ["The whole list", "array.sort array.reverse array.unique array.flatten array.join array.keys array.values"],
+    ["Looking into a list", "array.length array.contains array.indexOf"],
+  ],
+  "JSON and objects": [
+    ["Objects", "object.keys object.values object.entries object.keyLength object.merge object.clone"],
+    ["JSON", "json.parse json.stringify json.isValid"],
+  ],
+  Time: [
+    ["Now", "time.now time.timestamp"],
+    ["Counting days", "time.addDays time.diffDays"],
+    ["Text and dates", "time.format"],
+    ["Waiting", "time.sleep"],
+  ],
+};
+
+function headsOf(group: string, steps: CatalogStep[]): StepGroup["heads"] {
+  if (!HEADS[group]) return [{ name: "", steps }];
+  const left = new Map(steps.map((step) => [step.id, step]));
+  const heads = HEADS[group].map(([name, ids]) => ({ name, steps: ids.split(" ").flatMap((id) => {
+    const step = left.get(id);
+    left.delete(id);
+    return step ?? [];
+  }) }));
+  return [...heads, { name: "More", steps: [...left.values()] }].filter((head) => head.steps.length > 0);
+}
+
+/** The steps of the language, then your own functions, then the modules. A second name for a step is found by typing it, and is not listed. */
+export function stepGroups({ steps }: Catalog): StepGroup[] {
+  const groups = new Map<string, CatalogStep[]>();
+  for (const step of steps) if (!step.sameAs) groups.set(step.group, [...(groups.get(step.group) ?? []), step]);
+  const rank = ({ module }: CatalogStep): number => (module === "core" ? 0 : module === "own" ? 1 : 2);
+  return [...groups].sort(([, a], [, b]) => rank(a[0]) - rank(b[0])).map(([name, some]) => ({
+    name, icon: PICTURES[name] ?? some[0].icon, isModule: rank(some[0]) === 2, count: some.length, heads: headsOf(name, some),
+  }));
+}
+
+export const stepsIn = (group: StepGroup): CatalogStep[] => group.heads.flatMap((head) => head.steps);
+
+/** The values of the example of a step, by their keys; `null` when it has none. */
+export function exampleOf(step: CatalogStep): Record<string, string> | null {
+  const values = step.values.filter((value) => value.example !== undefined && (value.required || value.offered));
+  return values.length > 0 ? Object.fromEntries(values.map((value) => [value.key, value.example!])) : null;
+}
+
+/** The values of a step as its sentence names them and in the order of the sentence, then those it does not show. */
+export function valuesOf(step: CatalogStep): (Pick<CatalogValue, "key" | "help" | "required"> & { name: string })[] {
+  const gaps = draftSentence(step, {}).atoms.filter((atom) => atom.t === "g");
+  const at = ({ key }: CatalogValue): number => gaps.findIndex((gap) => gap.key === key || gap.key === atomKey(step, key));
+  const small = (label: string): string => (/^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label);
+  return step.values.map((value) => ({ value, at: at(value) })).sort((a, b) => (a.at < 0 ? Infinity : a.at) - (b.at < 0 ? Infinity : b.at) || 0)
+    .map(({ value: { key, label, help, required }, at: index }) => ({ key, help, required, name: gaps[index]?.s ?? small(label) }));
+}

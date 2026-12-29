@@ -44,6 +44,8 @@ export interface Preview {
 export interface Drafts {
   /** Puts a value into an unfinished step, and the step into the script when it was the last one. Why it could not, or `null`. */
   fill(id: string, key: string, text: string | null): string | null;
+  /** The card for the step that comes next: below this one, or in it when it is a block with nothing in it yet. */
+  openBelow(id: string): boolean;
 }
 
 export interface TypingActions {
@@ -198,6 +200,10 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
 
   const begin = (at: ValueAt, where: "card" | "panel"): boolean => {
     made = null;
+    const draft = core.state().unfinished.find((one) => one.id === at.step);
+    // Steps that were put into it are its steps already, and nothing else was meant to come.
+    if (draft) filling = draft.around.length === 0 ? draft.id : null;
+    else if (filling !== null && core.idNow(filling) !== at.step) filling = null;
     const desk = core.desk();
     const held = heldAt(desk, at);
     const statement = statementOf(desk, at);
@@ -246,11 +252,17 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
     if (text.trim() !== "") core.say(`The new step is not written yet. It is there again when the same place is pressed: ${text.trim()}`);
   };
 
-  const goOn = (typing: Typing, then: Then, next?: ValueAt | null): void => {
+  /** The new step that is just being filled in, also when its last value has put it into the script already. */
+  let filling: string | null = null;
+
+  const goOn = (typing: Typing, then: Then, next?: ValueAt | null, isRefused = false): void => {
     const at = { ...typing.at, step: core.idNow(typing.at.step) };
     const to = next !== undefined ? next : then === "stay" ? null : isTab(then) ? nextField(core.desk(), at, typing.where, then === "back" ? -1 : 1) : nextGap(core.desk(), at.step, at.key);
     core.set({ typing: null });
-    if (to) begin({ ...to, step: core.idNow(to.step) }, typing.where);
+    if (to) return void begin({ ...to, step: core.idNow(to.step) }, typing.where);
+    // Behind the last value of a new step comes the next step. A new function has opened its own card.
+    const isNew = filling !== null && core.idNow(filling) === at.step;
+    if (then === "next" && typing.where === "card" && isNew && !isRefused && !core.state().adding) drafts.openBelow(at.step);
   };
 
   /** Where a field stands now that the value at this place was taken away: all behind it moved up by one. */
@@ -285,6 +297,7 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       depart();
       if (core.isLocked()) return false;
       const place = { ...at, step: core.idNow(at.step) };
+      filling = null;
       const isOpen = begin(place, where);
       if (isOpen && isNew) made = { at: place, done: core.lastDone() };
       return isOpen;
@@ -320,7 +333,9 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       const held = heldAt(core.desk(), typing.at);
       if (!held) return false;
       let choice: Choice | undefined;
-      const row = typeof what === "number" ? rows[what] : what === undefined && (!typing.fresh || typing.row !== firstRow(core.desk(), typing, rows)) ? rows[typing.row] : undefined;
+      // A row that is only found marked is taken where nothing stands yet. "Tab" goes on without it.
+      const isMeant = !typing.fresh || typing.row !== firstRow(core.desk(), typing, rows) || (held.text === "" && !isTab(then));
+      const row = typeof what === "number" ? rows[what] : what === undefined && isMeant ? rows[typing.row] : undefined;
       if (typeof what === "number" && !row) return false;
       if (row) choice = { text: row.text, how: row.kind === "rename" ? "rename" : row.kind === "here" || row.kind === "keep" ? "here" : "value" };
       else if (typeof what === "string" && !held.plain && !isNamePlace(held)) choice = { text: what, how: "value" };
@@ -339,7 +354,7 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
         return false;
       }
       // Enter in a field nobody touched only closes it.
-      goOn(typing, now.fresh && !choice && then === "gap" ? "stay" : then, before !== undefined && valuesOf(typing.at) < count ? movedUp(typing.at, before) : seen);
+      goOn(typing, now.fresh && !choice && then === "gap" ? "stay" : then, before !== undefined && valuesOf(typing.at) < count ? movedUp(typing.at, before) : seen, outcome === "unsaved");
       return outcome !== "unsaved";
     },
 

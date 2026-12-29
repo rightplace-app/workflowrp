@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { open } from "../state/testing.ts";
-import { idAtLine, linesOfIds } from "./code-lines.ts";
+import { idAtLine, linesOfIds, rangeOf, spotOf, valueAtSpot } from "./code-lines.ts";
 
 const SCRIPT = `# A note
 log 1
@@ -35,4 +35,26 @@ test("the lines of a step have its note, those of a function only its head", () 
   const { script } = at.editor.get();
   assert.deepEqual(linesOfIds(script, [at.id("def greet"), at.id("log 1"), at.id("if $a")]), [{ from: 1, to: 2 }, { from: 4, to: 7 }, { from: 8, to: 8 }]);
   assert.deepEqual(linesOfIds(script, ["gone", "main"]), []);
+});
+
+test("the value at a place of the code: a whole value, one side of a condition, one item of a list, a name", () => {
+  const text = 'log "a" $b\nif $a == "x"\n  math.add 1 [$c, 22] into $sum\nendif\nset $text as 1\n';
+  const { script } = open(text).editor.get();
+  const said = (words: string, more = 0) => {
+    const span = valueAtSpot(script, spotOf(script, text.indexOf(words) + more));
+    return span && text.slice(span.from, span.to);
+  };
+  assert.deepEqual([said("log"), said('"a"'), said("$b", 2)], [null, '"a"', "$b"]);
+  assert.deepEqual([said("$a =="), said('"x"', 1), said("== ", 1)], ["$a", '"x"', '$a == "x"']);
+  assert.deepEqual([said("$c"), said("22", 1), said("[$c"), said("$sum", 3)], ["$c", "22", "[$c, 22]", "$sum"]);
+  assert.deepEqual([said("endif"), said("$text", 1)], [null, "$text"]);
+});
+
+test("a frame goes around a value on one line, and around none that goes over several", () => {
+  const { script } = open("log 1\n  log $a\nlog [1,\n2]\n").editor.get();
+  const at = script.text.indexOf("$a");
+  assert.deepEqual(rangeOf(script, { from: at, to: at + 2 }), { from: { line: 2, column: 7 }, to: { line: 2, column: 9 } });
+  assert.deepEqual(spotOf(script, 0), { line: 1, column: 1 });
+  assert.equal(rangeOf(script, { from: at, to: script.text.length }), null);
+  assert.equal(rangeOf(script, { from: at, to: at }), null);
 });

@@ -3,14 +3,15 @@ import { Button, useConfirm, useToast } from "@rightplace/ui";
 import {
   getAppletUiState, setAppletUiState, useAppletQuery, useSidebarHost, type AppletCtx, type SidebarAction, type SidebarHostMenuItem,
 } from "@rightplace/applet-sdk/v2";
-import { Pencil, Plus, Trash2 } from "lucide-react";
+import { Copy, Pencil, Plus, SquareFunction, Trash2, Zap } from "lucide-react";
 import { api, messageOf, type Api, type WorkflowRow } from "./api.js";
 import { DetailsModal, type Details } from "./components/DetailsModal.js";
 import { WorkflowMenu } from "./components/WorkflowMenu.js";
+import type { NewPart } from "./components/WorkflowEditor.js";
 import { WorkflowSkeleton, WorkflowView } from "./components/WorkflowView.js";
 import { setParts, setWorkflows, type CanvasViews } from "./lib/canvas-views.js";
 import { useCanvasViews } from "./lib/use-canvas-views.js";
-import { copyWorkflowContext, placeOf } from "./lib/copy-context.js";
+import { copyWorkflowContext, placeOf, type ChosenSteps } from "./lib/copy-context.js";
 import { CopyContextIcon } from "./lib/CopyContextIcon.js";
 import { useEditorView } from "./lib/use-editor-view.js";
 import { useRunner } from "./lib/use-runner.js";
@@ -36,6 +37,8 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
   const [naming, setNaming] = useState<"new" | WorkflowRow | null>(null);
   /** The part of the open workflow that is shown. */
   const [part, setPart] = useState(MAIN.id);
+  /** A function or event the menu of a workflow asked for. The editor of that workflow makes it, as soon as it is there. */
+  const [newPart, setNewPart] = useState<{ workflow: string; kind: NewPart } | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   const { parts, keepParts } = useParts(methods, rows, expanded, openId ?? null, views);
   /** A click on a workflow's row also turns it open or closed; the one that opened it leaves it open. */
@@ -79,6 +82,21 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
     setOpenId(made.id);
     setNaming(null);
   };
+  const begin = (row: WorkflowRow, kind: NewPart) => {
+    open(row.id);
+    setNewPart({ workflow: row.id, kind });
+  };
+  const duplicate = async (row: WorkflowRow) => {
+    try {
+      // The copy has what is typed now, not what was saved a moment ago.
+      if (row.id === openId) await flushOpen.current?.();
+      const made = await methods.duplicate(row.id);
+      justMade.current = made.id;
+      setOpenId(made.id);
+    } catch (failed) {
+      toast({ title: "Not copied", message: messageOf(failed), severity: "error" });
+    }
+  };
   const change = async (row: WorkflowRow, details: Details) => {
     if (row.id === openId) await flushOpen.current?.();
     if (details.name !== row.name || details.description !== row.description) await methods.update(row.id, details);
@@ -102,9 +120,9 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
       toast({ title: "Not deleted", message: messageOf(failed), severity: "error" });
     }
   };
-  const copyContext = async (row: WorkflowRow) => {
+  const copyContext = async (row: WorkflowRow, steps?: ChosenSteps) => {
     try {
-      const why = await copyWorkflowContext(ctx, row);
+      const why = await copyWorkflowContext(ctx, row, steps);
       if (why === null) toast({ title: "Context copied", message: "Paste it into your agent's chat.", severity: "success" });
       else toast({ title: "Copied without an rpid", message: why, severity: "warning" });
     } catch (failed) {
@@ -112,10 +130,14 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
     }
   };
   const menuOf = (row: WorkflowRow): SidebarHostMenuItem[] => [
-    { label: "Copy context", icon: CopyContextIcon, onAction: () => void copyContext(row) },
+    { label: "New function", icon: SquareFunction, onAction: () => begin(row, "function") },
+    { label: "New event", icon: Zap, onAction: () => begin(row, "event") },
     { separator: true },
     { label: "Name and description", icon: Pencil, onAction: () => setNaming(row) },
-    { label: "Delete", icon: Trash2, danger: true, onAction: () => void remove(row) },
+    { label: "Duplicate", icon: Copy, onAction: () => void duplicate(row) },
+    { separator: true },
+    { label: "Copy context", icon: CopyContextIcon, onAction: () => void copyContext(row) },
+    { label: "Delete …", icon: Trash2, danger: true, onAction: () => void remove(row) },
   ];
 
   const features = ctx.sdk.workspaces?.capabilities?.sidebarFeatures ?? NO_FEATURES;
@@ -157,8 +179,7 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
           resourceId={ctx.resourceId}
           onOpen={open}
           onNew={() => setNaming("new")}
-          onDetails={setNaming}
-          onDelete={(row) => void remove(row)}
+          menuOf={menuOf}
         />
       )}
       <main className="page-workflow__main">
@@ -176,9 +197,11 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
             onPart={setPart}
             onParts={keepParts}
             flushRef={flushOpen}
-            onCopyContext={(row) => void copyContext(row)}
+            onCopyContext={(row, steps) => void copyContext(row, steps)}
             onDetails={setNaming}
             runner={runner}
+            newPart={newPart?.workflow === openId ? newPart.kind : null}
+            onNewPart={() => setNewPart(null)}
           />
         ) : !rows && error ? (
           <p className="page-workflow__message" role="alert">The workflows could not be read: {messageOf(error)}</p>
