@@ -800,6 +800,11 @@ test("back to the version from before the line that is typed now, and it says wh
   other.receive(lines("log 2"), "elsewhere");
   other.receive(lines("if $a", "  log 2"), "elsewhere");
   assert.deepEqual([other.versionBefore()?.text, other.versionBefore()?.others], [lines("log 2"), true]);
+  // It could not be read from the start. Somebody else repaired it, and broke it again.
+  const late = open(["if $a", "  log 1"]).editor;
+  late.receive(lines("log 2"), "elsewhere");
+  late.receive(lines("if $a", "  log 2"), "elsewhere");
+  assert.deepEqual([late.versionBefore()?.text, late.versionBefore()?.others], [lines("log 2"), true]);
 });
 
 test("the steps that are taken out of a block are chosen, so that one goes on with them", () => {

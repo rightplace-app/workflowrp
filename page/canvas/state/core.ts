@@ -502,7 +502,8 @@ export function createCore(options: CoreOptions): Core {
     const entry = history.past[at] as Entry | undefined;
     // While a line is typed in the code it can be read for a moment again and again, half as it is. One goes back to where it was not begun.
     const text = entry?.by === "code" ? entry.before.memo.text : good.script.text;
-    return { text, until: good.until, others: at >= 0 && history.past.slice(at).some(({ by }) => by === "elsewhere") };
+    // Several changes by somebody else are one entry. It may have begun with a script that could not be read, been right for a moment, and be broken again: then no entry begins with a good one.
+    return { text, until: good.until, others: history.past.slice(Math.max(at, 0)).some(({ by }) => by === "elsewhere") };
   };
 
   return {
