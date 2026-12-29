@@ -1,8 +1,9 @@
 /** The form of the first card: of the workflow itself, of a function and of an event. */
 import { useState } from "react";
+import { reachedIn } from "../../layout/order.ts";
 import { usesOfPart } from "../../model/edit.ts";
 import { inputsOf } from "../../model/names.ts";
-import { countSteps, walk } from "../../model/read.ts";
+import { countSteps } from "../../model/read.ts";
 import { problemsOfPart } from "../../model/problems.ts";
 import type { Ctx } from "../../model/sentence.ts";
 import type { Part } from "../../model/types.ts";
@@ -109,8 +110,7 @@ const ENDS = 4;
 
 /** The steps with which it ends early or at its last line, and what the step that calls it gets there. */
 function GivesBack({ editor, ctx, part }: { editor: CanvasEditor; ctx: Ctx; part: Part }) {
-  const ends: string[] = [];
-  walk(part, (step) => void (step.kind === "return" && ends.push(step.id)));
+  const ends = reachedIn(part.list, "return").map((step) => step.id);
   if (ends.length === 0) return null;
   return (
     <Section title="Gives back">

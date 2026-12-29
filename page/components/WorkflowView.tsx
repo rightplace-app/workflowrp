@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, type MouseEvent, type ReactNode, type RefObject } from "react";
 import { Button } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import type { Api, WorkflowRow } from "../api.js";
@@ -73,7 +73,7 @@ export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange
       {draft.missing ? (
         <Notice key="missing" says="This workflow was deleted elsewhere. What you see here is not on the disk any more.">
           <Button variant="outline" onClick={() => onCopyText(scriptRef.current?.() ?? shown.script)}>Copy the script</Button>
-          <Button variant="outline" onClick={onClose}>Close</Button>
+          <Button variant="outline" onClick={() => (onClose(), focusWork())}>Close</Button>
         </Notice>
       ) : draft.conflict ? (
         <Notice key="conflict" says="This script was changed elsewhere while you were editing it.">
@@ -89,7 +89,8 @@ export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange
           <Button variant="outline" onClick={() => (draft.again(), focusWork())}>Try again</Button>
         </Notice>
       )}
-      <div className="comp-workflow-view__editor" onBlur={() => void flush()}>
+      {/* Saving takes "Not saved" away for a moment. Its button would be gone before it is pressed. */}
+      <div className="comp-workflow-view__editor" onBlur={({ relatedTarget }) => void (relatedTarget?.closest(NOTICE) || flush())}>
         <WorkflowEditor
           ctx={ctx}
           id={id}
@@ -126,6 +127,8 @@ export function WorkflowSkeleton() {
   );
 }
 
+const NOTICE = ".comp-workflow-view__notice";
+
 /** The line above the editor. "Try again" only takes it away when the answer is there, and it has the keys until then. */
 function Notice({ says, children }: { says: string; children: ReactNode }) {
   const line = useRef<HTMLDivElement>(null);
@@ -135,5 +138,7 @@ function Notice({ says, children }: { says: string; children: ReactNode }) {
       if (element?.contains(document.activeElement)) focusWork();
     };
   }, []);
-  return <div ref={line} className="comp-workflow-view__notice" role="alert"><span>{says}</span>{children}</div>;
+  // A press on a button leaves the keys where they are. In WebKit the button would not get them, and nothing would have them.
+  const stay = (event: MouseEvent) => void ((event.target as Element).closest("button") && event.preventDefault());
+  return <div ref={line} className="comp-workflow-view__notice" role="alert" onMouseDown={stay}><span>{says}</span>{children}</div>;
 }

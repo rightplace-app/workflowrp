@@ -29,6 +29,12 @@ const LIST = 304;
 
 const onScreen = ({ x, y, zoom }: Camera, area: Area): Area => ({ x: area.x * zoom + x, y: area.y * zoom + y, w: area.w * zoom, h: area.h * zoom });
 
+/** The list of a field goes out of sight with it. It is kept, for the keys still go through it. */
+function Beside({ field, window, children }: { field: Area; window: Size; children: ReactNode }) {
+  const isSeen = field.x < window.w && field.x + field.w > 0 && field.y < window.h && field.y + field.h > 0;
+  return <div style={isSeen ? undefined : { visibility: "hidden" }}>{children}</div>;
+}
+
 export function Over(props: OverProps) {
   const { editor } = useDesk();
   const at = useEditorValue(editor, ({ typing }) => (typing?.where === "card" ? typing.at : null));
@@ -61,7 +67,7 @@ function TypingOver({ layout, ctx, camera, window, at }: OverProps & { at: Value
     // Beside a block, and not over its first steps, when there is room on one side of it.
     const block = box.kind === "frame" ? onScreen(now, { x: box.x, y: box.y + spot.y - 6, w: box.w, h: 34 }) : null;
     const isBeside = block !== null && Math.max(window.w - block.x - block.w, block.x) >= LIST + 20;
-    return <ValueList editor={editor} ctx={ctx} anchor={isBeside ? block : field} bounds={window} beside={isBeside} gap={5} />;
+    return <Beside field={field} window={window}><ValueList editor={editor} ctx={ctx} anchor={isBeside ? block : field} bounds={window} beside={isBeside} gap={5} /></Beside>;
   }
   // The card does not show this value, for example the title of a step that has none yet: a field of its own, below the words.
   const box = layout.boxOf(at.step);
@@ -73,7 +79,7 @@ function TypingOver({ layout, ctx, camera, window, at }: OverProps & { at: Value
       <div className="wf-loose" style={{ left: x, top: y, width: wide }}>
         <ValueInput editor={editor} ctx={ctx} at={at} where="card" />
       </div>
-      <ValueList editor={editor} ctx={ctx} anchor={{ x, y, w: wide, h: 36 }} bounds={window} />
+      <Beside field={{ x, y, w: wide, h: 36 }} window={window}><ValueList editor={editor} ctx={ctx} anchor={{ x, y, w: wide, h: 36 }} bounds={window} /></Beside>
     </>
   );
 }
@@ -90,6 +96,8 @@ function AddingOver({ layout, ctx, camera, window }: OverProps) {
   const box = layout.boxes.find((one) => one.kind === "write");
   // In an empty workflow there is nothing below the card that the list could hide.
   const isFirst = layout.boxes.length === 2;
-  return box ? <AddList editor={editor} ctx={ctx} anchor={onScreen(now, box)} bounds={window} below={isFirst} /> : null;
+  if (!box) return null;
+  const card = onScreen(now, box);
+  return <Beside field={card} window={window}><AddList editor={editor} ctx={ctx} anchor={card} bounds={window} below={isFirst} /></Beside>;
 }
 

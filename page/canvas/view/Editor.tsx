@@ -325,7 +325,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
           </div>
         )}
         {fit.panel && (run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} />
-          : lock ? <ProblemPanel editor={editor} script={script} missing={missing} onOpenCode={openInCode} onClose={() => setAside(lock.text)} onCopyContext={copyWhole} />
+          : lock ? <ProblemPanel editor={editor} script={script} missing={missing} onOpenCode={openInCode} onClose={() => (setAside(lock.text), focusWork())} onCopyContext={copyWhole} />
           : <Panel editor={editor} ctx={ctx} onOpenCode={openInCode} above={failedHere} offers={offers} />)}
       </div>
       <Told editor={editor} also={also} />

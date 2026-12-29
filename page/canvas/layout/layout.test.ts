@@ -3,6 +3,7 @@ import { test } from "node:test";
 import type { Item } from "../model/types.ts";
 import { check, ctxOf, draftAt, draw, told } from "./layout-testing.ts";
 import { fixesOf, layoutPart, plainMeasure } from "./layout.ts";
+import { reachedIn } from "./order.ts";
 import type { Box, Gap, Layout } from "./types.ts";
 
 type Of<K extends Box["kind"]> = Extract<Box, { kind: K }>;
@@ -316,4 +317,14 @@ test("the amber line depends on the steps around a step, and a function that nev
   const own = ctx.script.parts.find((part) => part.name === "print")!;
   const drawn = layoutPart({ ctx, part: own.id, measure: plainMeasure }).boxOf(own.id);
   assert.match((drawn?.kind === "card" && drawn.fix?.text) || "", /a step "print" of its own/);
+});
+
+test("what a function gives back leaves out a return that is never reached", () => {
+  const backs = (text: string): string[] => {
+    const { script } = ctxOf(text);
+    return reachedIn(script.parts.find((part) => part.kind === "def")!.list, "return").map(({ lines }) => script.text.slice(lines.from, lines.to).trim());
+  };
+  assert.deepEqual(backs("def f $a\nreturn $a\nlog 1\nreturn 2\nenddef"), ["return $a"]);
+  assert.deepEqual(backs("def f $a\nif $a > 1\nreturn 1\nreturn 2\nelse\nreturn 3\nendif\nreturn 4\nenddef"), ["return 1", "return 3"], "both ways end");
+  assert.deepEqual(backs("def f $a\nif $a > 1\nreturn 1\nendif\nfor $x in $a\nbreak\nreturn 2\nendfor\nreturn 3\nenddef"), ["return 1", "return 3"]);
 });

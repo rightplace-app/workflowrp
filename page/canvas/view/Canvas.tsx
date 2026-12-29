@@ -376,7 +376,20 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
     const next = id === undefined ? null : { id, word: valueAt(event.target, id) };
     if (!isSamePlace(next, pointed)) setPointed(next);
   };
-  const shown = useMemo(() => (layout ? boxesIn(layout, band.top, band.bottom) : null), [layout, band]);
+  const shown = useMemo(() => {
+    if (!layout) return null;
+    const near = boxesIn(layout, band.top, band.bottom);
+    if (!isWriting) return near;
+    // The card one writes on stays, however far one looks away: else its field is gone, and the keys with it.
+    const nearby = new Set(near.boxes);
+    return { ...near, boxes: layout.boxes.filter((box) => nearby.has(box) || isWritten(box, typingAt?.step ?? null)) };
+  }, [layout, band, isWriting, typingAt]);
+  /** Somebody looked away from the card, and types on. */
+  const onInput = () => {
+    const box = layout?.boxes.find((one) => isWritten(one, typingAt?.step ?? null));
+    const area = box && layout && (box.kind === "write" || !typingAt ? box : areaOf(layout, typingAt.step));
+    if (area && layout && size && !isSeen(camera.get(), area, size)) look(bringIn(camera.get(), area, size, paperOf(layout)));
+  };
 
   const hold = useCallback((id: string) => void (held.current = id), []);
   const openMenu = useCallback((id: string, button: Element) => {
@@ -752,7 +765,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   }, [isMapped, layout, signs]);
   return (
     <div
-      ref={root} onFocusCapture={() => void (goesTo.current = null)} onBlurCapture={(event) => void (goesTo.current = event.relatedTarget)}
+      ref={root} onInput={onInput} onFocusCapture={() => void (goesTo.current = null)} onBlurCapture={(event) => void (goesTo.current = event.relatedTarget)}
       className={["wf-canvas", locked && "wf-canvas--locked", moving.space && "wf-canvas--space", moving.moving && "wf-canvas--moving", dragging && "wf-canvas--dragging", far ? "wf-canvas--far" : isShort && "wf-canvas--short", isMapped && !far && "wf-canvas--map"].filter(Boolean).join(" ")}
     >
       <div className="wf-canvas__dots" aria-hidden="true" />
@@ -848,6 +861,10 @@ function readable(camera: Camera, size: Size, area?: Area | null): Camera {
   const at = area && isSeen(camera, area, size) ? { x: (area.x + area.w / 2) * camera.zoom + camera.x, y: area.y * camera.zoom + camera.y } : { x: size.w / 2, y: size.h / 2 };
   return zoomAt(camera, 1, at.x, at.y);
 }
+
+/** Whether it holds a field: the card for a new step, or what belongs to the step with this id. */
+const isWritten = (box: Box, step: string | null): boolean =>
+  box.kind === "write" || (step !== null && (box.id === step || (box.kind === "set" && box.rows.some((row) => row.id === step)) || (box.kind === "way" && box.step?.id === step)));
 
 const paperOf = ({ width, height }: Layout): Size => ({ w: width, h: height });
 

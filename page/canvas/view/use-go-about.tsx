@@ -6,6 +6,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import type { RunDesk } from "../../lib/run/desk.ts";
+import { CODE } from "../../lib/use-focus-back.ts";
 import { numbersOf } from "../model/names.ts";
 import type { Ctx } from "../model/sentence.ts";
 import type { CanvasEditor } from "../state/editor.ts";
@@ -58,10 +59,10 @@ export type Opened = "command" | "keys";
 
 const CANVAS = ".wf-canvas__view";
 const ROWS = ".wf-list__rows";
-/** In the order of F6. What the code editor types into has another name in each of its versions. */
+/** In the order of F6. */
 const AREAS = [
   { area: ".wf-work__canvas", focus: CANVAS }, { area: ".wf-panel", focus: ".wf-panel" }, { area: ".wf-list", focus: ROWS },
-  { area: ".wf-code", focus: ".wf-code :is(textarea, [contenteditable=true], .native-edit-context)" },
+  { area: ".wf-code", focus: CODE },
 ];
 
 const isShown = (element: HTMLElement | null | undefined): element is HTMLElement => element !== null && element !== undefined && element.getClientRects().length > 0;

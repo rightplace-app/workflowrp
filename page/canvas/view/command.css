@@ -23,6 +23,7 @@
 .wf-command__group { padding: 8px 12px 3px; color: var(--muted-foreground); }
 .wf-command__none { padding: 10px 12px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wf-command__row { display: flex; align-items: center; gap: 9px; min-height: 30px; margin: 0 5px; padding: 0 8px; border-radius: 6px; white-space: nowrap; }
+.wf-command__row:has(.wf-command__why) { padding-block: 6px; }
 .wf-command__row:hover { background: var(--wf-hover); }
 .wf-command__row.is-marked { background: color-mix(in oklab, var(--ring) 24%, transparent); box-shadow: inset 0 0 0 1px var(--ring); }
 .wf-command__row > svg { flex: none; }
@@ -31,7 +32,7 @@
 .wf-command__row > .wf-command__quiet:not(.wf-command__words) { max-width: 45%; overflow: hidden; text-overflow: ellipsis; }
 .wf-command__number { flex: none; min-width: 18px; color: var(--muted-foreground); text-align: right; font-variant-numeric: tabular-nums; }
 .wf-command__words { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.wf-command__why { display: block; padding-bottom: 5px; color: var(--muted-foreground); white-space: normal; }
+.wf-command__why { display: block; color: var(--muted-foreground); white-space: normal; }
 .wf-command__words--pieces { display: flex; align-items: center; gap: 4px; }
 .wf-command__words--pieces > * { flex: none; }
 .wf-command__key { min-width: 18px; text-align: right; }

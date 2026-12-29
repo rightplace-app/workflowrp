@@ -62,6 +62,18 @@ export function endsLine(step: Step): boolean {
   return known;
 }
 
+/** The steps of this kind that can be reached. */
+export function reachedIn({ items }: { items: readonly Item[] }, kind: Step["kind"]): Step[] {
+  const found: Step[] = [];
+  for (const item of items) {
+    if (item.type !== "step") continue;
+    if (item.kind === kind) found.push(item);
+    for (const way of item.ways) found.push(...reachedIn(way.list, kind));
+    if (endsLine(item)) break;
+  }
+  return found;
+}
+
 /** Items without a card of their own. */
 export function hiddenIn(part: Part): Set<string> {
   const hidden = new Set<string>();
