@@ -140,6 +140,23 @@ fn rows_sort_newest_first() {
 }
 
 #[test]
+fn nobody_writes_over_a_version_they_have_not_read() {
+    let _files = project(DIR);
+    let ctx = ctx();
+    at(1000, &["one"]);
+    create(&ctx, json!({ "name": "First", "script": "log 1" })).unwrap();
+    // An agent writes, and the page still has the version before that.
+    let theirs = update(&ctx, json!({ "id": "one", "script": "log 2", "ifUpdatedAt": 1000 })).unwrap();
+    assert_eq!(theirs["updatedAt"], 1001, "the clock stands still, and it is another version all the same");
+    assert_eq!(code(update(&ctx, json!({ "id": "one", "script": "log 3", "ifUpdatedAt": 1000 }))), "CHANGED_SINCE");
+    assert_eq!(get(&ctx, json!({ "id": "one" })).unwrap()["script"], "log 2");
+    assert_eq!(update(&ctx, json!({ "id": "one", "script": "log 3", "ifUpdatedAt": 1001 })).unwrap()["script"], "log 3");
+    // Who does not say what they have read writes as before.
+    assert_eq!(update(&ctx, json!({ "id": "one", "script": "log 4" })).unwrap()["script"], "log 4");
+    assert_eq!(code(update(&ctx, json!({ "id": "one", "script": "log 5", "ifUpdatedAt": "1002" }))), "INVALID_PARAMS");
+}
+
+#[test]
 fn create_list_get_update_delete() {
     let (files, _) = project(DIR);
     let ctx = ctx();

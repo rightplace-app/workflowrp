@@ -2,15 +2,15 @@
  * One open workflow between the page and the disk: what is typed is saved a moment later, and what
  * somebody else writes meanwhile (an agent, another tab) is shown. Neither goes over the other without a word:
  *
- * - Nothing is saved over a version that this page has not read. When one could not be read, that is said,
+ * - Nothing is saved over a version that this page has not read. With every save goes which one it has read,
+ *   and the backend refuses it when there is another one by now. When that one can not be read, it is said,
  *   and it is tried again.
- * - When both have changed the script, the person is asked. So it is when a change came while a save of
- *   this page was on its way and went over it: what was written there is kept until the question is answered.
+ * - When both have changed the script, the person is asked.
  * - As soon as the disk says what the page shows, nothing is left to save or to ask.
  *
  * Saves and reads run one after another. Nothing here knows React, so all of it can be tested without a page.
  */
-import { isNotFound, messageOf, type Workflow } from "../api.ts";
+import { isChangedSince, isNotFound, messageOf, type Workflow } from "../api.ts";
 import { isFromTab, willSave } from "./saved-here.ts";
 
 export const SAVE_AFTER_MS = 800;
@@ -64,14 +64,15 @@ export interface DraftOptions {
   /** The Resource and the id of the workflow. */
   key: string;
   read(): Promise<Workflow>;
-  write(edit: Edit): Promise<Workflow>;
+  /** `ifUpdatedAt`: when the version that was read is not the one that is there any more, nothing is written and `isChangedSince` is thrown. */
+  write(edit: Edit, ifUpdatedAt: number): Promise<Workflow>;
   /** Runs something later, and gives a way to call it off. Only the tests have another one. */
   later?(run: () => void, ms: number): () => void;
 }
 
 /* ------------------------------------------------- what could not be saved */
 
-interface Held { pending: Edit; base: string; stored: string; error: string; /** Somebody else's script that a save of this page went over. */ lost: string | null }
+interface Held { pending: Edit; base: string; error: string }
 
 /** Edits a closed editor could not save, by Resource and workflow. */
 const held = new Map<string, Held>();
@@ -105,10 +106,8 @@ export function createDraft({ key, read, write, later = inTime }: DraftOptions):
   let sending: Edit | null = null;
   /** The stored script on which the one that is not saved was made. */
   let base = "";
-  /** The script of somebody else, while the person is asked. `lost`: a save of this page went over it. */
-  let other: { script: string; isLost: boolean } | null = null;
-  /** Read while a save was on its way: a script of somebody else, and the one it was made on. */
-  let between: { script: string; base: string } | null = null;
+  /** The script of somebody else, while the person is asked. */
+  let other: string | null = null;
   /** This was sent, and no answer came. It may be on the disk or not. */
   let unanswered: string | null = null;
   /** The disk may say something that this page has not read. */
@@ -117,9 +116,7 @@ export function createDraft({ key, read, write, later = inTime }: DraftOptions):
   let isOpen = false;
 
   let chain: Promise<void> = Promise.resolve();
-  /** Reads that run beside a save. */
-  let looking: Promise<void>[] = [];
-  /** Something was heard during a save that asks for one more look after it. */
+  /** Something was heard during a save: one looks when it is over. */
   let isHeard = false;
   let stopSaving: (() => void) | null = null;
   let stopReading: (() => void) | null = null;
@@ -164,7 +161,6 @@ export function createDraft({ key, read, write, later = inTime }: DraftOptions):
         pending = { ...kept.pending };
         base = kept.base;
         change.error = kept.error;
-        if (kept.lost !== null && next.script === kept.stored) other = { script: kept.lost, isLost: true };
       }
       change.shown = { ...next, ...pending };
     } else {
@@ -179,15 +175,7 @@ export function createDraft({ key, read, write, later = inTime }: DraftOptions):
     // It was written by this page, though nobody said so.
     if (unanswered !== null && script === unanswered) base = script;
     unanswered = null;
-    const missed = between;
-    between = null;
-    if (missed && before && script === before.script) {
-      // It was there for a moment, and then the save of this page came.
-      other = { script: missed.script, isLost: true };
-      base = missed.base;
-    } else if (other?.isLost && (!before || script === before.script)) {
-      // Nothing new. The question about what the save went over stays.
-    } else if (script === mine) {
+    if (script === mine) {
       delete pending.script;
       other = null;
     } else if (pending.script === undefined && other === null) {
@@ -195,7 +183,7 @@ export function createDraft({ key, read, write, later = inTime }: DraftOptions):
       Object.assign(change, takeOver(script, null));
     } else if (script === base) other = null;
     else {
-      other = { script, isLost: false };
+      other = script;
       pending.script = mine;
     }
     settle(change);
@@ -229,54 +217,58 @@ export function createDraft({ key, read, write, later = inTime }: DraftOptions):
       const wasHeldUp = whyUnread !== "" && state.error === whyUnread;
       if (!(await refresh())) return;
       if (wasHeldUp) settle({ error: "" });
-      if (hasPending() && !other && state.error === "") saveSoon();
+      if (hasPending() && other === null && state.error === "") saveSoon();
     });
     return chain;
   };
 
   const send = async (): Promise<void> => {
-    if (state.missing || other || !hasPending()) return;
-    // The page would go over something it has never seen.
-    if (isUnsure && !(await refresh())) return settle({ error: whyUnread });
-    if (state.missing || other || !hasPending()) return;
+    for (let times = 0; times < 3; times++) {
+      if (state.missing || other !== null || !hasPending()) return;
+      // Something is there that this page has never seen.
+      if (isUnsure && !(await refresh())) return settle({ error: whyUnread });
+      if (state.missing || other !== null || !hasPending() || (await saveOnce())) return;
+    }
+    // Somebody else writes all the time.
+    saveSoon();
+  };
+  /** One save. False when there is another version by now than the one that was read: then nothing was written. */
+  const saveOnce = async (): Promise<boolean> => {
     const patch = { ...pending };
     if (patch.name !== undefined && !patch.name.trim()) delete patch.name; // never sent empty
     pending = {};
-    if (Object.keys(patch).length === 0) return settle();
+    if (Object.keys(patch).length === 0) return settle(), true;
     const madeOn = base;
     sending = patch;
-    [looking, isHeard] = [[], false];
+    isHeard = false;
     settle();
     let error = "";
-    let isGone = false;
+    let [isGone, isLate] = [false, false];
     try {
       if (patch.script !== undefined) willSave(key, patch.script, me);
-      const saved = await write(patch);
-      await Promise.all(looking);
+      const saved = await write(patch, stored!.updatedAt);
       // The text stays as typed: only what the save decided is taken over.
       stored = patch.script === undefined ? { ...saved, script: stored!.script } : saved;
       if (patch.script !== undefined) base = patch.script;
       else if (saved.script !== stored.script) isHeard = true;
       set({ shown: { ...state.shown!, icon: saved.icon, updatedAt: saved.updatedAt } });
-      if (patch.script === undefined) between = null;
-      else if (between) between = { ...between, base: madeOn };
     } catch (failed) {
       pending = { ...patch, ...pending };
       base = madeOn;
-      between = null;
-      if (isNotFound(failed)) isGone = true;
-      else {
+      isGone = isNotFound(failed);
+      isLate = isChangedSince(failed);
+      if (!isGone) isUnsure = true;
+      if (!isGone && !isLate) {
         // It may have come there all the same. So one looks.
         unanswered = patch.script ?? null;
-        isUnsure = true;
         isHeard = true;
       }
-      error = messageOf(failed) || "The workflow could not be saved";
+      if (!isLate) error = messageOf(failed) || "The workflow could not be saved";
     }
     sending = null;
-    if (isGone) other = null;
     settle({ error, ...(isGone ? { missing: true } : {}) });
-    if (!isGone && (between || isHeard)) await refresh();
+    if (isHeard && !isGone && !isLate) await refresh();
+    return !isLate;
   };
   const flush = (): Promise<void> => {
     stopSaving?.();
@@ -301,33 +293,24 @@ export function createDraft({ key, read, write, later = inTime }: DraftOptions):
       stopReading?.();
       stopReading = null;
       void flush().then(() => {
-        if (isOpen || state.missing || !stored || (!hasPending() && !other?.isLost)) return;
-        hold(key, { pending, base, stored: stored.script, error: state.error, lost: other?.isLost ? other.script : null });
+        if (!isOpen && !state.missing && hasPending()) hold(key, { pending, base, error: state.error });
       });
     },
     heard() {
-      const patch = sending;
-      if (!patch) return void look();
-      // One can not wait for the save: by then it may have gone over what was written now.
-      looking.push(read().then((next) => {
-        if (patch.script === undefined || next.script === patch.script) isHeard ||= patch.script === undefined || FIELDS.some((field) => field !== "script" && next[field] !== willBe(field));
-        else {
-          if (next.script !== base && next.script !== stored?.script) between = { script: next.script, base };
-          isHeard = true;
-        }
-      }, () => void (isHeard = true)));
+      if (sending) isHeard = true;
+      else void look();
     },
     edit(change, seen) {
       if (!stored || !state.shown) return;
-      if (change.script !== undefined && pending.script === undefined && !other) {
+      if (change.script !== undefined && pending.script === undefined && other === null) {
         base = willBe("script")!;
-        if (seen !== undefined && seen !== state.revision) other = { script: base, isLost: false };
+        if (seen !== undefined && seen !== state.revision) other = base;
       }
       pending = { ...pending, ...change };
       // Back to what the disk says: nothing is left to save.
       if (!isUnsure) for (const field of FIELDS) if (pending[field] !== undefined && pending[field] === willBe(field)) {
         delete pending[field];
-        if (field === "script" && !other?.isLost) other = null;
+        if (field === "script") other = null;
       }
       settle({ shown: { ...state.shown, ...change }, error: "" });
       if (hasPending()) saveSoon();
@@ -340,7 +323,7 @@ export function createDraft({ key, read, write, later = inTime }: DraftOptions):
       else void look();
     },
     keepMine() {
-      if (!other || !stored || !state.shown) return;
+      if (other === null || !stored || !state.shown) return;
       other = null;
       const { script } = state.shown;
       if (script !== stored.script) [pending.script, base] = [script, stored.script];
@@ -348,12 +331,12 @@ export function createDraft({ key, read, write, later = inTime }: DraftOptions):
       void flush();
     },
     useTheirs() {
-      if (!other || !stored) return;
-      const { script } = other;
+      if (other === null || !stored) return;
+      const script = other;
       const over = base;
       other = null;
       delete pending.script;
-      // A save of this page went over it, so it has to go back to the disk.
+      // A save of this page is on its way.
       if (script !== stored.script) [pending.script, base] = [script, stored.script];
       settle({ ...takeOver(script, over), error: "" });
       void flush();

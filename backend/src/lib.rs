@@ -23,7 +23,7 @@ mod run_tests;
 #[cfg(test)]
 mod tests;
 
-use model::{check_script, clean_description, clean_name, copy_name, fail, icon_param, limit_param, object, opt_str, req_str, sort_newest_first, Icon, Meta};
+use model::{check_script, clean_description, clean_name, copy_name, fail, icon_param, limit_param, object, opt_str, opt_time, req_str, sort_newest_first, Icon, Meta};
 use rp_applet_guest::{Ctx, MethodError};
 use run::{runner_status, send_to_runner, start_runner, stop_runner};
 use serde_json::{json, Map, Value};
@@ -157,8 +157,12 @@ fn update(ctx: &Ctx, params: Value) -> R {
     if name.is_none() && description.is_none() && icon.is_none() && script.is_none() {
         return Err(fail("NOTHING_TO_UPDATE", "give at least one of name, description, icon, script"));
     }
+    let if_updated_at = opt_time(&params, "ifUpdatedAt")?;
     let folder = folder_of(ctx, &params)?;
     let mut meta = store::read_meta(ctx, &folder, &id)?;
+    if if_updated_at.is_some_and(|at| at != meta.updated_at) {
+        return Err(fail("CHANGED_SINCE", "the workflow was changed since it was read: read it again and make the change in that"));
+    }
     if let Some(name) = name {
         meta.name = name;
     }
@@ -168,8 +172,8 @@ fn update(ctx: &Ctx, params: Value) -> R {
     if let Some(icon) = icon {
         meta.icon = icon;
     }
-    // Never earlier than the stored time, so the order does not go back.
-    meta.updated_at = now().max(meta.updated_at);
+    // Always later than the stored time: so the order does not go back, and two versions never have the same one.
+    meta.updated_at = now().max(meta.updated_at + 1);
     let script = match script {
         Some(script) => {
             store::write_script(ctx, &folder, &id, &script)?;

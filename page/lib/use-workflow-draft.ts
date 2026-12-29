@@ -13,7 +13,7 @@ export const draftKey = (ctx: AppletCtx, id: string): string => `${ctx.resourceI
 export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): WorkflowDraft {
   const now = useRef(methods);
   now.current = methods;
-  const [draft] = useState(() => createDraft({ key: draftKey(ctx, id), read: () => now.current.get(id), write: (edit) => now.current.update(id, edit) }));
+  const [draft] = useState(() => createDraft({ key: draftKey(ctx, id), read: () => now.current.get(id), write: (edit, ifUpdatedAt) => now.current.update(id, edit, ifUpdatedAt) }));
   const state = useSyncExternalStore(draft.subscribe, draft.get);
 
   useEffect(() => {

@@ -144,6 +144,14 @@ pub fn opt_str(map: &Map<String, Value>, key: &str) -> Result<Option<String>, Me
     }
 }
 
+/// Absent or `null` is `None`.
+pub fn opt_time(map: &Map<String, Value>, key: &str) -> Result<Option<u64>, MethodError> {
+    match map.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(value) => value.as_u64().map(Some).ok_or_else(|| fail("INVALID_PARAMS", format!("{key} must be a time in milliseconds"))),
+    }
+}
+
 /// One line, trimmed, 1 to 120 characters.
 pub fn clean_name(name: &str) -> Result<String, MethodError> {
     let name = name.split_whitespace().collect::<Vec<_>>().join(" ");

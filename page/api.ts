@@ -31,7 +31,8 @@ export function api(ctx: AppletCtx) {
     list: async () => (await call<{ workflows: WorkflowRow[] }>("list")).workflows,
     get: (id: string) => call<Workflow>("get", { id }),
     create: (input: WorkflowPatch) => call<Workflow>("create", input),
-    update: (id: string, patch: WorkflowPatch) => call<Workflow>("update", { id, ...patch }),
+    /** `ifUpdatedAt`: only when the version that was read is still the one that is there, else the answer is `isChangedSince`. */
+    update: (id: string, patch: WorkflowPatch, ifUpdatedAt?: number) => call<Workflow>("update", { id, ...patch, ...(ifUpdatedAt === undefined ? {} : { ifUpdatedAt }) }),
     duplicate: (id: string) => call<Workflow>("duplicate", { id }),
     remove: (id: string) => call<{ deleted: true; id: string }>("delete", { id }),
   };
@@ -45,3 +46,7 @@ export const messageOf = (error: unknown): string =>
 /** Whether a call failed because the workflow is gone. */
 export const isNotFound = (error: unknown): boolean =>
   (error as { code?: unknown } | null)?.code === "NOT_FOUND" || /\bNOT_FOUND\b|no workflow with this id/.test(messageOf(error));
+
+/** Whether nothing was written because somebody else has written since. */
+export const isChangedSince = (error: unknown): boolean =>
+  (error as { code?: unknown } | null)?.code === "CHANGED_SINCE" || /\bCHANGED_SINCE\b|changed since it was read/.test(messageOf(error));

@@ -436,6 +436,11 @@
           "script": {
             "type": "string",
             "description": "The RobinPath script, at most 1 MiB."
+          },
+          "ifUpdatedAt": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "The updatedAt of the version you have read. When there is another one by now, nothing is written and the answer is CHANGED_SINCE."
           }
         },
         "required": [

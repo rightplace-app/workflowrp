@@ -6,6 +6,7 @@ import { createDraft, isHeld, SAVE_AFTER_MS, type Draft, type Edit } from "./dra
 const tick = async (): Promise<void> => {
   for (let i = 0; i < 30; i++) await Promise.resolve();
 };
+const CHANGED_SINCE = Object.assign(new Error("the workflow was changed since it was read"), { code: "CHANGED_SINCE" });
 const NOT_FOUND = Object.assign(new Error("no workflow with this id"), { code: "NOT_FOUND" });
 
 /** A disk with one workflow, a clock that only moves when it is told to, and pages that look at it. */
@@ -13,19 +14,22 @@ function world(script = "one\n", key = `r/${Math.random()}`) {
   let row: Workflow | null = { id: "w", name: "W", description: "", icon: null, createdAt: 1, updatedAt: 1, script };
   const waiting: { run: () => void; ms: number }[] = [];
   const heard = new Set<Draft>();
+  /** These pages are not told that something has changed. */
+  const deaf = new Set<Draft>();
   const wrong = { read: 0, write: 0, isAnswerLost: false };
   let gate: Promise<void> | null = null;
   const writes: Edit[] = [];
   const put = (edit: Edit): Workflow => {
     if (!row) throw NOT_FOUND;
     row = { ...row, ...edit, updatedAt: row.updatedAt + 1 };
-    for (const draft of heard) draft.heard();
+    for (const draft of heard) if (!deaf.has(draft)) draft.heard();
     return { ...row };
   };
   return {
     key,
     writes,
     wrong,
+    deaf,
     script: () => row?.script,
     row: () => row,
     /** Somebody else writes. */
@@ -49,9 +53,10 @@ function world(script = "one\n", key = `r/${Math.random()}`) {
           if (!row) throw NOT_FOUND;
           return { ...row };
         },
-        write: async (edit) => {
-          writes.push(edit);
+        write: async (edit, ifUpdatedAt) => {
           await gate;
+          if (row && row.updatedAt !== ifUpdatedAt) throw CHANGED_SINCE;
+          writes.push(edit);
           if (wrong.write > 0) {
             wrong.write--;
             if (wrong.isAnswerLost) put(edit);
@@ -105,10 +110,12 @@ test("what is typed is saved a moment later, and what somebody else writes is sh
   assert.equal(w.writes.length, 1);
 });
 
-test("a change that a save on its way goes over is asked about, and can come back", async () => {
-  for (const isMine of [true, false]) {
+test("a change that comes while a save is on its way is not written over, and asked about", async () => {
+  // Nobody may have told this page of the change yet.
+  for (const [isMine, isTold] of [[true, true], [false, true], [true, false], [false, false]]) {
     const w = world();
     const draft = await w.open();
+    if (!isTold) w.deaf.add(draft);
     draft.edit({ script: "mine\n" });
     const go = w.hold();
     void draft.flush();
@@ -117,8 +124,8 @@ test("a change that a save on its way goes over is asked about, and can come bac
     await tick();
     go();
     await tick();
-    assert.equal(w.script(), "mine\n");
-    assert.equal(draft.get().conflict, true, "the person is asked");
+    assert.deepEqual([w.script(), w.writes], ["agent\n", []], "nothing was written over it");
+    assert.deepEqual([draft.get().conflict, draft.get().error, draft.get().shown?.script], [true, "", "mine\n"], "the person is asked");
     if (isMine) draft.keepMine();
     else draft.useTheirs();
     await tick();
@@ -126,6 +133,17 @@ test("a change that a save on its way goes over is asked about, and can come bac
     assert.deepEqual([draft.get().shown?.script, draft.get().state, draft.get().conflict], [w.script(), "saved", false]);
     if (!isMine) assert.equal(draft.get().over, "one\n", "it was made on what was there before");
   }
+});
+
+test("a new name by somebody else keeps no script from being saved, and stays", async () => {
+  const w = world();
+  const draft = await w.open();
+  w.deaf.add(draft);
+  w.put({ name: "By the agent" });
+  draft.edit({ script: "mine\n" });
+  await draft.flush();
+  assert.deepEqual([w.row()?.script, w.row()?.name], ["mine\n", "By the agent"]);
+  assert.deepEqual([draft.get().state, draft.get().conflict, draft.get().shown?.name], ["saved", false, "By the agent"]);
 });
 
 test("a change that comes after a save has arrived is shown, and not asked about", async () => {
