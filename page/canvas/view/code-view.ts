@@ -38,18 +38,21 @@ export interface Mark {
   options: { isWholeLine?: true; className?: string; marginClassName?: string; inlineClassName?: string; inlineClassNameAffectsLetterSpacing?: true };
 }
 
-/** It reads like the rest of the page: the same letters, no lines between the letters, and no line that stands above the others while one scrolls. */
-export const LOOK = (code: FullCodeView) => ({
+/** Every letter is as wide as the others, so what belongs together stands below each other. The rest of the page has other letters. */
+const LETTERS = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+
+/** As calm as the rest of the page: no lines between the letters, and no line that stands above the others while one scrolls. */
+export const LOOK = {
   // Beside the canvas there is little room, and a long line would be cut off. The package says "off" itself, and only this one is stronger.
   // The rest of a long line stands exactly below its beginning.
   wordWrapOverride2: "on", wrappingStrategy: "advanced", wrappingIndent: "same",
-  fontFamily: getComputedStyle(code.getContainerDomNode()).fontFamily, lineHeight: 22, padding: { top: 10, bottom: 10 },
+  fontFamily: LETTERS, lineHeight: 22, padding: { top: 10, bottom: 10 },
   lineNumbersMinChars: 4, lineDecorationsWidth: 18, glyphMargin: false, folding: false, stickyScroll: { enabled: false },
   guides: { indentation: false, bracketPairs: false },
   renderLineHighlight: "none", occurrencesHighlight: "off", overviewRulerLanes: 0, overviewRulerBorder: false, hideCursorInOverviewRuler: true,
-});
+};
 
-/** So much wider is each space before a line. Between letters of different widths two spaces are hardly to be seen. */
+/** So much wider is each space before a line. Two spaces alone are hardly to be seen. */
 const WIDER = 4.4;
 const indentOf = (line: string): number => line.length - line.trimStart().length;
 

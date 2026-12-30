@@ -157,9 +157,10 @@ test("what a step needs and does not have is said in a few words", () => {
     ["while\nendwhile", ["cond Needs a condition"]],
     ["for $o in\nendfor", ["list Needs a list"]],
     ["think into $x\nendthink", ["text Needs a text"]],
+    ["def f $order\n  return 1\nenddef\nf", ["arg:0 Needs a value for \"order\""]],
     // Nothing is said where it is not certain, and where a value may be left out.
     ["reports.monthly", []],
-    ["def f $order\n  return 1\nenddef\nf", []],
+    ["def f $order\n  default $order 1\n  return $order\nenddef\nf", []],
     ["do\n  log 1\ncatch\n  log 2\nenddo", ["error Needs a name"]],
     ["var $x", []],
     ["return", []],

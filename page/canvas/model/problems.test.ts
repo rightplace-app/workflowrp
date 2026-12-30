@@ -110,6 +110,37 @@ test("functions that are not there where they are called, or never", () => {
   assert.deepEqual(parts(...f, "f", ...f, "f"), ["", "", ""]);
 });
 
+test("a call that does not fit what the function takes", () => {
+  const tax = (...params: string[]) => [["def tax", ...params].join(" "), "  log \"tax\"", "enddef"];
+  // An input was added: the calls stay as they were.
+  assert.deepEqual(said(...tax("$gross", "$rate"), "tax 100", "$x = tax(100)", "tax 100 rate=7", "tax rate=7"), [
+    "arg:1 | Needs a value for \"rate\"", "arg:1 | Needs a value for \"rate\"", "arg:0 | Needs a value for \"gross\"",
+  ]);
+  // One was taken away.
+  assert.deepEqual(said(...tax("$gross"), "tax 100 7"), ["arg:1 | The function \"tax\" takes only one value, so 7 is not used."]);
+  assert.deepEqual(said(...tax(), "tax 100"), ["arg:0 | The function \"tax\" takes nothing, so 100 is not used."]);
+  assert.deepEqual(said(...tax("$gross"), "tax 100 rate=7"), ["named:rate | The function \"tax\" does not take \"rate\", so this value is not used."]);
+  // In a value and in a condition.
+  assert.deepEqual(said(...tax("$gross", "$rate"), "$x = 1 + tax(100)", "if tax(100) > 5", "endif"), [
+    "value | Needs a value for \"rate\" of \"tax\"", "0:cond | Needs a value for \"rate\" of \"tax\"",
+  ]);
+  assert.equal(lineOf([{ key: "arg:0", text: "Needs a value for \"a\"" }, { key: "arg:1", text: "Needs a value for \"b\"" }]), "Needs a value for \"a\" and a value for \"b\"");
+});
+
+test("a call is right when the function can do without the value, or reads it in another way", () => {
+  const silent: string[][] = [
+    ["def f $a $b", "  default $b 3", "  log $a $b", "enddef", "f 1"],
+    ["def f $a $b", "  if $b == null", "    log $a", "  endif", "enddef", "f 1"],
+    ["def f $a $b", "  if $a > 1 and not $b", "    log $a", "  endif", "enddef", "f 1"],
+    ["def f", "  log $1 $2", "enddef", "f 1 2"],
+    ["def f $a", "  log $a $2", "enddef", "f 1 2"],
+    ["def f $a", "  log $a $args.b", "enddef", "f 1 b=2"],
+    ["def f $a", "  log $a", "enddef", "f a=1", "f($a=1)"],
+    ["def f $a", "  log $a", "enddef", "meta f \"author\" \"Kim\"", "set $who as getMeta f \"author\"", "log $who"],
+  ];
+  for (const text of silent) assert.deepEqual(told(...text), [], text.join("\n"));
+});
+
 test("an event that nobody can hear", () => {
   const on = ["on \"go\"", "  log 1", "endon"];
   assert.deepEqual(said(...on, "def f", "  emit \"go\"", "enddef", "f"), ["event | Nothing hears this: what is sent inside of a function stays in there."]);

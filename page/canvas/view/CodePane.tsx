@@ -127,7 +127,7 @@ export function CodePane({ editor, missing, runMarks = null, isAsked, goTo, onTh
     frame.current = code.createDecorationsCollection();
     code.onDidFocusEditorText(() => showsValue.current());
     code.onDidBlurEditorText(() => showsValue.current());
-    code.updateOptions(LOOK(code));
+    code.updateOptions(LOOK);
     const begins = code.getPosition();
     if (begins) setQuotes(begins.lineNumber, begins.column);
     say();

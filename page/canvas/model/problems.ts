@@ -13,7 +13,7 @@ import { callsOf } from "./edit-names.ts";
 import { readValue } from "./expr.ts";
 import { fieldsOf } from "./fields.ts";
 import { isLost } from "./last-value.ts";
-import { constBefore, kindOfCall, numbersOf } from "./names.ts";
+import { constBefore, kindOfCall, numbersOf, readsOf } from "./names.ts";
 import { runsThough } from "./off.ts";
 import { listsOf, placeOfStep, textOf, walk } from "./read.ts";
 import { stopsOf } from "./runner.ts";
@@ -21,7 +21,7 @@ import type { Stop } from "./runner.ts";
 import { calledBy, heardBy, isShut, replacedBy } from "./scopes.ts";
 import { functionOf, rangeOf } from "./sentence.ts";
 import type { Ctx } from "./sentence.ts";
-import type { Expr, Part, Script, Slot, Step } from "./types.ts";
+import type { Expr, Part, Script, Slot, Span, Step } from "./types.ts";
 import { isBuiltIn } from "./words.ts";
 
 export interface StepProblem {
@@ -43,6 +43,7 @@ export function problemsOf(step: Step, ctx: Ctx): StepProblem[] {
     ...needs,
     ...unread(step, script, needs.length > 0),
     ...calls(step, ctx),
+    ...given(step, script),
     ...events(step, script),
     ...leaving(step, script),
     ...rounds(step),
@@ -194,6 +195,79 @@ function calls(step: Step, ctx: Ctx): StepProblem[] {
     const changed = first.expr.type === "name" && first.expr.name !== "$" && kindOfCall(name, undefined) === SAME[name.includes(".") ? name.slice(0, name.indexOf(".")) : "math"];
     found.push({ key: "result", text: `${changed ? `${textOf(script, first.span)} stays as it is: the result is not kept.` : "The result is not kept."} Give it a name under "Save the result as".` });
   }
+  return found;
+}
+
+/* ------------------------------------------------- what a function is given */
+
+interface Takes {
+  /** The names its steps read, `$2` and `$args` among them. */
+  reads: Set<string>;
+  /** What it can do without: it has a value of its own for it, or asks whether it is there. */
+  spares: Set<string>;
+}
+const taken = new WeakMap<Part, Takes>();
+
+function takesOf(script: Script, part: Part): Takes {
+  const known = taken.get(part);
+  if (known) return known;
+  const takes: Takes = { reads: new Set(), spares: new Set() };
+  taken.set(part, takes);
+  /** `if $b`, `if not $b` and `if $b == null`, also as one of several conditions. */
+  const asks = (expr: Expr): void => {
+    if (expr.type === "name") takes.spares.add(expr.name);
+    else if (expr.type === "not" || expr.type === "group") childrenOf(expr).forEach(asks);
+    else if (expr.type === "binary" && (expr.op === "and" || expr.op === "or" || ((expr.op === "==" || expr.op === "!=") && [expr.left, expr.right].some((side) => side.type === "empty")))) childrenOf(expr).forEach(asks);
+  };
+  walk(part, (step) => {
+    for (const name of readsOf(script, step)) takes.reads.add(name);
+    if (step.kind === "set" && step.form === "default" && step.result) takes.spares.add(step.result.name);
+    for (const { expr } of condsOf(step)) asks(expr);
+  });
+  return takes;
+}
+
+const LONG_VALUE = 30;
+const shortOf = (text: string): string => {
+  const [line] = text.split("\n");
+  return line.length < text.length || line.length > LONG_VALUE ? `${line.slice(0, LONG_VALUE)}…` : line;
+};
+
+/**
+ * A call and its function do not fit together, as after an input was added or taken away: the calls are
+ * never changed with it. What is not given is empty in there, and what is too much is dropped, unless the
+ * function reads it as `$2` or in `$args` (robinpath-rs/spec/03-executor.md, 10.2).
+ */
+function given(step: Step, script: Script): StepProblem[] {
+  const found: StepProblem[] = [];
+  const compare = (name: string, at: number, args: readonly { key: string; span: Span }[], where: string): void => {
+    const called = isBuiltIn(name) ? null : calledBy(script, step.id, name, at);
+    if (called?.how !== "now") return;
+    const { reads, spares } = takesOf(script, called.part);
+    const takes = called.part.params.map((param) => param.name.slice(1));
+    const wordOf = (key: string): string | null => (key.startsWith("named:") ? key.slice(6).replace(/#\d+$/, "") : null);
+    const byPlace = args.filter(({ key }) => wordOf(key) === null);
+    const words = args.map(({ key }) => wordOf(key));
+    takes.forEach((word, index) => {
+      if (index < byPlace.length || words.includes(word) || spares.has(`$${word}`) || spares.has(`$${index + 1}`)) return;
+      found.push({ key: where || `arg:${index}`, text: `Needs a value for "${word}"${where ? ` of "${name}"` : ""}` });
+    });
+    const count = takes.length === 0 ? "nothing" : takes.length === 1 ? "only one value" : `only ${takes.length} values`;
+    byPlace.slice(takes.length).forEach(({ key, span }, index) => {
+      if (!reads.has(`$${takes.length + index + 1}`)) found.push({ key: where || key, text: `The function "${name}" takes ${count}, so ${shortOf(textOf(script, span))} is not used.` });
+    });
+    for (const { key } of args) {
+      const word = wordOf(key);
+      if (word && !takes.includes(word) && !reads.has("$args")) found.push({ key: where || key, text: `The function "${name}" does not take "${word}", so this value is not used.` });
+    }
+  };
+  if (step.kind === "call") compare(step.name, step.word.from, step.slots, "");
+  // A call in a value or a condition: `$net = $gross - tax($gross)`. Without brackets it may be only the name of the function, as in `meta tax "author" "Kim"`.
+  const look = (expr: Expr, where: string): void => {
+    if (expr.type === "call" && expr.brackets) compare(expr.name, expr.span.from, expr.args.map(({ span }, index) => ({ key: `arg:${index}`, span })), where);
+    childrenOf(expr).forEach((child) => look(child, where));
+  };
+  for (const slot of new Set([...step.slots, ...condsOf(step)])) look(slot.expr, keyOf(step, slot));
   return found;
 }
 
