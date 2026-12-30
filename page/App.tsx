@@ -42,7 +42,10 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
   /** A function or event the menu of a workflow asked for. The editor of that workflow makes it, as soon as it is there. */
   const [newPart, setNewPart] = useState<{ workflow: string; kind: NewPart } | null>(null);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
-  const { parts, broken, keepParts } = useParts(methods, rows, expanded, openId ?? null, views);
+  /** Rows the host lists beside the sidebar (the pointer rests on them while they are closed). */
+  const [pointed, setPointed] = useState<ReadonlySet<string>>(new Set());
+  const withParts = useMemo(() => new Set([...expanded, ...pointed]), [expanded, pointed]);
+  const { parts, broken, keepParts } = useParts(methods, rows, withParts, openId ?? null, views);
   /** A click on a workflow's row also turns it open or closed; the one that opened it leaves it open. */
   const justOpened = useRef<{ id: string; at: number } | null>(null);
   const flushOpen = useRef<(() => Promise<void>) | null>(null);
@@ -177,6 +180,8 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
         if (justOpened.current && Date.now() - justOpened.current.at < SAME_CLICK_MS) now.add(justOpened.current.id);
         justOpened.current = null;
         setExpanded(now);
+      } else if (action.type === "loadChildren" && action.blockId === LIST_BLOCK) {
+        setPointed((now) => (now.has(action.id) ? now : new Set(now).add(action.id)));
       } else if (action.type === "contextMenu" && action.blockId === LIST_BLOCK) {
         const at = action.id === null ? null : readRowId(action.id).workflow;
         const row = rows?.find((entry) => entry.id === at);
@@ -265,7 +270,7 @@ function useOpenWorkflow(ctx: AppletCtx): [string | null | undefined, (id: strin
   return [id, open];
 }
 
-/** The parts of the workflows whose rows are turned open. The open workflow's come from its editor. */
+/** The parts of the workflows whose rows show them. The open workflow's come from its editor. */
 function useParts(methods: Api, rows: WorkflowRow[] | undefined, expanded: ReadonlySet<string>, openId: string | null, views: CanvasViews | undefined) {
   const [parts, setAll] = useState<Readonly<Record<string, Part[]>>>({});
   /** The workflows whose script cannot be read, as far as this page looked into them. */
