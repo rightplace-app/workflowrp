@@ -337,14 +337,20 @@ test("nobody is there: another one is asked, or what the step has for it counts"
     await until("it is not reached", () => page.get("w")?.reached === "unknown_agent" && kept.rows() === 1);
   };
   await start();
+  them.here.add("Kai");
+  await until("Kai is asked", () => them.asked.length === 1 && page.get("w")!.reached === "sent");
   await page.askOther("w", shownOf(page), "Mina");
-  await until("Mina is asked", () => them.asked.length === 1 && page.get("w")!.reached === "sent");
+  // Too late: it is Mina's question now.
+  them.said[them.ids[0]] = "No";
+  await until("Mina is asked", () => them.asked.length === 2 && page.get("w")!.reached === "sent");
+  assert.deepEqual(them.dropped, [them.ids[0]]);
+  them.here.delete("Kai");
   // Another window sees that it is Mina now, and does not go back to Kai.
   const other = app.page(kept.keeper(), them.asker);
   await other.recall();
   assert.equal(other.get("w")!.question!.to!.agent, "Mina");
   other.close();
-  them.said[them.ids[0]] = "Yes";
+  them.said[them.ids[1]] = "Yes";
   await until("it ends", () => stateOf(page) === "done");
   assert.deepEqual(linesOf(page), ["Yes"]);
   await start();

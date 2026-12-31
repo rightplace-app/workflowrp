@@ -207,12 +207,12 @@ export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_
     live.isGuessed = isGuessed;
     // One that a closed page leaves behind goes on when it is opened again.
     if (state !== "waiting" && !isClosed) letGo(live);
-    if (state !== "waiting" && asked?.to && !isClosed) takeBack(live, asked.askedAt);
+    if (state !== "waiting" && asked?.to && !isClosed) takeBack(live.now.id, asked);
     change(live);
   };
   /** The name of one question. It is no other one's, whatever is asked later. */
-  const questionOf = (live: Live, askedAt: number): string => `${live.now.id}-${askedAt}`;
-  const takeBack = (live: Live, askedAt: number) => void asker?.drop(questionOf(live, askedAt)).catch(() => undefined);
+  const questionOf = (run: string, { askedAt, to }: Question): string => `${run}-${askedAt}${to?.turn ? `-${to.turn}` : ""}`;
+  const takeBack = (run: string, question: Question) => void asker?.drop(questionOf(run, question)).catch(() => undefined);
   /** What came to its end here, and may still be in the keeper: it is never gone on with. */
   const ended = new Set<string>();
   const letGo = (live: Live) => {
@@ -315,11 +315,11 @@ export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_
       await Promise.all(lives.map((live) => tendOne(live).catch(() => undefined)));
       if (isClosed) break;
       const waiting = lives.filter((live) => live.now.state === "waiting" && live.reached === "sent");
-      const found = waiting.length === 0 ? {} : await asker.answers(waiting.map((live) => questionOf(live, live.askedAt))).catch((): Record<string, string> => ({}));
+      const found = waiting.length === 0 ? {} : await asker.answers(waiting.map((live) => questionOf(live.now.id, live.now.question!))).catch((): Record<string, string> => ({}));
       for (const live of lives) {
         const { question } = live.now;
         if (!question?.to) continue;
-        const id = questionOf(live, question.askedAt);
+        const id = questionOf(live.now.id, question);
         const asked = { run: live.now.id, askedAt: question.askedAt };
         if (Object.hasOwn(found, id)) await answer(live.now.workflow, asked, typed(found[id], question.to.choices));
         else if (question.to.fallback !== null && clock.now() - question.askedAt >= FALLBACK_MS) await answer(live.now.workflow, asked, question.to.fallback);
@@ -331,7 +331,7 @@ export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_
   const tendOne = async (live: Live): Promise<void> => {
     const { question, workflow } = live.now;
     if (live.reached === "sent" || !question?.to) return;
-    const reached = await asker!.ask(questionOf(live, question.askedAt), workflow, question.text, question.to);
+    const reached = await asker!.ask(questionOf(live.now.id, question), workflow, question.text, question.to);
     // Meanwhile it may have been put to another one.
     if (live.now.question !== question || reached === live.reached) return;
     live.reached = reached;
@@ -582,7 +582,7 @@ export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_
         if (!isIt()) return false;
         if (!isOurs) return forgetLive(workflow, live), false;
       }
-      if (live.now.question!.to) takeBack(live, asked.askedAt);
+      if (live.now.question!.to) takeBack(live.now.id, live.now.question!);
       goOn(live, given);
       return true;
   };
@@ -594,7 +594,8 @@ export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_
       const live = byWorkflow.get(workflow);
       const question = live?.now.question;
       if (!live || !question?.to || live.now.id !== asked.run || question.askedAt !== asked.askedAt) return;
-      live.now.question = { ...question, to: { ...question.to, agent } };
+      takeBack(live.now.id, question);
+      live.now.question = { ...question, to: { ...question.to, agent, turn: (question.to.turn ?? 0) + 1 } };
       live.reached = "asking";
       change(live);
       await live.saving;
@@ -612,7 +613,7 @@ export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_
       const dead = [...kept.open, ...kept.left.map((one) => one.record)].filter(isDead);
       for (const one of dead) {
         void keeper.drop(one.id).catch(() => undefined);
-        if (one.question.to) void asker?.drop(`${one.id}-${one.question.askedAt}`).catch(() => undefined);
+        if (one.question.to) takeBack(one.id, one.question);
       }
       const open = kept.open.filter((one) => !isDead(one));
       const left = kept.left.filter((one) => !isDead(one.record));
@@ -626,7 +627,7 @@ export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_
         const here = byWorkflow.get(one.workflow);
         // Another window put the question to another agent.
         const { question } = here?.now ?? {};
-        if (here && here.now.id === one.id && question?.to && one.question.to && question.askedAt === one.question.askedAt && question.to.agent !== one.question.to.agent) {
+        if (here && here.now.id === one.id && question?.to && one.question.to && question.askedAt === one.question.askedAt && (question.to.turn ?? 0) < (one.question.to.turn ?? 0)) {
           here.now.question = one.question;
           here.reached = "asking";
           change(here);

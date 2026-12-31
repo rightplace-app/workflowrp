@@ -15,6 +15,8 @@ export interface Asking {
   choices: unknown[] | null;
   /** What counts when no answer comes; `null` when the script has none. */
   fallback: unknown;
+  /** How often it was put to another agent. Each time it is a question of its own: a late answer of the one before counts for nothing. */
+  turn?: number;
 }
 /** How far the question to an agent is. `asking`: not known yet. `sent`: it has it. The others: it does not, and why. */
 export type Reached = "asking" | "sent" | "unknown_agent" | "not_allowed" | "off";

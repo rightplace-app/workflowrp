@@ -1120,13 +1120,17 @@
               "array",
               "null"
             ]
+          },
+          "note": {
+            "type": "string"
           }
         },
         "required": [
           "id",
           "workflow",
           "question",
-          "choices"
+          "choices",
+          "note"
         ],
         "additionalProperties": false
       },
