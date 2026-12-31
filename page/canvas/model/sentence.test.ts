@@ -281,7 +281,9 @@ test("nothing of the script is hidden: values without a place get a row", () => 
     const { step: one, said } = first(text);
     if (one.kind === "code") continue;
     const keys = [...said.atoms, ...(said.rows ?? []).map((row) => row.atom)].map((atom) => atom.key);
-    for (const { key } of one.slots) assert.ok(keys.includes(key) || said.body !== undefined, `${text}: ${key} is not shown`);
+    // The owner's picture of an "Ask" card has the prompt, who answers and the form (docs/mockups/ask-prompt). The example is in the panel.
+    const isInPanel = (key: string) => one.kind === "ask" && key === "like";
+    for (const { key } of one.slots) assert.ok(keys.includes(key) || said.body !== undefined || isInPanel(key), `${text}: ${key} is not shown`);
   }
 });
 
