@@ -1,5 +1,5 @@
 /**
- * The lines between this page and the program that runs workflows (`sidecars/robinpath-workflow/`).
+ * The lines between this page and the program that runs workflows (RightPlace's sidecar `rightplace.robinpath`).
  *
  * What the program writes comes in pieces of text, in the order it was written. A piece can end anywhere,
  * also in the middle of a line, and every open page of the Applet hears all of it: also what belongs to the

@@ -922,6 +922,56 @@
       ]
     },
     {
+      "name": "@rightplace/workflow.runnerProgram",
+      "category": "system",
+      "permission": "workflow:run",
+      "scope": "global",
+      "defaultEnabled": true,
+      "description": "For the editor's Run button: whether the program that runs workflows is on this computer. With ask, RightPlace asks the person whether to download it.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "ask": {
+            "type": "boolean",
+            "description": "True right after the person pressed the button for it."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "description": "ready, absent, downloading, failed or unavailable."
+          },
+          "part": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "While it is downloading: how much of it is here, from 0 to 1."
+          },
+          "asked": {
+            "type": "boolean",
+            "description": "RightPlace's question stands in front of the person now."
+          }
+        },
+        "required": [
+          "state",
+          "part",
+          "asked"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
       "name": "@rightplace/workflow.sendToRunner",
       "category": "system",
       "permission": "workflow:run",
@@ -1592,15 +1642,13 @@
   },
   "sidecars": [
     {
-      "id": "robinpath-workflow",
-      "source": "own",
-      "entryByTarget": {
-        "darwin-arm64": "sidecars/robinpath-workflow/darwin-arm64/rp-robinpath-host"
+      "id": "robinpath",
+      "source": "listed:rightplace.robinpath",
+      "interface": {
+        "name": "rp-script-host",
+        "version": 1
       },
-      "args": [
-        "--interface",
-        "rp-script-host:1"
-      ]
+      "minVersion": "0.2.0"
     }
   ],
   "outboundUrl": [],

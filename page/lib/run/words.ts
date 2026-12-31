@@ -109,19 +109,22 @@ export function resultWords(result: Result): { text: string; isWords: boolean } 
 }
 
 const SETTINGS = "Settings, Applets & Channels, Sidecars";
-/** Its id in applet.json, and so its name in RightPlace's Settings. */
-export const PROGRAM = "robinpath-workflow";
-export const SWITCH_ON = "Switch on";
-const OFF = `Running is switched off. Switch on ${PROGRAM} in ${SETTINGS}.`;
-const OFF_CODES = new Set(["off", "changed"]);
+/** The states of the program in which the panel gives a way to it (`panel/Get.tsx`). */
+const TO_GET = new Set(["absent", "downloading", "failed"]);
+export const GET = "Download";
+export const GET_AGAIN = "Try again";
+export const ASKED = "Choose Download in RightPlace's window. Then the workflow runs.";
+export const NOT_ASKED = `Download RobinPath in ${SETTINGS}. Then run it again.`;
+export const gettingWords = (part: number | null): string => (part === null ? "Downloading …" : `Downloading, ${Math.floor(part * 100)} %`);
 
 const WORDS: Record<string, string> = {
   too_long: "This workflow is too long to run here yet.",
-  off: OFF,
-  changed: OFF,
-  key_missing: `Running is not allowed yet. Add the key of Workflow in ${SETTINGS}, and switch on ${PROGRAM}.`,
-  // A build that is being developed has no key at all.
-  unsigned: "Workflows run only in the installed version of Workflow, not in Dev mode.",
+  absent: "RobinPath, the program that runs workflows, is not on this computer yet.",
+  downloading: "RobinPath, the program that runs workflows, is being downloaded.",
+  failed: "RobinPath, the program that runs workflows, could not be downloaded or started.",
+  not_listed: "RobinPath, the program that runs workflows, is not on RightPlace's list of sidecars yet.",
+  list_unknown: "RightPlace could not read its list of sidecars. Look at your connection and try again.",
+  incompatible: "RobinPath and this version of Workflow do not fit together. Update both.",
   unsupported_system: "Running is not available on this system yet.",
   // RightPlace shows the button for it itself, above the page of every Applet that lacks one.
   no_permission: "Workflow needs a permission before it can run. Choose Review above the page.",
@@ -146,12 +149,11 @@ const OF_SCRIPT = new Set(["syntax_error", "script_error", "fatal_error", "not_s
  * sentence can not say more than that it did not work. RightPlace has more reasons than a person can do
  * something about: `not_verified`, `storage`, …
  */
-export function problemWords({ code, message }: Problem, /** The button for it stands below. */ hasSwitch = false): { text: string; reason: string } {
-  if (hasSwitch && isSwitchedOff({ code })) return { text: "Running is switched off.", reason: "" };
+export function problemWords({ code, message }: Problem): { text: string; reason: string } {
   if (OF_SCRIPT.has(code) && message) return { text: plain(message), reason: "" };
   if (Object.hasOwn(WORDS, code)) return { text: WORDS[code], reason: "" };
   return { text: "Workflows can not run right now.", reason: (message || code).replace(/^sidecar_unavailable: /, "").replaceAll("_", " ") };
 }
 
-/** RightPlace can switch the program on right where it is missed. */
-export const isSwitchedOff = ({ code }: Pick<Problem, "code">): boolean => OFF_CODES.has(code);
+/** The program can be downloaded right where it is missed. */
+export const isToGet = ({ code }: Pick<Problem, "code">): boolean => TO_GET.has(code);

@@ -9,11 +9,12 @@ import { calmed } from "../../../lib/run/calm.ts";
 import type { RunDesk } from "../../../lib/run/desk.ts";
 import type { LogLine } from "../../../lib/run/log.ts";
 import { failedStep, hasChanged } from "../../../lib/run/marks.ts";
+import type { Program } from "../../../lib/run/program.ts";
 import type { Result } from "../../../lib/run/result.ts";
 import { isOver } from "../../../lib/run/types.ts";
 import type { Question, Run, RunState } from "../../../lib/run/types.ts";
 import {
-  APPROVE, ASK_OTHER, CHANGED, CUT_LINE, CUT_RESULT, GO_TO_STEP, hiddenWords, isSwitchedOff, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, reachedWords, REFUSE, resultWords, RUN, stateWords, SWITCH_ON, WHAT_FOLLOWS,
+  APPROVE, ASK_OTHER, CHANGED, CUT_LINE, CUT_RESULT, GO_TO_STEP, hiddenWords, isToGet, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, reachedWords, REFUSE, resultWords, RUN, stateWords, WHAT_FOLLOWS,
 } from "../../../lib/run/words.ts";
 import { inPart, numbersOf } from "../../model/names.ts";
 import type { Script } from "../../model/types.ts";
@@ -27,6 +28,7 @@ import { chunksOf } from "./chunks.ts";
 import type { Chunk } from "./chunks.ts";
 import { createFollow, STILL_MS } from "./follow.ts";
 import { escapeToCanvas, useKeptFocus } from "./kept-focus.ts";
+import { Get } from "./Get.tsx";
 import { Section } from "./Section.tsx";
 import "../panel.css";
 
@@ -42,11 +44,13 @@ export interface RunPanelProps {
   onClose(): void;
   /** The names of the agents that can be asked. */
   agents?: readonly string[];
-  /** Lets the person switch the program on in RightPlace's own window, and runs the workflow then. Left out where RightPlace has none. */
-  onSwitchOn?(): Promise<void>;
+  /** The way to the program when it is not on this computer. */
+  program?: Program;
+  /** The person asked for the run already, so it begins once the program is there. */
+  onReady?(): void;
 }
 
-export function RunPanel({ editor, desk, onStep, onLine, onClose, agents = [], onSwitchOn }: RunPanelProps) {
+export function RunPanel({ editor, desk, onStep, onLine, onClose, agents = [], program, onReady }: RunPanelProps) {
   const from = performance.now();
   const calm = useMemo(() => calmed(desk), [desk]);
   const run = useSyncExternalStore(calm.subscribe, calm.get);
@@ -80,7 +84,7 @@ export function RunPanel({ editor, desk, onStep, onLine, onClose, agents = [], o
       <div className="wf-panel__body wf-panel__body--run">
         {run.question?.to && <AgentAsked key={`${run.id} ${run.question.askedAt}`} run={run} desk={desk} agents={agents} />}
         {run.question && !run.question.to && <Asked key={`${run.id} ${run.question.askedAt}`} question={run.question} onAnswer={(yes, askedAt) => desk.answer({ run: run.id, askedAt }, yes)} />}
-        {isBad && <Wrong run={run} script={script} part={part} isOwn={desk.isOwn(run)} onStep={onStep} onLine={onLine} onSwitchOn={onSwitchOn} />}
+        {isBad && <Wrong run={run} script={script} part={part} isOwn={desk.isOwn(run)} onStep={onStep} onLine={onLine} get={program && onReady && isToGet(run.problem!) && <Get key={run.id} program={program} isComing={run.problem!.code === "downloading"} onReady={onReady} />} />}
         {about.length > 0 && <Section>{about.map((text) => <div key={text} className="wf-run-said">{text}</div>)}</Section>}
         {run.result && <LastValue key={run.id} result={run.result} />}
         {run.state !== "refused" && <Log key={`log ${run.id}`} run={run} />}
@@ -90,10 +94,9 @@ export function RunPanel({ editor, desk, onStep, onLine, onClose, agents = [], o
 }
 
 /** What went wrong and where. In the panel of the step itself `more` stands in the place of all that leads there. */
-export function Wrong({ run, script, part, isOwn, onStep, onLine, onSwitchOn, more }: { run: Run; script: Script; /** The part that is shown. */ part?: string; isOwn: boolean; onStep?(id: string): void; onLine?(line: number): void; onSwitchOn?(): Promise<void>; more?: ReactNode }) {
+export function Wrong({ run, script, part, isOwn, onStep, onLine, get, more }: { run: Run; script: Script; /** The part that is shown. */ part?: string; isOwn: boolean; onStep?(id: string): void; onLine?(line: number): void; /** The button for it. */ get?: ReactNode; more?: ReactNode }) {
   if (!run.problem) return null;
-  const canSwitch = onSwitchOn !== undefined && isSwitchedOff(run.problem);
-  const { text, reason } = problemWords(run.problem, canSwitch);
+  const { text, reason } = problemWords(run.problem);
   const { line } = run.problem;
   const step = failedStep(run, script, isOwn);
   // The line is one of the script that ran. After a change it says nothing about the step, which has moved.
@@ -103,7 +106,7 @@ export function Wrong({ run, script, part, isOwn, onStep, onLine, onSwitchOn, mo
     <Section>
       <div className="wf-run-what"><Fail /><b>{text}</b></div>
       {reason && <div className="wf-run-why">{reason}</div>}
-      {canSwitch && <SwitchOn onSwitchOn={onSwitchOn} />}
+      {get}
       {(where || more) && (
         <div className="wf-run-where">
           {where && <span>{where[0].toUpperCase() + where.slice(1)}</span>}
@@ -112,15 +115,6 @@ export function Wrong({ run, script, part, isOwn, onStep, onLine, onSwitchOn, mo
         </div>
       )}
     </Section>
-  );
-}
-
-function SwitchOn({ onSwitchOn }: { onSwitchOn(): Promise<void> }) {
-  const [isAsking, setAsking] = useState(false);
-  return (
-    <div className="wf-run-ask__buttons">
-      <Button disabled={isAsking} onClick={() => { setAsking(true); void onSwitchOn().finally(() => setAsking(false)); }}>{SWITCH_ON}</Button>
-    </div>
   );
 }
 

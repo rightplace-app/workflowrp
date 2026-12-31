@@ -1,3 +1,4 @@
+import type { ProgramState } from "./lib/run/program.ts";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 
 export interface WorkflowIcon {
@@ -39,6 +40,8 @@ export function api(ctx: AppletCtx) {
     /** `ifUpdatedAt`: only when the version that was read is still the one that is there, else the answer is `isChangedSince`. */
     update: (id: string, patch: WorkflowPatch, ifUpdatedAt?: number) => call<Workflow>("update", { id, ...patch, ...(ifUpdatedAt === undefined ? {} : { ifUpdatedAt }) }),
     duplicate: (id: string) => call<Workflow>("duplicate", { id }),
+    /** The program that runs workflows: is it on this computer? With `ask` RightPlace puts its question to the person. */
+    program: (ask: boolean) => call<ProgramState>("runnerProgram", { ask }),
     /** Refused when an agent pressed the button. */
     confirmPerson: () => call("confirmPerson"),
     agents: () => call<AgentsNow>("listAgents"),

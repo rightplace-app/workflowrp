@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Problem, Run, RunState } from "./types.ts";
-import { buttonWords, clockWords, footerWords, hiddenWords, leftOutWords, problemWords, resultWords, stateWords, toldWords, tookWords } from "./words.ts";
+import { buttonWords, clockWords, footerWords, hiddenWords, leftOutWords, problemWords, resultWords, stateWords, toldWords, tookWords, gettingWords, isToGet } from "./words.ts";
 
 const AT = new Date(2026, 5, 1, 10, 42, 7).getTime();
 const run = (state: RunState, took = 2_100): Run => ({
@@ -54,13 +54,9 @@ test("what came out", () => {
 });
 
 test("why it may not start is said without codes", () => {
-  assert.equal(words("off").text, "Running is switched off. Switch on robinpath-workflow in Settings, Applets & Channels, Sidecars.");
-  assert.equal(words("changed").text, words("off").text);
-  // With the button below, the way through Settings is not told.
-  assert.deepEqual(problemWords({ code: "off", message: "", line: 0, column: 0, step: null }, true), { text: "Running is switched off.", reason: "" });
-  assert.equal(problemWords({ code: "key_missing", message: "", line: 0, column: 0, step: null }, true).text, words("key_missing").text);
-  assert.equal(words("unsigned").text, "Workflows run only in the installed version of Workflow, not in Dev mode.");
-  assert.match(words("key_missing").text, /Settings, Applets & Channels, Sidecars/);
+  assert.equal(words("absent").text, "RobinPath, the program that runs workflows, is not on this computer yet.");
+  assert.deepEqual(["absent", "downloading", "failed", "not_listed", "memory_limit_exceeded"].map((code) => isToGet({ code })), [true, true, true, false, false]);
+  assert.deepEqual([null, 0.259, 1].map(gettingWords), ["Downloading …", "Downloading, 25 %", "Downloading, 100 %"]);
   assert.equal(words("unsupported_system").text, "Running is not available on this system yet.");
   assert.equal(words("too_long").text, "This workflow is too long to run here yet.");
   assert.equal(words("program_ended").text, "The program that runs workflows ended.");

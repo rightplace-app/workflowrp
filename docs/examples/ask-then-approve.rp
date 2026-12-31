@@ -1,0 +1,7 @@
+# Ask an agent, show its answer to a person, and go on only when they approve.
+ask "What is 12 times 8? Answer with the number, and say in a few words how you got it." from "Kai" as json like {"answer": 1, "why": "short"} into $reply
+log `Kai answered $reply.answer`
+approve "Use this answer: $reply.answer?" "Kai says: $reply.why"
+  log `Approved: $reply.answer`
+endapprove
+log "Done"

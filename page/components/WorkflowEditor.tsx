@@ -11,7 +11,6 @@ import type { ChosenSteps } from "../lib/copy-context.js";
 import { firstMode, type EditorView } from "../lib/editor-view.js";
 import { deskOf } from "../lib/run/desk.ts";
 import type { Runner } from "../lib/run/runner.ts";
-import { PROGRAM } from "../lib/run/words.ts";
 import { withTyped } from "../lib/typed-with.ts";
 import type { WorkflowDraft } from "../lib/use-workflow-draft.js";
 import { useWorkflowEditor } from "../lib/use-workflow-editor.js";
@@ -143,16 +142,6 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
       toast({ title: "Not copied", message: messageOf(failed), severity: "error" });
     }
   };
-  // An older RightPlace has no such window. Its Settings do the same.
-  const { sidecars } = ctx.sdk;
-  const switchOn = async () => {
-    try {
-      return await sidecars!.switchOn(PROGRAM);
-    } catch (failed) {
-      toast({ title: "Not switched on", message: messageOf(failed), severity: "error" });
-      return false;
-    }
-  };
   useEffect(() => {
     // The card for the first step is open from the start, so that one can type at once.
     const { script } = editor.get();
@@ -191,7 +180,7 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
         begin={{ onPaste: () => void paste(), others, onCopyFrom: (other) => void copyFrom(other) }}
         controls={controls}
         run={run}
-        onSwitchOn={sidecars && switchOn}
+        program={methods.program}
         agents={{ choices, isOn: agentsAre !== null, onChange: (isOn) => setAgents(isOn ? "list" : null), list: <AgentsList key={agentsAre} ctx={ctx} methods={methods} agents={agents} isNarrow isConnecting={agentsAre === "connect"} /> }}
       />
       <WorkflowFooter ctx={ctx} editor={editor} name={shown.name} cursor={mode === "edit" ? null : cursor} failed={draft.state === "failed" && !draft.missing && !draft.conflict ? draft.error : null} run={run} onRetry={draft.again} onRun={() => controls.current?.showRun()} onSteps={showSteps} onLine={(line) => controls.current?.openInCode(line)} />

@@ -28,15 +28,17 @@ both check against that file.
 ## Running
 
 The Run button (⌘↩, and ⌘. to stop) runs the script as the editor shows it. The work is done by a program of its own,
-`sidecars/robinpath-workflow/darwin-arm64/rp-robinpath-host`, one for all windows of the Applet. RightPlace starts it only when a
-person has switched it on: with "Switch on" in the panel of the run, which opens RightPlace's own window for it
-(`ctx.sdk.sidecars.switchOn`, needs a Core UI after 0.132.0), or in Settings, Applets & Channels, Sidecars, where it is
-called `robinpath-workflow`. That switch belongs to these exact bytes, so the
-file is never rebuilt or changed by the way.
+RobinPath, one for all windows of the Applet. RightPlace publishes it as the sidecar `rightplace.robinpath` and checks it
+at every start; its source and its packing are in `robinpath-project`, `apps/robinpath-rs/rp-robinpath-host/sidecar/`.
+`applet.json` names it (`sidecars`), and no key and no switch is needed, in Dev mode neither. The first Run on a computer
+finds it missing: the panel of the run offers "Download", RightPlace asks in its own window, and the workflow runs when it
+is there (`page/lib/run/program.ts`). It has to be on RightPlace's list of the lane before Workflow is released there.
+
+An example to try: `docs/examples/ask-then-approve.rp` asks an agent and shows its answer in an approval.
 
 | Where | What |
 |---|---|
-| `backend/src/run.rs` | Four methods for the page: start the program, write to it, ask for it, end it. They are no tools for agents |
+| `backend/src/run.rs` | Five methods for the page: whether the program is here, start it, write to it, ask for it, end it. They are no tools for agents |
 | `page/lib/run/` | The runs of this page, without a screen: what is sent, what comes back, and every word about it (`words.ts`) |
 | `page/canvas/view/panel/Run.tsx` | The run in the place of the panel: its state, the error, the last value, the log |
 
@@ -66,12 +68,11 @@ RightPlace and that a person has let in (`backend/src/agents.rs`, in a database 
 after it got a line from "Connect an agent", gets a question as a message, and answers with a tool. Only the one that was
 asked can answer, and only the person at the page lets one in.
 
-This needs the program from version 0.2.0 on, which `sidecars/robinpath-workflow/` has since Workflow 0.2.0.
+This needs the program from version 0.2.0 on.
 
 Before a release:
 
-- From 0.2.0 on a person allows new permissions (`resourceDb:*`, `notifications:send` and more), and switches the changed program on again.
-- 0.2.1 gave the program its name `robinpath-workflow` (before: `host`). A switch belongs to the name, so it is turned on once more.
+- From 0.2.0 on a person allows new permissions (`resourceDb:*`, `notifications:send` and more).
 - `minHostVersion` has to name the first version of which every RightPlace can start such a program. 1.0.0-rc.21 is not
   that one, and 0.2.0 went out with it: those built before 2026-12-28 refuse the Applet with a technical message, or install it and Run does nothing.
 - A browser that is paired with RightPlace can not open an Applet that asks for a `sidecars:` permission. So whoever uses

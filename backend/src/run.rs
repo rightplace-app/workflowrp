@@ -1,4 +1,4 @@
-//! The program that runs workflows, `sidecars/robinpath-workflow/`, for the Run button of the page.
+//! The program that runs workflows, RightPlace's sidecar `rightplace.robinpath`, for the Run button of the page.
 //!
 //! There is one for the whole Applet, used by every window: the key is always
 //! the same and the methods belong to no Resource. The page writes lines to it.
@@ -11,8 +11,8 @@ use crate::R;
 use rp_applet_guest::{Ctx, MethodError, OpError};
 use serde_json::{json, Value};
 
-/// The entry of `sidecars` in applet.json, and the name RightPlace shows the person. The page has it, too (`page/lib/run/words.ts`).
-pub const PROGRAM: &str = "robinpath-workflow";
+/// The entry of `sidecars` in applet.json.
+pub const PROGRAM: &str = "robinpath";
 pub const KEY: &str = "host";
 pub const EVENT: &str = "@rightplace/workflow.runFrame";
 /// Core writes 64 KiB at once. This leaves room, and is what the page keeps to.
@@ -42,7 +42,7 @@ fn failed(error: OpError) -> MethodError {
 }
 
 /// Starts the program, or answers with the one that runs. When it may not start,
-/// `details.reason` is Core's own word for why: `off`, `changed`, `key_missing`, …;
+/// `details.reason` is Core's own word for why: `absent`, `downloading`, `failed`, `not_listed`, …;
 /// or `no_permission`, when `sidecars:run` was not granted.
 pub fn start_runner(ctx: &Ctx, _params: Value) -> R {
     let request = json!({
@@ -65,7 +65,13 @@ pub fn start_runner(ctx: &Ctx, _params: Value) -> R {
             let reason = if error.code == "permission_denied" {
                 json!("no_permission")
             } else {
-                ctx.op("sidecars.status", json!({ "id": PROGRAM })).unwrap_or_default()["reason"].take()
+                let status = ctx.op("sidecars.status", json!({ "id": PROGRAM })).unwrap_or_default();
+                // It is there, and did not start all the same: that says nothing about why.
+                match status["state"].as_str() {
+                    None | Some("ready") => Value::Null,
+                    Some("unavailable") => status["reason"].clone(),
+                    Some(state) => json!(state),
+                }
             };
             return Err(fail("RUNNER_UNAVAILABLE", error.message).with_details(json!({ "reason": reason })));
         }
@@ -75,6 +81,18 @@ pub fn start_runner(ctx: &Ctx, _params: Value) -> R {
         return runner_status(ctx, Value::Null);
     }
     Ok(state(&started))
+}
+
+/// Whether the program is on this computer, and how far its download is. With `ask` RightPlace puts its own
+/// question to the person; nothing here answers it.
+pub fn runner_program(ctx: &Ctx, params: Value) -> R {
+    let is_asking = params["ask"] == true;
+    let found = ctx.op(if is_asking { "sidecars.request" } else { "sidecars.status" }, json!({ "id": PROGRAM })).map_err(failed)?;
+    let part = match (found["received"].as_f64(), found["total"].as_f64()) {
+        (Some(received), Some(total)) if total > 0.0 => json!((received / total).clamp(0.0, 1.0)),
+        _ => Value::Null,
+    };
+    Ok(json!({ "state": found["state"], "part": part, "asked": found["asked"] == true }))
 }
 
 /// Whether it runs. Asking also keeps it from ending on its own.

@@ -89,15 +89,18 @@ fn one_that_runs_already_is_kept_from_ending_under_the_new_run() {
 #[test]
 fn a_program_that_may_not_start_says_why() {
     let asked = core(&[
-        ("sidecars.start", Err(("failed", "sidecar_unavailable: off"))),
-        ("sidecars.status", Ok(r#"{"state":"not_allowed","reason":"off","id":"robinpath-workflow"}"#)),
+        ("sidecars.start", Err(("failed", "sidecar_unavailable: absent"))),
+        ("sidecars.status", Ok(r#"{"state":"absent","offer":{"version":"0.2.0"},"id":"robinpath"}"#)),
     ]);
     let error = refusal(start_runner(&ctx(), json!({})));
-    assert_eq!((error.code.as_deref(), error.details), (Some("RUNNER_UNAVAILABLE"), Some(json!({ "reason": "off" }))));
+    assert_eq!((error.code.as_deref(), error.details), (Some("RUNNER_UNAVAILABLE"), Some(json!({ "reason": "absent" }))));
     assert_eq!(asked.borrow()[1], ("sidecars.status".to_owned(), json!({ "id": PROGRAM })));
 
-    // Allowed, and it did not start all the same; or nothing answers at all.
-    core(&[("sidecars.start", Err(("failed", "the process did not start in time"))), ("sidecars.status", Ok(r#"{"state":"ready","id":"robinpath-workflow"}"#))]);
+    core(&[("sidecars.start", Err(("failed", "sidecar_unavailable: not_listed"))), ("sidecars.status", Ok(r#"{"state":"unavailable","reason":"not_listed"}"#))]);
+    assert_eq!(refusal(start_runner(&ctx(), json!({}))).details, Some(json!({ "reason": "not_listed" })));
+
+    // It is there, and it did not start all the same; or nothing answers at all.
+    core(&[("sidecars.start", Err(("failed", "the process did not start in time"))), ("sidecars.status", Ok(r#"{"state":"ready","id":"robinpath"}"#))]);
     let error = refusal(start_runner(&ctx(), json!({})));
     assert_eq!((error.message.as_str(), error.details), ("the process did not start in time", Some(json!({ "reason": null }))));
     core(&[("sidecars.start", Err(("failed", "no")))]);
@@ -107,6 +110,19 @@ fn a_program_that_may_not_start_says_why() {
     let error = refusal(start_runner(&ctx(), json!({})));
     assert_eq!((error.code.as_deref(), error.details), (Some("RUNNER_UNAVAILABLE"), Some(json!({ "reason": "no_permission" }))));
     assert_eq!(names(&asked), ["sidecars.start"]);
+}
+
+#[test]
+fn the_program_is_asked_for_only_when_the_person_wants_it() {
+    let asked = core(&[
+        ("sidecars.status", Ok(r#"{"state":"downloading","received":250,"total":1000,"id":"robinpath"}"#)),
+        ("sidecars.request", Ok(r#"{"state":"absent","offer":{},"asked":true,"id":"robinpath"}"#)),
+    ]);
+    assert_eq!(runner_program(&ctx(), json!({})).unwrap(), json!({ "state": "downloading", "part": 0.25, "asked": false }));
+    assert_eq!(runner_program(&ctx(), json!({ "ask": true })).unwrap(), json!({ "state": "absent", "part": null, "asked": true }));
+    assert_eq!(names(&asked), ["sidecars.status", "sidecars.request"]);
+    core(&[("sidecars.status", Err(("internal_error", "no")))]);
+    assert_eq!(code(runner_program(&ctx(), json!({}))), "RUNNER_FAILED");
 }
 
 #[test]
@@ -178,11 +194,11 @@ fn the_manifest_declares_what_these_methods_need() {
         assert!(!has(&manifest["scopes"], scope), "{scope}");
     }
     assert!(has(&manifest["events"]["publishes"], EVENT) && has(&manifest["events"]["subscribes"], EVENT));
-    let program = manifest["sidecars"].as_array().unwrap().iter().find(|one| one["id"] == PROGRAM).unwrap();
-    let file = program["entryByTarget"]["darwin-arm64"].as_str().unwrap();
-    assert!(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..").join(file).is_file(), "{file}");
-    assert_eq!(program["args"], json!(["--interface", "rp-script-host:1"]));
-    for verb in ["startRunner", "sendToRunner", "runnerStatus", "stopRunner"] {
+    assert_eq!(
+        manifest["sidecars"],
+        json!([{ "id": PROGRAM, "source": "listed:rightplace.robinpath", "interface": { "name": "rp-script-host", "version": 1 }, "minVersion": "0.2.0" }])
+    );
+    for verb in ["startRunner", "runnerProgram", "sendToRunner", "runnerStatus", "stopRunner"] {
         let name = format!("{APPLET_ID}.{verb}");
         let method = manifest["methods"].as_array().unwrap().iter().find(|one| one["name"] == name.as_str()).unwrap();
         // One program for all windows: Core keeps a Resource's processes apart. And it is not for agents.

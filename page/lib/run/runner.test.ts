@@ -491,8 +491,8 @@ test("a look that fails says nothing about the program", async () => {
 
 test("the program may not start: the reason, and the next press asks again", async () => {
   for (const [thrown, code, message] of [
-    [{ error: { code: "RUNNER_UNAVAILABLE", message: "sidecar_unavailable: off", details: { reason: "off" } } }, "off", "sidecar_unavailable: off"],
-    [Object.assign(new Error("sidecar_unavailable: unsigned"), { code: "RUNNER_UNAVAILABLE", details: { reason: "unsigned" } }), "unsigned", "sidecar_unavailable: unsigned"],
+    [{ error: { code: "RUNNER_UNAVAILABLE", message: "sidecar_unavailable: absent", details: { reason: "absent" } } }, "absent", "sidecar_unavailable: absent"],
+    [Object.assign(new Error("sidecar_unavailable: not_listed"), { code: "RUNNER_UNAVAILABLE", details: { reason: "not_listed" } }), "not_listed", "sidecar_unavailable: not_listed"],
     [{ code: "RUNNER_UNAVAILABLE", message: "it did not start", details: { reason: null } }, "not_started", "it did not start"],
     [Object.assign(new Error("denied"), { code: "METHOD_PERMISSION_DENIED", details: { required: "Applet policy: ScopeDenied" } }), "no_permission", "denied"],
     [{ error: { code: "METHOD_PERMISSION_DENIED", message: "denied", details: { required: "workflow:run" } } }, "no_permission", "denied"],

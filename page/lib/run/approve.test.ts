@@ -4,6 +4,7 @@
  */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, test } from "node:test";
 import { createKeeper, LEFT_LOOKS } from "./keeper.ts";
@@ -339,6 +340,26 @@ test("a step asks an agent; closed and opened again, the run goes on with its an
   assert.deepEqual(linesOf(after), ["3 Ada", "number"]);
   await until("nothing is left", () => kept.rows() === 0);
   second.quit();
+});
+
+/** The example of `docs/examples/ask-then-approve.rp`, as the README tells it. */
+test("what the agent said is shown in the approval, and only an approved answer goes on", real, async () => {
+  const text = readFileSync(new URL("../../../docs/examples/ask-then-approve.rp", import.meta.url), "utf8");
+  for (const [yes, last] of [[true, "Approved: 96"], [false, "Done"]] as const) {
+    const kept = disk();
+    const app = rightplace();
+    const kai = agents("Kai");
+    const page = app.page(kept.keeper(), kai.asker);
+    page.start("w", { text });
+    await until("Kai is asked", () => kai.asked.length === 1 && kept.rows() === 1);
+    kai.said[kai.ids[0]] = { answer: 96, why: "12 times 8" };
+    await until("the person is asked", () => page.get("w")!.question?.text === "Use this answer: 96?" && kept.rung.size === 1);
+    assert.equal(page.get("w")!.question!.detail, "Kai says: 12 times 8");
+    assert.equal(await answer(page, yes), true);
+    await until("it ends", () => stateOf(page) === "done");
+    assert.deepEqual(linesOf(page), ["Kai answered 96", ...(yes ? [last] : []), "Done"]);
+    app.quit();
+  }
 });
 
 test("nobody is there: another one is asked", real, async () => {
