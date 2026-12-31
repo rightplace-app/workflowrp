@@ -1,0 +1,98 @@
+# A workflow that asks, waits and goes on
+
+Status: design, 2026-12-30. The program part (section 3) is built and tested in `robinpath-project` (host 0.2.0,
+`PROTOCOL.md` section 15). It is not in this Applet yet: `sidecars/host/` still has 0.1.0. Sections 4 to 6 are not built.
+
+## 1. What the owner decided (2026-12-30)
+
+1. `ask` is a question to a **model**, not to a person.
+2. `approve` is a **person** (human in the loop). The page has its own Approvals list where the person
+   approves or refuses while a run waits, as the Decisions of a Task board. It also stands in RightPlace's
+   Notifications.
+3. A run that waits is kept when the app is closed, and goes on after it is opened again.
+4. An agent step calls an agent of the Agents Applet, with the rights that agent already has. Before
+   it sends or deletes something, a person is asked.
+
+Open: which model answers `ask` (section 5), and when 0.1.4 is released.
+
+## 2. What was found
+
+| Fact | Where |
+|---|---|
+| The program reads no file and opens no connection. Everything that reaches outside a script is a `call` frame, and the page answers it | `PROTOCOL.md`, sections 1 and 8 |
+| So a run started again with the same script and the same answers takes the same way, except for the clock and random numbers | tried with the shipped program: `random.int` and `time.timestamp` differ |
+| The texts of `ask` and `approve` come as written: `approve "Send to $name?"` arrives with `$name` in it. The person would not see what they approve | tried with the shipped program |
+| `approve` answers false when refused; its steps are left out and the script goes on | tried |
+| A run ends after 60 seconds, and waiting for an answer counts | `TIMEOUT_MS`, `runs.rs` |
+| Notifications have `put`, `resolve`, `list` for Applets (scope `notifications:send`). **No Core UI and no Core work is needed** | SDK `API.md`, `sdk.notifications` |
+| Local models have `models.chat` (scope `models:run`) | SDK `API.md`, `ctx.sdk.models` |
+| Agents of the Agents Applet run only through Agent Chat's page | `agent-chat/applet.json` |
+
+## 3. The program: a run that can be continued
+
+**One way, not two.** When a run needs an answer that takes time (`approve`, `ask`, `think`, later an agent),
+the page keeps what happened so far, ends the run in the program, and waits without it. When the answer is there,
+the script is started again with all answers so far. It takes the same way in milliseconds, says nothing on the way,
+and goes on at the point where it waited. Whether the app was closed in between makes no difference, so the way
+after a restart is the way that is used every time. Waiting costs no time limit and no place among the 64 runs.
+
+Additions to `rp-script-host:1`. Without them everything is as before.
+
+| Frame | Member | Meaning |
+|---|---|---|
+| `run` | `seed`: string of 16 hex digits | random numbers come from it, so they are the same again. The run also tells its clock (below) |
+| `run` | `past`: whole number | this many earlier calls were sent before with `past` frames. Needs `seed` |
+| `past` | `run`, `calls`: `[{ mark, clock, ok or err }]` | the next earlier calls of a run that is about to start. Several frames, because a line of the page may have 60,000 bytes |
+| `call` | `mark`: string | names the command and its arguments. Only with `seed` |
+| `call` | `clock`: list of numbers | what the script read from the clock since the call before. Only with `seed` |
+
+While earlier calls are left: a call must have the same mark as the next one, and gets its answer
+at once; the clock gives the kept readings; `log` lines are not written; `wait` does not wait. A call that differs, or
+an end before all are used, ends the run with `past_mismatch`. So a workflow never acts on an answer that was given
+to another question.
+
+The time limit reads the real clock, not the script's.
+
+`ask` and `approve` texts put in values as a template does; a `$` that no name follows stays (`$5`). The language they come from never ran either of
+them (the PHP parser fails on both), so no script depends on the old text. `think` stays as written:
+that one ran.
+
+## 4. The page and the backend
+
+- **Record** of a waiting run, on this computer: run id, workflow id, script text as it was started, seed, earlier
+  calls with their marks and clock readings, the open call, log lines up to it, times. Editing the workflow meanwhile changes nothing for it.
+- **Where:** the Resource's own database, a table that is not synchronized. An approval belongs to the computer
+  the run was started on. New scopes: `resourceDb:read`, `resourceDb:write`, `notifications:send`, `models:run`.
+- **States:** `waiting` → `answered` → gone when the run ended or waits again. The answer is written before the run is
+  continued. One window takes it (a conditional update), so two windows never continue one run twice.
+- **Approvals** in the sidebar with the number that waits. A row: workflow, question, detail, since when;
+  Approve, Refuse, Stop the run. The same card stands in the run panel of that workflow.
+- **Notification:** `key` = `approve:<run>:<call>`, `at` = when it was asked, `kind: "action"`, link to
+  the approval. Resolved when answered, stopped, or when the workflow is deleted. Registered again whenever the page opens.
+- **Nothing answers but the person:** no method and no tool answers an approval for an agent.
+- **After the app was closed** in the middle of a question to a model: the question is asked again. In
+  the middle of an agent's work: the agent may have acted already, so the person is asked whether to call it again.
+
+## 5. `ask` and `think`
+
+The answer is text. With `choices` the model is told to answer with one of them; an answer that is
+none of them is asked once more, then `default` is used, and without a default the step fails with words that say so.
+A model that is missing or does not start: `default`, else the step fails.
+
+Which model is open. `ctx.sdk.models` (on this computer) can be built now. An agent's provider needs section 6 first.
+
+## 6. Agent step
+
+A step of its own, after `ask` and `approve` work. It needs a way to run an agent of the Agents Applet
+without Agent Chat's page. Not designed yet.
+
+## 7. Order and proof
+
+| Part | Proof |
+|---|---|
+| Program | its own tests; then a real script with `approve`, ended and continued in a **new** process: same random numbers and times, no log line twice |
+| Record, Approvals, Notifications | in the app: ask, quit RightPlace, open it, approve from the notification, the run goes on |
+| `ask` | in the app with a real model |
+
+The program is a signed part of the release (`sidecars/host/`). A changed program comes with the next signed release,
+on the Mac that has the signing key; the person then switches it on again if RightPlace asks.
