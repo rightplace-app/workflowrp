@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import { Message } from "./Message.tsx";
 
-/** As the script writes them. Without a word it is text. */
-const FORMATS: readonly [word: string, label: string][] = [["text", "Text"], ["json", "JSON"], ["number", "Number"], ["boolean", "Yes / No"]];
+/** As the script writes them, besides "list": that is JSON whose example is a list. Without a word it is text. */
+const FORMATS: readonly [word: string, label: string][] = [["text", "Text"], ["list", "List"], ["json", "JSON"], ["number", "Number"], ["boolean", "Yes / No"]];
 
 export function FormatPicker({ format, onChoose }: { format: string; onChoose(format: string): void }) {
   return (

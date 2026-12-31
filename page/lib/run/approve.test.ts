@@ -362,6 +362,20 @@ test("what the agent said is shown in the approval, and only an approved answer 
   }
 });
 
+test("a list comes back as a list, one step for each item", real, async () => {
+  const kept = disk();
+  const app = rightplace();
+  const kai = agents("Kai");
+  const page = app.page(kept.keeper(), kai.asker);
+  page.start("w", { text: 'ask "Name two dishes" from "Kai" as json like ["a text"] into $dishes\nfor $dish in $dishes\n  log $dish\nendfor' });
+  await until("Kai is asked", () => kai.asked.length === 1 && kept.rows() === 1);
+  assert.deepEqual(kai.asked, ['Kai: Name two dishes json ["a text"] true w']);
+  kai.said[kai.ids[0]] = ["Bibimbap", "Kimchi stew"];
+  await until("it ends", () => stateOf(page) === "done");
+  assert.deepEqual(linesOf(page), ["Bibimbap", "Kimchi stew"]);
+  app.quit();
+});
+
 test("nobody is there: another one is asked", real, async () => {
   const kept = disk();
   const app = rightplace();

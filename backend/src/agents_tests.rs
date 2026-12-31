@@ -276,6 +276,12 @@ fn an_answer_comes_in_the_form_that_was_asked_for_or_not_at_all() {
     };
     let none = Value::Null;
     let good = json!({ "from": "Ada", "isInvoice": null, "items": [{ "sum": 2.5, "more": 1 }, { "sum": 3 }] });
+    let list = json!(["a text"]);
+    assert_eq!(try_it("json", &list, json!(["Bibimbap", "Kimchi stew"])), Ok(json!(["Bibimbap", "Kimchi stew"])));
+    assert_eq!(try_it("json", &list, json!([])), Ok(json!([])));
+    assert!(try_it("json", &list, json!("Bibimbap, Kimchi stew")).is_err());
+    assert!(try_it("json", &list, json!({ "dishes": [] })).unwrap_err().contains("has to be a list"));
+    assert!(try_it("json", &list, json!(["Bibimbap", 2])).unwrap_err().contains("an item of the answer"));
     assert_eq!(try_it("json", &like, good.clone()), Ok(good.clone()));
     assert_eq!(try_it("json", &like, json!(format!("```json\n{good}\n```"))), Ok(good.clone()));
     assert_eq!(try_it("json", &none, json!("[1, 2]")), Ok(json!([1, 2])));

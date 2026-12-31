@@ -11,6 +11,7 @@ import type { ValueAt } from "../../state/types.ts";
 import { useEditor } from "../../state/use-editor.ts";
 import { shown } from "../../state/values.ts";
 import { AgentPicker, useAgentChoices } from "./AgentPicker.tsx";
+import { chooseForm, formatOf, isList } from "./ask-form.ts";
 import { FormatPicker, LikeField } from "./FormatPicker.tsx";
 import { kindOf } from "./kinds.ts";
 import { typingAt, unsavedAt } from "./spots.ts";
@@ -21,8 +22,8 @@ export interface AskFieldProps {
   /** The id of the step, or of the unfinished one. */
   step: string;
   field: Field;
-  /** The answer comes back as JSON, so an example of it helps. */
-  isJson: boolean;
+  /** What the script has now for the form of the answer and for its example; "" for none. */
+  form: { as: string; like: string };
   warnings?: ReactNode;
   /** Every other field. */
   children: ReactNode;
@@ -31,7 +32,7 @@ export interface AskFieldProps {
 /** The name of the agent as plain words; null when something else stands there, such as `$who`. */
 const plainName = (text: string): string | null => (text.trim() === "" ? "" : kindOf(text) === "text" ? shown({ text, plain: false }) : null);
 
-export function AskField({ editor, step, field, isJson, warnings, children }: AskFieldProps) {
+export function AskField({ editor, step, field, form, warnings, children }: AskFieldProps) {
   const choices = useAgentChoices();
   const state = useEditor(editor);
   const at: ValueAt = { step, key: field.key };
@@ -52,19 +53,17 @@ export function AskField({ editor, step, field, isJson, warnings, children }: As
     return <div ref={button} className="wf-value-field"><Label text={field.label} help={field.help} /><AgentPicker choices={choices} name={name} onChoose={(chosen) => editor.setValue(step, "agent", asText(chosen))} />{warnings}</div>;
   }
   if (field.key === "as") {
-    const choose = (format: string) => {
-      if (format !== "json") editor.removeValue(step, "like");
-      if (format === "text") editor.removeValue(step, "as");
-      else editor.setValue(step, "as", format);
-    };
-    return <div className="wf-value-field"><Label text={field.label} /><FormatPicker format={field.text || "text"} onChoose={choose} />{warnings}</div>;
+    return <div className="wf-value-field"><Label text={field.label} /><FormatPicker format={formatOf(form.as, form.like)} onChoose={(format) => chooseForm(editor, step, form.like, format)} />{warnings}</div>;
   }
   if (field.key === "like") {
-    if (!isJson && isEmpty) return null;
+    if (form.as !== "json" && isEmpty) return null;
+    const isOfList = isList(field.text);
     return (
       <div className="wf-value-field">
         <Label text={field.label} help={field.help} aside={isEmpty ? "may stay empty" : ""} />
-        <LikeField text={field.text} onChange={(json) => (json === null ? editor.removeValue(step, "like") : editor.setValue(step, "like", json))} />
+        {/* Without its example a list would be any JSON: while the field is empty the last one stays. */}
+        <LikeField text={field.text} onChange={(json) => (json !== null ? editor.setValue(step, "like", json) : isOfList || editor.removeValue(step, "like"))} />
+        {isOfList && <div className="wf-value-field__help">One item is enough. Every item of the answer has to look like it.</div>}
         {warnings}
       </div>
     );

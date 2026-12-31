@@ -8,9 +8,9 @@ import { exampleOf, stepGroups, stepsIn, valuesOf } from "./all-steps.ts";
 const all = withFunctions(catalog, [{ name: "greet", params: ["who"] }]);
 const groups = stepGroups(all);
 
-test("every step stands in one group and once, except second names", () => {
+test("every step stands in one group and once, except second names and what is not offered any more", () => {
   const listed = groups.flatMap(stepsIn).map((step) => step.id);
-  assert.deepEqual([...listed].sort(), all.steps.filter((step) => !step.sameAs).map((step) => step.id).sort());
+  assert.deepEqual([...listed].sort(), all.steps.filter((step) => !step.sameAs && !step.isOld).map((step) => step.id).sort());
   for (const group of groups) assert.equal(group.count, stepsIn(group).length, group.name);
 });
 

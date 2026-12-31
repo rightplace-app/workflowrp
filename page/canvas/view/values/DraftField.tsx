@@ -36,7 +36,7 @@ export function DraftFields({ editor, ctx, unfinished, fields }: DraftFieldsProp
     );
     if (!isAsk) return typed;
     return (
-      <AskField key={field.key} editor={editor} step={unfinished.id} field={field} isJson={unfinished.values.as === "json"}>
+      <AskField key={field.key} editor={editor} step={unfinished.id} field={field} form={{ as: unfinished.values.as ?? "", like: unfinished.values.like ?? "" }}>
         {typed}
       </AskField>
     );

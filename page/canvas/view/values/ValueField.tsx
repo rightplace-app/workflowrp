@@ -64,8 +64,11 @@ function Single(props: ValueFieldProps) {
   useEditor(editor);
   const warnings = useMemo(() => problemsOf(step, ctx).filter((one) => one.key === field.key).map(({ text }) => <Message key={text} kind="warn">{withEnd(text)}</Message>), [step, ctx, field.key]);
   if (step.kind !== "ask") return <OneField {...props} />;
-  const isJson = step.slots.some((slot) => slot.key === "as" && ctx.script.text.slice(slot.span.from, slot.span.to) === "json");
-  return <AskField editor={editor} step={step.id} field={field} isJson={isJson} warnings={warnings}><OneField {...props} /></AskField>;
+  const written = (key: string): string => {
+    const slot = step.slots.find((one) => one.key === key);
+    return slot ? ctx.script.text.slice(slot.span.from, slot.span.to) : "";
+  };
+  return <AskField editor={editor} step={step.id} field={field} form={{ as: written("as"), like: written("like") }} warnings={warnings}><OneField {...props} /></AskField>;
 }
 
 function OneField({ editor, ctx, step, field }: ValueFieldProps) {

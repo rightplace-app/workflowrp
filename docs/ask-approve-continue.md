@@ -16,7 +16,7 @@ The tests with the real program run when `ROBINPATH_HOST` names one (`page/lib/r
 4. An agent step calls an agent of the Agents Applet, with the rights that agent already has. Before
    it sends or deletes something, a person is asked.
 
-5. `ask` is a **prompt**: what is said, who answers, the form it comes back in (text, JSON, number, yes or no) and the
+5. `ask` is a **prompt**: what is said, who answers, the form it comes back in (text, a list, JSON, number, yes or no; a list is `as json like ["a text"]`) and the
    name it is saved under. No choices, no default, no steps inside (the owner, 2026-12-30; mockup in `docs/mockups/ask-prompt/`).
    Who answers: an agent that is connected to RightPlace; a provider or an agent of the Agents Applet is phase 2.
 6. 0.1.4 is released after it was looked at in the app. (The same.)
