@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { getProgram } from "./program.ts";
+import { getProgram, openSetup, opensItself } from "./program.ts";
 import type { Getting, ProgramState } from "./program.ts";
 
 /** RightPlace, look after look. The last answer stays. */
@@ -42,4 +42,21 @@ test("nothing is told to a panel that was closed", async () => {
   let looks = 0;
   const { isThere, told } = await get([{ asked: true }, { state: "ready" }], false, () => ++looks > 3);
   assert.deepEqual([isThere, told], [false, ["asked"]]);
+});
+
+test("the page in Settings: all is there, the person left, or there is none here", async () => {
+  const look = async () => ({ state: "absent", part: null, asked: false });
+  assert.equal(await openSetup({ look, setup: async () => true }), "ready");
+  assert.equal(await openSetup({ look, setup: async () => false }), "left");
+  assert.equal(await openSetup({ look, setup: async () => { throw new Error("older app"); } }), "none");
+  assert.equal(await openSetup({ look }), "none");
+});
+
+test("it opens by itself only right after Run, and not again for the run that follows it", () => {
+  assert.equal(opensItself(100_000, 0, 100_400), true);
+  // Shown again later, or never ended.
+  assert.equal(opensItself(100_000, 0, 104_000), false);
+  assert.equal(opensItself(null, 0, 100_400), false);
+  // Everything was said to be there, and still it was refused.
+  assert.equal(opensItself(100_000, 99_800, 100_400), false);
 });

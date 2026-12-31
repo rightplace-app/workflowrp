@@ -31,8 +31,9 @@ The Run button (⌘↩, and ⌘. to stop) runs the script as the editor shows it
 RobinPath, one for all windows of the Applet. RightPlace publishes it as the sidecar `rightplace.robinpath` and checks it
 at every start; its source and its packing are in `robinpath-project`, `apps/robinpath-rs/rp-robinpath-host/sidecar/`.
 `applet.json` names it (`sidecars`), and no key and no switch is needed, in Dev mode neither. The first Run on a computer
-finds it missing: the panel of the run offers "Download", RightPlace asks in its own window, and the workflow runs when it
-is there (`page/lib/run/program.ts`). It has to be on RightPlace's list of the lane before Workflow is released there.
+finds it missing: RightPlace's page of Workflow in Settings opens (`ctx.sdk.setup.open`), and the workflow runs when all is
+installed there. A RightPlace without that page asks in a window of its own after a press on "Install"
+(`page/lib/run/program.ts`). It has to be on RightPlace's list of the lane before Workflow is released there.
 
 The panel beside the steps can be pulled wider at its edge (`page/canvas/view/PanelEdge.tsx`); its width is kept. The run can
 also fill the whole place of the editor, and Escape brings it back.

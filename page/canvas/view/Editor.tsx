@@ -6,7 +6,7 @@
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent, Ref, RefObject, ReactNode } from "react";
 import type { RunDesk } from "../../lib/run/desk.ts";
-import type { Program } from "../../lib/run/program.ts";
+import type { Ways } from "../../lib/run/program.ts";
 import { focusWork } from "../../lib/use-focus-back.ts";
 import { SHOW_RUN } from "../../lib/run/words.ts";
 import type { CanvasEditor } from "../state/editor.ts";
@@ -82,7 +82,7 @@ export interface EditorProps {
   /** The runs of this workflow. Left out, it can not run here. */
   run?: RunDesk;
   /** The program that runs it, when it is not on this computer yet. */
-  program?: Program;
+  program?: Ways;
   /** How wide the panel was left. */
   panelWidth?: number;
   onPanelWidth?(width: number): void;

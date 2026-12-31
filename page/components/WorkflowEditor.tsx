@@ -142,6 +142,10 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
       toast({ title: "Not copied", message: messageOf(failed), severity: "error" });
     }
   };
+  const ways = useMemo(() => {
+    const { setup } = ctx.sdk;
+    return { look: methods.program, ...(setup ? { setup: () => setup.open() } : {}) };
+  }, [ctx, methods]);
   useEffect(() => {
     // The card for the first step is open from the start, so that one can type at once.
     const { script } = editor.get();
@@ -180,7 +184,7 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
         begin={{ onPaste: () => void paste(), others, onCopyFrom: (other) => void copyFrom(other) }}
         controls={controls}
         run={run}
-        program={methods.program}
+        program={ways}
         panelWidth={view.panelWidth}
         onPanelWidth={(panelWidth) => onViewChange({ panelWidth })}
         agents={{ choices, isOn: agentsAre !== null, onChange: (isOn) => setAgents(isOn ? "list" : null), list: <AgentsList key={agentsAre} ctx={ctx} methods={methods} agents={agents} isNarrow isConnecting={agentsAre === "connect"} /> }}

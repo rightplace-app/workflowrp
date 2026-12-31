@@ -113,10 +113,11 @@ export function resultWords(result: Result): { text: string; isWords: boolean } 
 const SETTINGS = "Settings, Applets & Channels, Sidecars";
 /** The states of the program in which the panel gives a way to it (`panel/Get.tsx`). */
 const TO_GET = new Set(["absent", "downloading", "failed"]);
-export const GET = "Download";
+export const GET = "Install";
+export const IN_SETUP = "Install it in RightPlace's Settings. Then the workflow runs.";
 export const GET_AGAIN = "Try again";
 export const ASKED = "Choose Download in RightPlace's window. Then the workflow runs.";
-export const NOT_ASKED = `Download RobinPath in ${SETTINGS}. Then run it again.`;
+export const NOT_ASKED = `Download RobinPath Workflow in ${SETTINGS}. Then run it again.`;
 export const gettingWords = (part: number | null): string => (part === null ? "Downloading …" : `Downloading, ${Math.floor(part * 100)} %`);
 
 const WORDS: Record<string, string> = {

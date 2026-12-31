@@ -11,13 +11,38 @@ export interface ProgramState {
 /** `ask`: RightPlace puts its question to the person. Only right after a press. */
 export type Program = (ask: boolean) => Promise<ProgramState>;
 
+/** The ways to the program that RightPlace has. */
+export interface Ways {
+  look: Program;
+  /** RightPlace's page of this Applet in Settings, where what is missing is installed. An older one has none. */
+  setup?(): Promise<boolean>;
+}
+
+/**
+ * Opens that page. `ready`: all is there. `left`: the person went away first. `none`: there is no such page here, or
+ * it could not be opened now.
+ */
+export async function openSetup({ setup }: Ways): Promise<"ready" | "left" | "none"> {
+  try {
+    return setup ? ((await setup()) ? "ready" : "left") : "none";
+  } catch {
+    return "none";
+  }
+}
+
+/** So long after a press on Run its refusal still belongs to it: the page opens by itself. */
+const FRESH_MS = 3_000;
+/** A run that begins because all is there, and is refused all the same, does not open the page again. */
+const TRIED_MS = 10_000;
+export const opensItself = (endedAt: number | null, readyAt: number, now: number): boolean => endedAt !== null && now - endedAt < FRESH_MS && now - readyAt > TRIED_MS;
+
 const LOOK_MS = 700;
 /** Nobody answers a question for longer, and "Not now" is not told to an Applet. */
 const LOOKS = 850;
 
 export interface Getting {
-  /** `asked`: the person has to choose. `coming`: it is being downloaded. `idle`: the button is offered. */
-  state: "idle" | "asked" | "coming" | "failed" | "elsewhere";
+  /** `setup`: the page in Settings is open. `asked`: the person has to choose. `coming`: it is being downloaded. `idle`: the button is offered. */
+  state: "idle" | "setup" | "asked" | "coming" | "failed" | "elsewhere";
   part: number | null;
 }
 

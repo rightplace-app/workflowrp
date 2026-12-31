@@ -9,7 +9,7 @@ import { calmed } from "../../../lib/run/calm.ts";
 import type { RunDesk } from "../../../lib/run/desk.ts";
 import type { LogLine } from "../../../lib/run/log.ts";
 import { failedStep, hasChanged } from "../../../lib/run/marks.ts";
-import type { Program } from "../../../lib/run/program.ts";
+import type { Ways } from "../../../lib/run/program.ts";
 import type { Result } from "../../../lib/run/result.ts";
 import { isOver } from "../../../lib/run/types.ts";
 import type { Question, Run, RunState } from "../../../lib/run/types.ts";
@@ -48,7 +48,7 @@ export interface RunPanelProps {
   /** The names of the agents that can be asked. */
   agents?: readonly string[];
   /** The way to the program when it is not on this computer. */
-  program?: Program;
+  program?: Ways;
   /** The person asked for the run already, so it begins once the program is there. */
   onReady?(): void;
 }
@@ -94,7 +94,7 @@ export function RunPanel({ editor, desk, onStep, onLine, onClose, isFull, onFull
       <div className="wf-panel__body wf-panel__body--run">
         {run.question?.to && <AgentAsked key={`${run.id} ${run.question.askedAt}`} run={run} desk={desk} agents={agents} />}
         {run.question && !run.question.to && <Asked key={`${run.id} ${run.question.askedAt}`} question={run.question} onAnswer={(yes, askedAt) => desk.answer({ run: run.id, askedAt }, yes)} />}
-        {isBad && <Wrong run={run} script={script} part={part} isOwn={desk.isOwn(run)} onStep={onStep} onLine={onLine} get={program && onReady && isToGet(run.problem!) && <Get key={run.id} program={program} isComing={run.problem!.code === "downloading"} onReady={onReady} />} />}
+        {isBad && <Wrong run={run} script={script} part={part} isOwn={desk.isOwn(run)} onStep={onStep} onLine={onLine} get={program && onReady && isToGet(run.problem!) && <Get key={run.id} ways={program} isComing={run.problem!.code === "downloading"} endedAt={run.endedAt} onReady={onReady} />} />}
         {about.length > 0 && <Section>{about.map((text) => <div key={text} className="wf-run-said">{text}</div>)}</Section>}
         {run.result && <LastValue key={run.id} result={run.result} />}
         {run.state !== "refused" && <Log key={`log ${run.id}`} run={run} />}
