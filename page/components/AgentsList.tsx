@@ -56,7 +56,7 @@ export function AgentsList({ ctx, methods, agents, isNarrow = false, isConnectin
         <OneAgent key={agent.connectionId} ctx={ctx} methods={methods} agent={agent} onRename={(name) => rename(agent, name)} onRemove={() => void remove(agent)} />
       ))}
       <Button variant="outline" className="comp-workflow-agents__add" onClick={() => setConnecting(true)}><Plus /> Connect an agent{waiting > 0 && ` (${waiting})`}</Button>
-      {isConnecting && <ConnectAgent ctx={ctx} agents={agents} onConnect={(agent) => act(() => methods.changeAgent(agent.connectionId, { isAllowed: true }))} onRefuse={(agent) => act(() => methods.removeAgent(agent.connectionId))} onClose={() => setConnecting(false)} />}
+      {isConnecting && <ConnectAgent ctx={ctx} agents={agents} onConnect={(agent) => act(() => methods.changeAgent(agent.connectionId, { isAllowed: true }))} onTake={(agent) => act(() => methods.takeAgent(agent))} onRefuse={(agent) => act(() => methods.removeAgent(agent.connectionId))} onClose={() => setConnecting(false)} />}
     </div>
   );
 }

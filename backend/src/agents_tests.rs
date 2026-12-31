@@ -64,6 +64,7 @@ fn world() -> Rc<World> {
                 if !seen.reach.borrow().contains_key(&id) {
                     return Err(("failed".into(), "agent_connection_not_connected".into()));
                 }
+                assert!(p["text"].as_str().unwrap().chars().count() <= agents::MESSAGE_MAX_CHARS, "RightPlace refuses a longer message");
                 seen.sent.borrow_mut().push((id, p["text"].as_str().unwrap().to_owned()));
                 json!({ "seq": seen.sent.borrow().len() })
             }
@@ -126,7 +127,7 @@ fn an_agent_offers_itself_and_a_person_takes_it() {
 #[test]
 fn only_a_person_at_the_page_and_only_a_connected_agent() {
     world();
-    let of_the_person: [fn(&Ctx, Value) -> R; 3] = [change_agent, remove_agent, confirm_person];
+    let of_the_person: [fn(&Ctx, Value) -> R; 4] = [change_agent, remove_agent, confirm_person, take_agent];
     let of_the_page: [fn(&Ctx, Value) -> R; 4] = [list_agents, ask_agent, answers, drop_question];
     let refuses = |methods: &[fn(&Ctx, Value) -> R], why: &str| methods.iter().for_each(|method| assert_eq!(code(method(&ctx(), json!({}))), why));
     for who in [None, Some("cli")] {
@@ -300,4 +301,35 @@ fn an_answer_comes_in_the_form_that_was_asked_for_or_not_at_all() {
     assert!(try_it("boolean", &none, json!("maybe")).is_err());
     assert_eq!(try_it("text", &none, json!("  as it is\n")), Ok(json!("  as it is\n")));
     assert!(try_it("text", &none, json!({ "a": 1 })).is_err());
+}
+
+#[test]
+fn an_agent_chosen_in_rightplace_is_let_in_at_once() {
+    let world = with_kai();
+    let take = |connection: &str, name: &str| take_agent(&ctx(), json!({ "connectionId": connection, "name": name, "program": "codex" }));
+    // The page only says who; RightPlace says whether that agent was given to this Resource.
+    assert_eq!(code(take("stranger", "Mina")), "NOT_CONNECTED");
+    assert_eq!(take("c2", "Kai").unwrap()["name"], "Kai 2");
+    assert_eq!(put("q1", "Kai 2"), "sent");
+    assert_eq!(world.sent.borrow().last().unwrap().0, "c2");
+    // One that is here already keeps the name the workflows know, and one that only offered itself is let in.
+    assert_eq!(take("c1", "Something else").unwrap()["name"], "Kai");
+    world.reach.borrow_mut().insert("c3".into(), "listening");
+    agent(Some("c3"), "Mina");
+    connect_agent(&ctx(), json!({})).unwrap();
+    user("page");
+    assert_eq!(put("q2", "Mina"), "not_allowed");
+    take("c3", "Mina").unwrap();
+    assert_eq!(put("q2", "Mina"), "sent");
+}
+
+#[test]
+fn a_long_question_still_fits_into_one_message() {
+    let world = with_kai();
+    let like: Map<String, Value> = (0..60).map(|n| (format!("a_rather_long_name_{n}"), json!("text"))).collect();
+    for (id, text, like) in [("q1", "word ".repeat(2_000), json!({ "total": 1 })), ("q2", "\n".repeat(3_000), Value::Object(like)), ("q3", "\u{d55c}".repeat(1_600), Value::Null)] {
+        let sent = ask_agent(&ctx(), json!({ "id": id, "agent": "Kai", "workflow": "W".repeat(300), "text": text, "format": "json", "like": like })).unwrap();
+        assert_eq!(sent["state"], "sent");
+        assert!(world.sent.borrow().last().unwrap().1.contains("getQuestion"));
+    }
 }

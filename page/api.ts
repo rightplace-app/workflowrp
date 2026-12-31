@@ -42,6 +42,7 @@ export function api(ctx: AppletCtx) {
     /** Refused when an agent pressed the button. */
     confirmPerson: () => call("confirmPerson"),
     agents: () => call<AgentsNow>("listAgents"),
+    takeAgent: (agent: { connectionId: string; name: string; product: string }) => call("takeAgent", { connectionId: agent.connectionId, name: agent.name || agent.product, program: agent.product }),
     changeAgent: (connectionId: string, change: { isAllowed?: true; name?: string; takeOver?: true }) => call("changeAgent", { connectionId, ...change }),
     removeAgent: (connectionId: string) => call("removeAgent", { connectionId }),
     askAgent: async (question: { id: string; agent: string; workflow: string; text: string; format: string; like?: unknown }) => (await call<{ state: "sent" | "unknown_agent" | "not_allowed" | "off" }>("askAgent", question)).state,

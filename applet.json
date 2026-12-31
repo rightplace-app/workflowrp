@@ -1266,6 +1266,54 @@
       ]
     },
     {
+      "name": "@rightplace/workflow.takeAgent",
+      "category": "agents",
+      "permission": "workflow:run",
+      "defaultEnabled": true,
+      "description": "For the page: take in an agent the person chose in RightPlace's list of connected agents. Only a person.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "connectionId": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "program": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "connectionId",
+          "name",
+          "program"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
       "name": "@rightplace/workflow.changeAgent",
       "category": "agents",
       "permission": "workflow:run",
