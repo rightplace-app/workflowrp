@@ -196,7 +196,7 @@ fn the_manifest_declares_what_these_methods_need() {
     assert!(has(&manifest["events"]["publishes"], EVENT) && has(&manifest["events"]["subscribes"], EVENT));
     assert_eq!(
         manifest["sidecars"],
-        json!([{ "id": PROGRAM, "source": "listed:rightplace.robinpath", "interface": { "name": "rp-script-host", "version": 1 }, "minVersion": "0.2.0" }])
+        json!([{ "id": PROGRAM, "source": "listed:rightplace.robinpath", "interface": { "name": "rp-script-host", "version": 1 }, "minVersion": "0.3.0" }])
     );
     for verb in ["startRunner", "runnerProgram", "sendToRunner", "runnerStatus", "stopRunner"] {
         let name = format!("{APPLET_ID}.{verb}");

@@ -43,7 +43,7 @@ The run can also fill the whole place of the editor, and Escape brings it back.
 While it runs, the step it is at has a blue line around it on the canvas, and is marked in the step list and in the code
 (dashed while it waits for an answer). Nothing can be changed until it is over or waits. "Run from here" (⌘⇧↩, the header, the
 menu of a step) begins with the chosen step: the steps before it are gone through once more in silence, with the answers of
-the last run, so nothing is asked, logged or waited for again. When a person approved something in it, only a person can begin there. It needs RobinPath 0.3.0 or later; with an older one it stays away.
+the last run, so nothing is asked, logged or waited for again. When a person approved something in it, only a person can begin there. `applet.json` asks for RobinPath 0.3.0, the first that can do this; a computer with an older one is offered the new one like a missing one.
 
 An example to try: `docs/examples/ask-then-approve.rp` asks an agent and shows its answer in an approval.
 
@@ -86,11 +86,9 @@ RightPlace and that a person has let in (`backend/src/agents.rs`, in a database 
 after it got a line from "Connect an agent", gets a question as a message, and answers with a tool. Only the one that was
 asked can answer, and only the person at the page lets one in.
 
-This needs the program from version 0.2.0 on.
-
 Before a release:
 
-- From 0.2.0 on a person allows new permissions (`resourceDb:*`, `notifications:send` and more).
+- From 0.2.0 on a person allows new permissions (`resourceDb:*`, `notifications:send` and more), from 0.4.0 on also `projects:read`.
 - `minHostVersion` has to name the first version of which every RightPlace can start such a program. 1.0.0-rc.21 is not
   that one, and 0.2.0 went out with it: those built before 2026-12-28 refuse the Applet with a technical message, or install it and Run does nothing.
 - A browser that is paired with RightPlace can not open an Applet that asks for a `sidecars:` permission. So whoever uses
