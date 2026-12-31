@@ -22,13 +22,14 @@ import { useRowsLeft } from "./lib/use-rows-left.js";
 import { approvalOf, runOf, useForgetGone, useRunner } from "./lib/use-runner.js";
 import { RunForm } from "./components/runs/RunForm.js";
 import { RunPage } from "./components/runs/RunPage.js";
-import { startRun, useRuns } from "./components/runs/use-runs.js";
+import { lookAnew, newerOf, startRun, useRuns } from "./components/runs/use-runs.js";
 import { useResources } from "./components/runs/use-resources.js";
 import { readKey, runKey, type RunValue, type SavedRun } from "./lib/saved-runs.ts";
 import type { Shown } from "./lib/rows-left.js";
 import { draftKey } from "./lib/use-workflow-draft.js";
 import { readScript } from "./canvas/model/read.ts";
 import type { RunState } from "./lib/run/types.ts";
+import { isGoing } from "./canvas/view/run-press.ts";
 import { AGENTS_ROW, APPROVALS_BLOCK, buildWorkflowSidebarModel, LIST_BLOCK, NEW_RUN, NEW_WORKFLOW, readRowId, RUNS_BLOCK } from "./lib/workflow-host-sidebar.js";
 import { MAIN, partsOf, type Part } from "./lib/workflow-parts.js";
 
@@ -50,9 +51,13 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   const [rowsLeft, keepRows] = useRowsLeft(ctx);
   const runs = useRuns(methods);
   const resources = useResources(ctx);
-  const nameOf = useCallback((workflow: string, saved: string | null) => (saved === null ? rows?.find((row) => row.id === workflow)?.name : runs.all?.find((run) => run.id === saved)?.name), [rows, runs.all]);
-  const runner = useRunner(ctx, { nameOf, isReady: rows !== undefined && runs.all !== undefined, onEnd: runs.onEnd });
-  useForgetGone(runner, rows, openId ?? null);
+  const nameOf = useCallback((workflow: string, saved: string | null) => {
+    const row = rows?.find((one) => one.id === workflow);
+    // One whose workflow was deleted is not gone on with.
+    return saved === null || !row ? row?.name : runs.all?.find((run) => run.id === saved)?.name;
+  }, [rows, runs.all]);
+  const runner = useRunner(ctx, { nameOf, look: () => lookAnew(methods, runs), isReady: rows !== undefined && runs.all !== undefined, onEnd: runs.onEnd });
+  useForgetGone(runner, rows, runs.all, openId ?? null);
   const allWaiting = useSyncExternalStore(runner.subscribe, runner.waiting, runner.waiting);
   const waiting = useMemo(() => allWaiting.filter((run) => !run.question!.to), [allWaiting]);
   // A notification brings one here.
@@ -70,11 +75,11 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   const agentsRow = useMemo(() => ({ waiting: waitingAgents, isOpen: shown === "agents" }), [waitingAgents, shown]);
   const approvals = useMemo(() => ({ count: waiting.length, isOpen: isApprovals }), [waiting.length, isApprovals]);
   // Which of them runs now, or how it ended, for its row.
-  const liveStates = useSyncExternalStore(runner.subscribe, () => (runs.all ?? []).map((run) => runner.get(runKey(run.workflow, run.id))?.state ?? "").join());
+  const liveStates = useSyncExternalStore(runner.subscribe, () => (runs.all ?? []).map((run) => newerOf(runner.get(runKey(run.workflow, run.id)), runs.last.get(run.id))?.state ?? "").join());
   const runRows = useMemo(() => {
     const live = liveStates.split(",");
-    return runs.all?.map((run, at) => ({ id: run.id, name: run.name, state: (live[at] || runs.last.get(run.id)?.state || null) as RunState | null, isMissing: rows !== undefined && !rows.some((row) => row.id === run.workflow) }));
-  }, [runs.all, runs.last, liveStates, rows]);
+    return runs.all?.map((run, at) => ({ id: run.id, name: run.name, state: (live[at] || null) as RunState | null, isMissing: rows !== undefined && !rows.some((row) => row.id === run.workflow) }));
+  }, [runs.all, liveStates, rows]);
   const [naming, setNaming] = useState<"new" | WorkflowRow | null>(null);
   /** The part of the open workflow that is shown. */
   const [chosenPart, setPart] = useState<string | null>(null);
@@ -93,7 +98,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   const { parts, broken, keepParts } = useParts(methods, rows, withParts, openId ?? null, views);
   /** A click on a workflow's row also turns it open or closed; the one that opened it leaves it open. */
   const justOpened = useRef<{ id: string; at: number } | null>(null);
-  const flushOpen = useRef<(() => Promise<void>) | null>(null);
+  const flushOpen = useRef<(() => Promise<boolean>) | null>(null);
   /** Made here and not in the list yet. */
   const justMade = useRef<string | null>(null);
   /** The open workflow, once it was in the list. */
@@ -212,11 +217,12 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
       toast({ title: "Not copied", message: messageOf(failed), severity: "error" });
     }
   };
-  const start = async (run: SavedRun, values: readonly RunValue[]) => {
+  const start = async (run: SavedRun, values: readonly RunValue[] | null) => {
     setShown(`run:${run.id}`);
     try {
       // What is typed now is run, not what was saved a moment ago.
-      if (run.workflow === openId) await flushOpen.current?.();
+      const isSaved = run.workflow !== openId || (await flushOpen.current?.()) !== false;
+      if (!isSaved || isHeld(draftKey(ctx, run.workflow))) throw new Error("The last changes of this workflow are not saved. Open it first.");
       await startRun(methods, runner, run, values, resources, "page");
     } catch (failed) {
       toast({ title: "Not run", message: messageOf(failed), severity: "error" });
@@ -243,7 +249,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
     const run = runs.all?.find((one) => one.id === id);
     if (!run) return [];
     return [
-      { label: "Run", icon: Play, onAction: () => void start(run, run.values) },
+      { label: "Run", icon: Play, onAction: () => void start(run, null) },
       { label: "Edit", icon: Pencil, onAction: () => editRun(id) },
       { label: "Duplicate", icon: Copy, onAction: () => void methods.saveRun({ name: `${run.name} copy`.slice(0, 120), workflow: run.workflow, values: run.values }).then((made) => runs.again().then(() => editRun(made.id)), (failed) => toast({ title: "Not copied", message: messageOf(failed), severity: "error" })) },
       { separator: true },
@@ -346,12 +352,12 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
         ) : shownRun !== null && rows && runs.all && (shownRun === "new" || run) ? (
           shownRun === "new" || editing === shownRun ? (
             <RunForm
-              key={shownRun} methods={methods} rows={rows} resources={resources} run={run} workflow={openId}
+              key={shownRun === "new" ? `new ${openId}` : shownRun} methods={methods} rows={rows} resources={resources} run={run} isGoing={run !== undefined && isGoing(runner.get(runKey(run.workflow, run.id)))} workflow={openId}
               onDone={async (saved, isRun) => {
                 await runs.again();
                 setEditing(null);
                 setShown(`run:${saved.id}`);
-                if (isRun) await start(saved, saved.values);
+                if (isRun) await start(saved, null);
               }}
               onClose={() => (setEditing(null), shownRun === "new" && setShown(null))}
             />

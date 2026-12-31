@@ -179,6 +179,12 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   const pressed = useRef<readonly string[] | null>(null);
   /** The person has moved the canvas. From then on the kept view does not matter any more. */
   const moved = useRef(false);
+  /** How often. The canvas goes along with a run only until somebody looks elsewhere. */
+  const went = useRef(0);
+  const wentOn = () => {
+    moved.current = true;
+    went.current++;
+  };
   const later = useRef<{ timer: number; tell(): void } | null>(null);
   const tellView = useRef(onView);
   tellView.current = onView;
@@ -359,7 +365,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   const { drag, dragging, ghosts, grip } = useCanvasDrag({
     editor, view: tree, camera, layout, size, locked,
     look: (next) => {
-      moved.current = true;
+      wentOn();
       look(next);
     },
     hold: (id) => void (held.current = id),
@@ -450,7 +456,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   const zoomTo = (to: 1 | -1 | "full" | "fit"): boolean => {
     const { layout, size } = now.current;
     if (!layout || !size) return false;
-    moved.current = true;
+    wentOn();
     if (to === "fit") return seeAll();
     if (far) {
       goBack(far);
@@ -475,7 +481,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   /** From the picture of the whole part to a place on the canvas. */
   const goFrom = (id: string | null, at: number) => {
     wanted.current = { id, at };
-    moved.current = true;
+    wentOn();
     seenWhole.current = null;
     setFar(null);
     focusCanvas();
@@ -533,7 +539,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
       case "chosen": {
         const area = last === null ? null : areaOf(layout, last);
         if (!area) return;
-        moved.current = true;
+        wentOn();
         look(bringIn(zoomAt(camera.get(), 1, 0, 0), area, size, paperOf(layout)));
         return onTold?.("100%");
       }
@@ -577,7 +583,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
     return more ? [...chosen, ...ids.filter((id) => !chosen.includes(id))] : ids;
   };
   const moving = useMoving(tree, camera, (next) => {
-    moved.current = true;
+    wentOn();
     look(layout && size ? noFurther(camera.get(), next, paperOf(layout), size, note) : next);
   }, locked ? null : (box, more) => {
     if (!layout) return;
@@ -816,7 +822,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
             </div>
             {runDesk && (
               <div className="wf-canvas__pan">
-                <Running run={runDesk} layout={layout} script={script} camera={camera} seenAt={seenAt} onSight={(area) => !isWriting && !dragging && size && look(bringIn(camera.get(), area, size, paperOf(layout)))} />
+                <Running run={runDesk} layout={layout} script={script} went={went} seenAt={seenAt} onSight={(area) => !isWriting && !dragging && size && look(bringIn(camera.get(), area, size, paperOf(layout)))} />
               </div>
             )}
             {isShort && wrongPlace && <div className="wf-canvas__flat"><ShortWrong {...wrongPlace} camera={camera} /></div>}
@@ -838,7 +844,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
           layout={layout!} camera={camera} window={size} chosen={lit.flatMap(seenAt)} hits={foundAt} toDo={toDo}
           bad={[...signed.unsaved, ...[runMarks?.step, wrong].flatMap((id) => (id ? seenAt(id) : []))]} news={signed.news}
           onGo={(next) => {
-            moved.current = true;
+            wentOn();
             // The first and the last step are the ends of the map, and it leads no further.
             look(withoutHole(next, paperOf(layout!), size, note));
           }}

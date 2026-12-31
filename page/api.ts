@@ -62,6 +62,8 @@ export function api(ctx: AppletCtx) {
       execute: async (sql, params = []) => (await call<{ changed: number }>("keptRuns", { sql, params })).changed,
       migrate: async () => undefined, // it does that itself
     }),
+    /** Without `what` it is over. */
+    callPerson: (id: string, what?: { at: number; title: string; body: string }) => call<unknown>("callPerson", { id, ...what }),
     remove: (id: string) => call<{ deleted: true; id: string }>("delete", { id }),
   };
 }

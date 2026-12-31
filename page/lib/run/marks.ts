@@ -56,9 +56,10 @@ export interface RunPlace {
 /** `null` when nothing runs, and when the script is another one by now: nobody can say where in it the run is. */
 export function placeIn(run: Run | null, script: Script): RunPlace | null {
   if (!run?.at || hasChanged(run, script) || (isOver(run) && run.state !== "waiting")) return null;
-  const { line, step } = run.at;
-  const known = step !== null && findStep(script, step) ? step : stepAt(script, line, 0);
-  return { step: known, around: aroundOf(script, known), line, isWaiting: run.state === "waiting" };
+  const { line, column } = run.at;
+  // By its place and not by an id: the same text read anew has other ids.
+  const step = stepAt(script, line, column);
+  return { step, around: aroundOf(script, step), line, isWaiting: run.state === "waiting" };
 }
 
 function aroundOf(script: Script, step: string | null): ReadonlySet<string> {

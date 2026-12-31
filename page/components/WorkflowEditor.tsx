@@ -34,7 +34,8 @@ export interface WorkflowEditorProps {
   onPart(part: string): void;
   onParts(id: string, parts: Part[], readable: boolean): void;
   /** Lets the page around save what is typed here, also the word in an open field. */
-  flushRef: RefObject<(() => Promise<void>) | null>;
+  /** Saves what is typed, and says whether all of it is saved. */
+  flushRef: RefObject<(() => Promise<boolean>) | null>;
   /** Gives the script with all that was typed, for a workflow that is gone. */
   scriptRef: RefObject<(() => string) | null>;
   /** Hands these steps to an agent, or without any the whole workflow. */
@@ -57,7 +58,7 @@ export type NewPart = "function" | "event";
 /** The one place where the editor meets the page: the workflow's name and saving above it, its footer below it. */
 export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, scriptRef, onCopyContext, onDetails, others, readScript, runner, agents, methods, newPart, onNewPart }: WorkflowEditorProps) {
   const toast = useToast();
-  const { edit, flush } = draft;
+  const { edit, flush, isSaved } = draft;
   const onScript = useCallback((script: string, seen: number) => edit({ script }, seen), [edit]);
   const editor = useWorkflowEditor({ ctx, id, script: shown.script, revision: draft.revision, from: draft.from, over: draft.over, onScript, part, onPart, onParts, view, onView: onViewChange, views });
 
@@ -81,8 +82,8 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
 
   const leaveAndSave = useCallback(() => {
     editor.leave();
-    return flush();
-  }, [editor, flush]);
+    return flush().then(isSaved);
+  }, [editor, flush, isSaved]);
   useEffect(() => {
     flushRef.current = leaveAndSave;
     return () => {

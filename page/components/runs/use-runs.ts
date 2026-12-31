@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Api } from "../../api.js";
 import { readScript } from "../../canvas/model/read.ts";
 import type { Script } from "../../canvas/model/types.ts";
+import { isGoing } from "../../canvas/view/run-press.ts";
 import { createHistory, type History, type Past } from "../../lib/run/history.ts";
 import type { Runner } from "../../lib/run/runner.ts";
 import type { Run } from "../../lib/run/types.ts";
@@ -72,8 +73,22 @@ export async function readWorkflow(methods: Api, id: string): Promise<Script> {
   return script;
 }
 
-/** Runs it with the script as it is now. */
-export async function startRun(methods: Api, runner: Runner, run: Pick<SavedRun, "id" | "workflow">, values: readonly RunValue[], resources: Resources, by: "page" | "widget"): Promise<void> {
-  const script = await readWorkflow(methods, run.workflow);
-  runner.start(runKey(run.workflow, run.id), script, undefined, { values: titled(values, (id) => (resources.all ? resources.nameOf(id) : null)), by });
+/** What there is now, for a runner that has met a run it does not know. `runs`: the list of the page comes up to it. */
+export async function lookAnew(methods: Api, runs: Runs): Promise<(workflow: string, saved: string | null) => boolean> {
+  const [workflows, saved] = await Promise.all([methods.list(), methods.runs(), runs.again()]);
+  return (workflow, id) => workflows.some((one) => one.id === workflow) && (id === null || saved.some((one) => one.id === id));
+}
+
+/** Which of the two a saved run shows: the one this page has, or a newer one that ran in another. */
+export function newerOf(live: Run | null, last: Past | undefined): Pick<Run, "id" | "state"> | null {
+  return live && (isGoing(live) || !last || live.startedAt >= last.startedAt) ? live : (last ?? null);
+}
+
+/** Runs it with the script as it is now. Without `values` with those that are saved now: a list can be older than the last change. */
+export async function startRun(methods: Api, runner: Runner, run: Pick<SavedRun, "id" | "workflow">, values: readonly RunValue[] | null, resources: Resources, by: "page" | "widget"): Promise<void> {
+  const saved = values ? null : (await methods.runs()).find((one) => one.id === run.id);
+  if (saved === undefined) throw new Error("This saved run was deleted.");
+  const { workflow } = saved ?? run;
+  const script = await readWorkflow(methods, workflow);
+  runner.start(runKey(workflow, run.id), script, undefined, { values: titled(values ?? saved!.values, (id) => (resources.all ? resources.nameOf(id) : null)), by });
 }

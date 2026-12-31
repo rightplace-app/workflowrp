@@ -274,12 +274,26 @@ function RunningLine({ run, view, script }: { run: RunDesk; view: FullCodeView; 
   const place = useRunPlace(run, script);
   const [marks] = useState(() => view.createDecorationsCollection());
   const line = place?.line ?? null;
+  const id = run.get()?.id;
+  /** The person looks elsewhere in the code. Until the next run it does not go along any more. */
+  const isAway = useRef(false);
+  useEffect(() => void (isAway.current = false), [id]);
+  useEffect(() => {
+    const node = view.getContainerDomNode();
+    const leave = () => void (isAway.current = true);
+    node.addEventListener("wheel", leave, { passive: true });
+    node.addEventListener("pointerdown", leave);
+    return () => {
+      node.removeEventListener("wheel", leave);
+      node.removeEventListener("pointerdown", leave);
+    };
+  }, [view]);
   useEffect(() => {
     // Of a block only its head: what is inside is not all at work.
     const is = place?.isWaiting ? "waiting" : "running";
     marks.set(line === null ? [] : [markLines({ from: line, to: line }, `wf-code__${is}`, `wf-code__${is}-edge`)]);
     if (line === null || view.hasTextFocus()) return;
-    const timer = setTimeout(() => view.revealLinesInCenterIfOutsideViewport(line, line), LASTS_MS);
+    const timer = setTimeout(() => isAway.current || view.revealLinesInCenterIfOutsideViewport(line, line), LASTS_MS);
     return () => clearTimeout(timer);
   }, [marks, view, line, place?.isWaiting]);
   useEffect(() => () => marks.set([]), [marks]);

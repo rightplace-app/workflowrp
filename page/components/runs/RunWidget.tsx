@@ -1,12 +1,11 @@
 // The saved runs in RightPlace's right panel, beside whatever the person has open. The page is mounted once more for it,
 // without a Resource: the person picks one, and everything below works as on the page of that Resource.
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Button, Input } from "@rightplace/ui";
 import { getAppletUiState, setAppletUiState, type AppletCtx } from "@rightplace/applet-sdk/v2";
 import { api, messageOf } from "../../api.js";
 import { Icon } from "../../canvas/view/Icon.tsx";
-import { isGoing } from "../../canvas/view/run-press.ts";
-import { useRun } from "../../canvas/view/use-run.ts";
+import { isWorking, useRun } from "../../canvas/view/use-run.ts";
 import { deskOf } from "../../lib/run/desk.ts";
 import type { Runner } from "../../lib/run/runner.ts";
 import type { Run } from "../../lib/run/types.ts";
@@ -16,7 +15,8 @@ import { useRunner } from "../../lib/use-runner.js";
 import { HistoryList, useHistory, useWhole } from "./HistoryList.js";
 import { LiveOutcome, PastOutcome, StateIcon, whenWords } from "./RunOutcome.js";
 import { readResources, useResources, type ResourceRow, type Resources } from "./use-resources.js";
-import { startRun, useRuns, type Runs } from "./use-runs.js";
+import { usePress } from "./use-press.js";
+import { lookAnew, newerOf, startRun, useRuns, type Runs } from "./use-runs.js";
 import { ResourcePicker, ValueChips, ValueInput } from "./ValueFields.js";
 
 /** Its id in applet.json. */
@@ -78,8 +78,21 @@ export function RunWidget({ ctx }: { ctx: AppletCtx }) {
     void setAppletUiState(ctx, CHOSEN, id).catch(() => undefined);
   };
   const chosen = rows?.find((row) => row.id === kept) ?? rows?.[0];
-  const bound = useMemo(() => (chosen ? boundCtx(ctx, chosen.id, chosen.projectId) : null), [ctx, chosen?.id]);
-  if (bound && chosen) return <Bound key={chosen.id} ctx={bound} plain={ctx} choices={choices} chosen={chosen.id} onChoose={choose} />;
+  // The first one stays the one that is shown, also when another one comes before it later.
+  const first = chosen?.id;
+  useEffect(() => {
+    if (first) setKept(first);
+  }, [first]);
+  /** Those in which something runs. They stay when another one is chosen: a run ends with the view it began in. */
+  const [busy, setBusy] = useState<readonly string[]>([]);
+  const onBusy = useCallback((id: string, isBusy: boolean) => setBusy((now) => (now.includes(id) === isBusy ? now : isBusy ? [...now, id] : now.filter((one) => one !== id))), []);
+  if (chosen) {
+    return rows!.filter((row) => row.id === chosen.id || busy.includes(row.id)).map((row) => (
+      <div key={row.id} className="comp-workflow-run-widget__resource" hidden={row.id !== chosen.id}>
+        <Bound plain={ctx} row={row} choices={choices} onChoose={choose} onBusy={onBusy} />
+      </div>
+    ));
+  }
   return (
     <section className="comp-workflow-run-widget" aria-label="Runs">
       <header className="comp-workflow-run-widget__bar"><b>Runs</b></header>
@@ -92,12 +105,15 @@ export function RunWidget({ ctx }: { ctx: AppletCtx }) {
 
 const Bars = () => <div className="comp-workflow-skeleton" aria-label="Loading">{[70, 85, 60].map((width) => <div key={width} className="comp-workflow-skeleton__bar" style={{ width: `${width}%` }} />)}</div>;
 
-function Bound({ ctx, plain, choices, chosen, onChoose }: { ctx: AppletCtx; /** That of the widget itself. */ plain: AppletCtx; choices: Resources; chosen: string; onChoose(id: string): void }) {
+function Bound({ plain, row: { id: chosen, projectId }, choices, onChoose, onBusy }: { /** The `ctx` of the widget itself. */ plain: AppletCtx; row: ResourceRow; choices: Resources; onChoose(id: string): void; onBusy(id: string, isBusy: boolean): void }) {
+  const ctx = useMemo(() => boundCtx(plain, chosen, projectId), [plain, chosen, projectId]);
   const methods = useMemo(() => api(ctx), [ctx]);
   const runs = useRuns(methods);
   const resources = useResources(ctx);
   const names = useCallback((_workflow: string, saved: string | null) => runs.all?.find((run) => run.id === saved)?.name, [runs.all]);
-  const runner = useRunner(ctx, { nameOf: names, isReady: runs.all !== undefined, onEnd: runs.onEnd });
+  const runner = useRunner(ctx, { nameOf: names, isOnlySaved: true, look: () => lookAnew(methods, runs), isReady: runs.all !== undefined, onEnd: runs.onEnd });
+  const isBusy = useSyncExternalStore(runner.subscribe, () => runs.all?.some((run) => isWorking(runner.get(runKey(run.workflow, run.id)))) === true);
+  useEffect(() => onBusy(chosen, isBusy), [onBusy, chosen, isBusy]);
   const agents = useAgents(methods);
   const [openId, setOpenId] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
@@ -107,7 +123,7 @@ function Bound({ ctx, plain, choices, chosen, onChoose }: { ctx: AppletCtx; /** 
     return { look: methods.program, ...(setup ? { setup: () => setup.open() } : {}) };
   }, [plain, methods]);
   const goTo = (item: string) => void Promise.resolve(plain.sdk.openExternal?.(`https://rightplace.app/open#/resource/${chosen}?item=${item}`)).catch((error: unknown) => console.warn("[workflow] it did not open:", error));
-  const start = async (run: SavedRun, values: readonly RunValue[]) => {
+  const start = async (run: SavedRun, values: readonly RunValue[] | null) => {
     setFailed("");
     try {
       await startRun(methods, runner, run, values, resources, "widget");
@@ -119,7 +135,7 @@ function Bound({ ctx, plain, choices, chosen, onChoose }: { ctx: AppletCtx; /** 
   if (open) {
     return (
       <Detail
-        key={open.id} run={open} runs={runs} runner={runner} resources={resources} failed={failed} agents={agents.agents.filter((agent) => agent.isAllowed).map((agent) => agent.name)}
+        key={`${open.id} ${JSON.stringify(open.values)}`} run={open} runs={runs} runner={runner} resources={resources} failed={failed} agents={agents.agents.filter((agent) => agent.isAllowed).map((agent) => agent.name)}
         ways={ways} onStart={(values) => void start(open, values)} onBack={() => (setOpenId(null), setFailed(""))} onOpen={() => goTo(`run:${open.id}`)}
       />
     );
@@ -139,7 +155,7 @@ function Bound({ ctx, plain, choices, chosen, onChoose }: { ctx: AppletCtx; /** 
         : runs.all.length === 0 ? <div className="comp-workflow-run-widget__note"><p>No saved runs yet. A saved run is a workflow with its values, ready to start from here.</p><Button variant="outline" size="sm" className="comp-workflow-runs__again" onClick={() => goTo("run:new")}>New run</Button></div>
         : (
           <ul className="comp-workflow-run-widget__items">
-            {shown!.map((run) => <Item key={run.id} run={run} runs={runs} runner={runner} resources={resources} onOpen={() => setOpenId(run.id)} onStart={() => void start(run, run.values)} />)}
+            {shown!.map((run) => <Item key={run.id} run={run} runs={runs} runner={runner} resources={resources} onOpen={() => setOpenId(run.id)} onStart={() => void start(run, null)} />)}
             {shown!.length === 0 && <li className="comp-workflow-run-widget__note">No run has this.</li>}
           </ul>
         )}
@@ -149,22 +165,16 @@ function Bound({ ctx, plain, choices, chosen, onChoose }: { ctx: AppletCtx; /** 
 
 const NONE: readonly RunValue[] = [];
 const valuesOf = (run: Run | null) => run?.values;
-const stateOf = (run: Run | null) => (run ? run.state : null);
 
 function Item({ run, runs, runner, resources, onOpen, onStart }: { run: SavedRun; runs: Runs; runner: Runner; resources: Resources; onOpen(): void; onStart(): void }) {
   const desk = useMemo(() => deskOf(runner, runKey(run.workflow, run.id)), [runner, run.workflow, run.id]);
-  const live = useRun(desk, stateOf);
-  const isOn = useRun(desk, isGoing);
   const last = runs.last.get(run.id);
-  const state = live ?? last?.state ?? null;
+  const state = useRun(desk, (now) => newerOf(now, last)?.state ?? null);
+  const { isOn, press } = usePress(desk, onStart);
   const values = run.values.map((one) => valueWords(one, resources.nameOf)).join(", ");
   const now = isOn ? "" : last ? whenWords(last.startedAt, Date.now(), true) : "";
-  const press = () => {
-    if (isOn) desk.stop();
-    else onStart();
-  };
   return (
-    <li className={`comp-workflow-run-widget__item${live === "waiting" ? " comp-workflow-run-widget__item--waits" : ""}`} data-rp-id={run.id} data-rp-type="workflow.savedRun" data-rp-label={run.name}>
+    <li className={`comp-workflow-run-widget__item${state === "waiting" ? " comp-workflow-run-widget__item--waits" : ""}`} data-rp-id={run.id} data-rp-type="workflow.savedRun" data-rp-label={run.name}>
       <button type="button" className="comp-workflow-run-widget__open" title={values ? `${run.name}\n${values}` : run.name} onClick={onOpen}>
         <StateIcon state={state} />
         <span className="comp-workflow-run-widget__words"><b className="comp-workflow-run-cut">{run.name}</b>{values && <span className="comp-workflow-run-cut">{values}</span>}</span>
@@ -180,8 +190,8 @@ function Detail({ run, runs, runner, resources, agents, ways, failed, onStart, o
   onStart(values: readonly RunValue[]): void; onBack(): void; onOpen(): void;
 }) {
   const desk = useMemo(() => deskOf(runner, runKey(run.workflow, run.id)), [runner, run.workflow, run.id]);
-  const live = useRun(desk, (now) => now?.id ?? null);
-  const isOn = useRun(desk, isGoing);
+  const last = runs.last.get(run.id);
+  const live = useRun(desk, (now) => (now && newerOf(now, last) === now ? now.id : null));
   const now = useRun(desk, valuesOf);
   // Changed here they count for the next run only. The saved ones are changed in Workflow.
   const [values, setValues] = useState(() => run.values.map(typedOf));
@@ -192,10 +202,11 @@ function Detail({ run, runs, runner, resources, agents, ways, failed, onStart, o
   const wrong = values.map((one) => wrongWith(one, values));
   const start = () => {
     setChecked(true);
-    if (isOn || wrong.some(Boolean)) return;
+    if (wrong.some(Boolean)) return;
     setAsked(null);
     onStart(values.map(valueOf));
   };
+  const { isOn, press } = usePress(desk, start);
   return (
     <section className="comp-workflow-run-widget" aria-label={run.name}>
       <header className="comp-workflow-run-widget__bar">
@@ -214,7 +225,7 @@ function Detail({ run, runs, runner, resources, agents, ways, failed, onStart, o
               {isChecked && wrong[at] && <span className="comp-workflow-run-value__wrong">{wrong[at]}</span>}
             </div>
           ))}
-          {isOn ? <Button variant="outline" onClick={() => desk.stop()}><Icon name="Square" size={13} />Stop</Button> : <Button onClick={start}><Icon name="Play" size={14} />Run</Button>}
+          {isOn ? <Button variant="outline" onClick={press}><Icon name="Square" size={13} />Stop</Button> : <Button onClick={press}><Icon name="Play" size={14} />Run</Button>}
           {failed && <span className="comp-workflow-run-value__wrong" role="alert">{failed}</span>}
         </div>
         {asked === null ? live !== null && <LiveOutcome desk={desk} agents={agents} ways={ways} onAgain={start} /> : past && <PastOutcome past={past} />}

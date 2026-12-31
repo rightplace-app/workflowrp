@@ -162,4 +162,39 @@ fn an_agent_at_the_page_leaves_what_a_person_is_asked() {
     // The run goes on and asks once more: the row was answered, and is written anew.
     agent();
     save("p", of_agent(0)).unwrap();
+
+    // A person had approved in it, and an agent touches the page when it asks once more: that answer is known, another is not.
+    let open = json!({ "mark": "m", "key": "k", "isPersons": true, "clock": [12.0] });
+    let first = json!({ "question": { "text": "Go?" }, "past": [], "open": open }).to_string();
+    let next = |ok: bool| json!({ "question": { "text": "More?" }, "past": [{ "mark": "m", "key": "k", "isPersons": true, "clock": [12], "ok": ok }], "open": open }).to_string();
+    person();
+    save("r", first).unwrap();
+    answer("r", "false", 0).unwrap();
+    agent();
+    assert_eq!(code(save("r", next(true))), "PERSON_ONLY");
+    save("r", next(false)).unwrap();
+
+    super::agents::execute_for_tests(&ctx(), "INSERT INTO question (id, connection, at, workflow, body, answer, answered_at) VALUES ('n-5', 'c', 1, 'w', '{}', '[12.0]', 2)");
+    save("n", of_agent(0)).unwrap();
+    assert_eq!(code(ask(ANSWER, json!(["[12]", 9, "n", 5, 0.0]))), "INVALID_PARAMS");
+    assert_eq!(answer("n", "[12]", 0).unwrap()["changed"], 1);
+}
+
+#[test]
+fn one_call_to_the_person_whichever_page_makes_it() {
+    let seen = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let log = seen.clone();
+    set_op_handler(move |name, p| {
+        log.borrow_mut().push((name.to_owned(), p.clone()));
+        Ok(json!({}))
+    });
+    set_caller(Some(Caller { kind: "user".into(), via: "page".into(), ..Default::default() }));
+    call_person(&ctx(), json!({ "id": "a-1", "at": 5, "title": "x".repeat(300), "body": "b" })).unwrap();
+    call_person(&ctx(), json!({ "id": "a-1" })).unwrap();
+    let seen = seen.borrow();
+    assert_eq!((seen[0].0.as_str(), seen[1].0.as_str()), ("notifications.put", "notifications.resolve"));
+    assert_eq!((seen[0].1["key"].as_str(), seen[0].1["openUrl"].as_str(), seen[0].1["title"].as_str().unwrap().len()), (Some("approve:a-1"), Some("rightplace://app/resource/R1?approve=a-1"), 200));
+    assert_eq!(seen[1].1, json!({ "key": "approve:a-1" }));
+    set_caller(Some(Caller { kind: "agent".into(), via: "cli".into(), ..Default::default() }));
+    assert_eq!(code(call_person(&ctx(), json!({ "id": "a-1", "title": "x" }))), "PAGE_ONLY");
 }

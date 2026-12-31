@@ -45,10 +45,10 @@ fn execute(ctx: &Ctx, sql: &str, params: Value) -> Result<u64, MethodError> {
     execute_in(ctx, DATABASE, sql, params)
 }
 /// The databases are those of the Resource the call names.
-pub fn require_resource(ctx: &Ctx, params: &Map<String, Value>) -> Result<(), MethodError> {
+pub fn require_resource(ctx: &Ctx, params: &Map<String, Value>) -> Result<String, MethodError> {
     match ctx.resource_id.as_deref().or_else(|| params.get("resourceId").and_then(Value::as_str)).unwrap_or_default() {
         "" => Err(fail("RESOURCE_REQUIRED", "name the Workflow Resource: --resource <id>")),
-        _ => Ok(()),
+        id => Ok(id.to_owned()),
     }
 }
 fn open(ctx: &Ctx) -> Result<(), MethodError> {

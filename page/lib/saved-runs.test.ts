@@ -78,6 +78,7 @@ test("a run that waits is kept with the same statements", async () => {
   const keeper = createKeeper({ store: store(), bell: null });
   const record: Waiting = { id: "r", workflow: "w#s", script: "1", leftOut: { steps: 0, values: 0 }, startedAt: 1, seed: "0", past: [], open: { mark: "m", clock: [] }, question: { text: "Go?", detail: "", askedAt: 5, to: { agent: "Kai", format: "text", like: null } }, lines: [], hidden: 0, values: [], by: "widget" };
   await keeper.save(record);
+  keeper.ring([record]);
   assert.equal(await keeper.change({ ...record, question: { ...record.question, to: { ...record.question.to!, turn: 1 } } }), true);
   assert.equal(await keeper.take("r", { askedAt: 5, turn: 1 }, "x"), true);
   for (let look = 0; look < 15; look++) await keeper.load();

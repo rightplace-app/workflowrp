@@ -26,7 +26,7 @@ export interface Waiting {
   /** What it began with, and the place it waits at. */
   values?: readonly RunValue[];
   by?: "page" | "widget";
-  at?: { line: number; step: string | null };
+  at?: { line: number; column: number };
   question: Question;
   lines: readonly LogLine[];
   hidden: number;
@@ -40,6 +40,8 @@ export interface Keeper {
   take(id: string, asked: { askedAt: number; turn?: number }, answer: unknown): Promise<boolean>;
   /** With `askedAt` only while exactly this question waits. */
   drop(id: string, askedAt?: number): Promise<void>;
+  /** Calls the person to those that wait for one: once for each question, however often it is told. */
+  ring(records: readonly Waiting[]): void;
   /** `open`: they wait. `left`: they were answered and never came to an end; whoever claims one goes on with it. */
   load(): Promise<{ open: Waiting[]; left: { record: Waiting; answer: unknown; claim(): Promise<boolean> }[] }>;
 }
@@ -79,9 +81,19 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
   // Somebody who has switched the notifications off, or an older RightPlace, still has the list in the page.
   /** How often a row was seen as it is: answered then, and not touched since. */
   const looks = new Map<string, { at: number; times: number }>();
-  // Only what the person has to answer.
-  const ring = (record: Waiting) => record.question.to ? undefined : void bell?.put(record).catch(() => undefined);
-  const hush = (id: string) => void bell?.resolve(id).catch(() => undefined);
+  /** What this one has called the person to, by the time of its question. */
+  const rung = new Map<string, number>();
+  const ring = (record: Waiting) => {
+    const { askedAt, to } = record.question;
+    // Only what the person has to answer.
+    if (!bell || to || rung.get(record.id) === askedAt) return;
+    rung.set(record.id, askedAt);
+    void bell.put(record).catch(() => void (rung.get(record.id) === askedAt && rung.delete(record.id)));
+  };
+  const hush = (id: string) => {
+    rung.delete(id);
+    void bell?.resolve(id).catch(() => undefined);
+  };
   return {
     async save(record) {
       await open();
@@ -105,12 +117,14 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
       if (askedAt === undefined) await store.execute("DELETE FROM waiting WHERE id = ?", [id]);
       else if ((await store.execute("DELETE FROM waiting WHERE id = ? AND asked_at = ? AND answered_at IS NULL", [id, askedAt])) === 1) hush(id);
     },
+    ring: (records) => records.forEach(ring),
     async load() {
       await open();
       const rows = await store.query<Row>("SELECT id, record, answer, answered_at FROM waiting ORDER BY asked_at", []);
       const read = rows.map((row) => ({ row, record: JSON.parse(row.record) as Waiting }));
       const waiting = read.filter(({ row }) => row.answered_at === null).map(({ record }) => record);
-      waiting.forEach(ring);
+      // Answered or gone in another window meanwhile.
+      for (const [id, askedAt] of [...rung]) if (!waiting.some((one) => one.id === id && one.question.askedAt === askedAt)) hush(id);
       for (const id of [...looks.keys()]) if (!rows.some((row) => row.id === id && row.answered_at !== null)) looks.delete(id);
       for (const { id, answered_at: at } of rows) if (at !== null) looks.set(id, { at, times: looks.get(id)?.at === at ? looks.get(id)!.times + 1 : 1 });
       return {

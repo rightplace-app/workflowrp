@@ -879,10 +879,27 @@ test("while it runs nothing can be changed, and one can still look around", () =
   assert.equal(editor.undo(), false);
   assert.equal(editor.redo(), false);
   assert.equal(editor.openAdd({ list: "main", at: 0 }), false);
-  assert.equal(editor.startTyping({ step: b, key: "0" }), false);
+  assert.equal(editor.startTyping({ step: b, key: "arg:0" }), false);
   assert.equal(text(), was);
   assert.match(editor.get().notice!.text, /is running/);
   editor.setRunning(false);
   assert.equal(editor.undo(), true);
   assert.equal(text(), lines(...ABC));
+});
+
+test("what is being typed when it begins to run is kept as not saved", () => {
+  const { editor, id, text } = open(['log "a"', 'log "b"']);
+  const b = id('log "b"');
+  const key = "arg:0";
+  assert.equal(editor.startTyping({ step: b, key }), true);
+  editor.type("hello world");
+  editor.setRunning(true);
+  editor.leave();
+  assert.equal(text(), lines('log "a"', 'log "b"'));
+  assert.deepEqual(editor.get().unsaved.map((one) => one.text), ["hello world"]);
+  editor.setRunning(false);
+  assert.equal(editor.startTyping({ step: b, key }), true);
+  assert.equal(editor.get().typing!.text, "hello world");
+  editor.take();
+  assert.equal(text(), lines('log "a"', 'log "hello world"'));
 });

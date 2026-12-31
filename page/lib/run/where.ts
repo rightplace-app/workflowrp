@@ -47,7 +47,12 @@ export function stepAt(script: Script, line: number, column: number): string | n
 export function placeOf(script: Script, id: string): { line: number; column: number } | null {
   const step = findStep(script, id);
   if (!step) return null;
-  const from = Math.min(step.text.from, ...step.marks.map((mark) => mark.span.from));
+  // Its "@" lines count, but only those with nothing but space between them and it: a note cuts off what is above it.
+  let from = step.text.from;
+  for (const { span } of [...step.marks].reverse()) {
+    if (script.text.slice(span.to, from).trim() !== "") break;
+    from = span.from;
+  }
   const before = script.text.slice(0, from).split("\n");
   return { line: before.length, column: 1 + [...before[before.length - 1]].reduce((sum, letter) => sum + bytes(letter), 0) };
 }

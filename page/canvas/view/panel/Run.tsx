@@ -80,7 +80,7 @@ export function RunPanel({ editor, desk, onStep, onLine, onClose, isFull, onFull
     onFull(false);
   };
   const isBad = run.problem !== null;
-  const began = run.from && !hasChanged(run, script) ? numbersOf(script).get(run.from) : undefined;
+  const began = run.from && desk.isOwn(run) && !hasChanged(run, script) ? numbersOf(script).get(run.from) : undefined;
   const about = [began === undefined ? "" : fromWords(String(began)), leftOutWords(run.leftOut), hasChanged(run, script) ? CHANGED : ""].filter(Boolean);
   return (
     <aside ref={root} className={isFull ? "wf-panel wf-panel--full" : "wf-panel"} aria-label={RUN} tabIndex={-1} onKeyDown={onKeyDown} {...focus}>

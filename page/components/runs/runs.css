@@ -67,6 +67,8 @@
 .comp-workflow-run-outcome__head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border-bottom: 1px solid var(--border); }
 .comp-workflow-run-outcome__head > b { font-weight: 600; }
 
+.comp-workflow-run-widget__resource { flex: 1; min-width: 0; height: 100%; }
+.comp-workflow-run-widget__resource[hidden] { display: none; }
 .comp-workflow-run-widget__bar { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--toolbar-height); padding: 0 6px 0 8px; border-bottom: 0.5px solid var(--border); }
 .comp-workflow-run-widget__bar > b { font-weight: 600; }
 .comp-workflow-run-widget__find { flex: none; padding: 8px; }

@@ -54,6 +54,8 @@ export interface Draft {
   edit(edit: Edit, seen?: number): void;
   /** Saves what is waiting now. */
   flush(): Promise<void>;
+  /** Nothing is typed that is not stored. */
+  isSaved(): boolean;
   /** What "Try again" does: reads what could not be read, and saves what could not be saved. */
   again(): void;
   keepMine(): void;
@@ -279,6 +281,7 @@ export function createDraft({ key, read, write, later = inTime }: DraftOptions):
 
   return {
     get: () => state,
+    isSaved: () => !hasPending() && other === null && state.error === "" && !state.missing,
     subscribe(listener) {
       listeners.add(listener);
       return () => void listeners.delete(listener);

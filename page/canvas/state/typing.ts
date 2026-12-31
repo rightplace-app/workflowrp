@@ -10,6 +10,7 @@ import type { Edit } from "../model/edit.ts";
 import type { Splice } from "../model/types.ts";
 import { findStep } from "../model/read.ts";
 import type { Adding, Typing, Unsaved, ValueAt } from "./types.ts";
+import { IS_RUNNING } from "./core.ts";
 import type { Core } from "./core.ts";
 import type { Entry as Done } from "./history.ts";
 import { looked } from "./outside.ts";
@@ -150,6 +151,8 @@ export function typingActions(core: Core, drafts: Drafts): TypingActions {
       const next = wholeWith(heldAt(core.desk(), { step: at.step, key: at.key }), at.path, text);
       return next === null ? whyNotInside(text) : drafts.fill(at.step, at.key, next);
     }
+    // It began to run while one was typing. What is typed waits as not saved.
+    if (core.state().running) return IS_RUNNING;
     const lock = core.state().script.problems.find((problem) => problem.locks);
     if (lock) return `${LOCKED} ${lock.text}`;
     const edit = editFor(at, held, { text, how });

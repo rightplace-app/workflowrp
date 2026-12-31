@@ -59,7 +59,8 @@ export function ValueFields({ values, onValues, wanted, own, resources, isChecke
   return (
     <>
       {values.map((typed, at) => {
-        const isWanted = wanted.includes(typed.name);
+        // The first with this name: another one that is being named like it keeps its field.
+        const isWanted = wanted.includes(typed.name) && values.findIndex((one) => one.name === typed.name) === at;
         const wrong = isChecked || typed.text !== "" ? wrongWith(typed, values) : "";
         return (
           <div key={isWanted ? typed.name : `own ${at}`} className="comp-workflow-run-value">

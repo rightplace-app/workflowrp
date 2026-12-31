@@ -4,7 +4,7 @@ import type { Api } from "../api.js";
 import { createDraft, type Draft, type DraftState } from "./draft.ts";
 import { listenToWindows } from "./saved-here.ts";
 
-export type WorkflowDraft = DraftState & Pick<Draft, "edit" | "flush" | "again" | "keepMine" | "useTheirs">;
+export type WorkflowDraft = DraftState & Pick<Draft, "edit" | "flush" | "isSaved" | "again" | "keepMine" | "useTheirs">;
 
 /** The name of a workflow among all that this window has open. */
 export const draftKey = (ctx: AppletCtx, id: string): string => `${ctx.resourceId ?? ""}/${id}`;
@@ -40,5 +40,5 @@ export function useWorkflowDraft(ctx: AppletCtx, methods: Api, id: string): Work
     };
   }, [ctx, draft]);
 
-  return { ...state, edit: draft.edit, flush: draft.flush, again: draft.again, keepMine: draft.keepMine, useTheirs: draft.useTheirs };
+  return { ...state, edit: draft.edit, flush: draft.flush, isSaved: draft.isSaved, again: draft.again, keepMine: draft.keepMine, useTheirs: draft.useTheirs };
 }

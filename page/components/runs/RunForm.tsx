@@ -11,11 +11,13 @@ import { ValueFields } from "./ValueFields.js";
 const NOTHING: ReadonlySet<string> = new Set();
 
 /** A new saved run, or one to change. `onDone`: it is saved, and with `isRun` it should begin. */
-export function RunForm({ methods, rows, resources, run, workflow: first, onDone, onClose }: {
+export function RunForm({ methods, rows, resources, run, isGoing = false, workflow: first, onDone, onClose }: {
   methods: Api;
   rows: readonly WorkflowRow[];
   resources: Resources;
   run?: SavedRun;
+  /** It runs or waits now: until then it stays one of this workflow. */
+  isGoing?: boolean;
   /** For a new one: the workflow it is made from. */
   workflow?: string | null;
   onDone(run: SavedRun, isRun: boolean): Promise<void>;
@@ -28,6 +30,7 @@ export function RunForm({ methods, rows, resources, run, workflow: first, onDone
   const [isChecked, setChecked] = useState(false);
   const [isBusy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const asked = useRef<readonly string[]>([]);
   const now = useRef("");
   now.current = workflow;
   useEffect(() => {
@@ -38,8 +41,10 @@ export function RunForm({ methods, rows, resources, run, workflow: first, onDone
       if (now.current !== workflow) return;
       const wanted = wantedOf(read);
       setScript({ wanted, own: ownOf(read) });
-      // Those another workflow needed and nobody filled in go with it.
-      setValues((had) => fieldsFor(wanted, had.filter((one) => one.text !== "" || wanted.includes(one.name))));
+      // Those the workflow before needed and nobody filled in go with it.
+      const before = asked.current;
+      asked.current = wanted;
+      setValues((had) => fieldsFor(wanted, had.filter((one) => one.text !== "" || !before.includes(one.name) || wanted.includes(one.name))));
     }, (failed: unknown) => now.current === workflow && setError(messageOf(failed)));
   }, [methods, workflow]);
   const title = rows.find((row) => row.id === workflow)?.name ?? "";
@@ -71,10 +76,11 @@ export function RunForm({ methods, rows, resources, run, workflow: first, onDone
         <div className="comp-workflow-run-form">
           <label className="comp-workflow-run-form__field">
             <span>Workflow</span>
-            <Select value={workflow} onValueChange={setWorkflow}>
+            <Select value={workflow} onValueChange={setWorkflow} disabled={isGoing}>
               <SelectTrigger aria-label="Workflow"><SelectValue placeholder="Choose a workflow" /></SelectTrigger>
               <SelectContent>{rows.map((row) => <SelectItem key={row.id} value={row.id}>{row.name}</SelectItem>)}</SelectContent>
             </Select>
+            {isGoing && <p className="comp-workflow-run-form__none">It runs now. Another workflow can be chosen when that is over.</p>}
           </label>
           <label className="comp-workflow-run-form__field">
             <span>Name</span>

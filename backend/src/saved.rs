@@ -61,6 +61,51 @@ pub fn kept_runs(ctx: &Ctx, params: Value) -> R {
     Ok(json!({ "changed": execute_in(ctx, DATABASE, &sql, bound)? }))
 }
 
+fn read(text: &Value) -> Value {
+    text.as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default()
+}
+
+/// The answers of a person that a kept run has: those before its question, and the one to it.
+fn persons_answers(record: &Value, answer: &Value) -> Vec<Value> {
+    let mut all: Vec<Value> = record["past"].as_array().into_iter().flatten().filter(|call| !call["isPersons"].is_null()).cloned().collect();
+    if !record["open"]["isPersons"].is_null() && !answer.is_null() {
+        let mut open = record["open"].clone();
+        open["ok"] = answer.clone();
+        all.push(open);
+    }
+    all
+}
+
+/// The page has the numbers of JavaScript: 12.0 comes back as 12.
+fn is_same(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Number(a), Value::Number(b)) => a == b || a.as_f64() == b.as_f64(),
+        (Value::Array(a), Value::Array(b)) => a.len() == b.len() && a.iter().zip(b).all(|(a, b)| is_same(a, b)),
+        (Value::Object(a), Value::Object(b)) => a.len() == b.len() && a.iter().all(|(key, a)| b.get(key).is_some_and(|b| is_same(a, b))),
+        _ => a == b,
+    }
+}
+
+/// `{ id, at, title, body }`: calls the person to an approval; without `title` that is over. One entry for each question,
+/// whichever page asks for it: the page of the Resource or the widget, which has no Resource of its own.
+pub fn call_person(ctx: &Ctx, params: Value) -> R {
+    page_only()?;
+    let params = object(&params)?;
+    let id = req_str(&params, "id")?;
+    check_id(&id)?;
+    let resource = require_resource(ctx, &params)?;
+    let key = format!("approve:{id}");
+    let cut = |text: String, max: usize| text.chars().take(max).collect::<String>();
+    match opt_str(&params, "title")? {
+        None => ctx.op("notifications.resolve", json!({ "key": key }))?,
+        Some(title) => ctx.op("notifications.put", json!({
+            "key": key, "at": params.get("at"), "kind": "action", "title": cut(title, 200), "body": cut(opt_str(&params, "body")?.unwrap_or_default(), 2_000),
+            "openUrl": format!("rightplace://app/resource/{resource}?approve={id}"),
+        }))?,
+    };
+    Ok(json!({ "ok": true }))
+}
+
 /// For an agent that drives the page. What a person is asked it neither answers nor turns into something else, it brings in
 /// no run that says a person had answered, and for another agent it answers only what that one did answer.
 ///
@@ -74,20 +119,25 @@ fn leaves_the_persons_part(ctx: &Ctx, sql: &str, bound: &Value) -> Result<(), Me
         _ => (&bound[2], None),
     };
     // One that is there and is no question to an agent, whatever else it is, waits for a person.
-    let waits = query_in(ctx, DATABASE, "SELECT json_extract(record, '$.question.to.agent') AS agent FROM waiting WHERE id = ? AND answered_at IS NULL", json!([id]))?;
-    if waits.first().is_some_and(|row| !row["agent"].is_string()) {
+    let found = query_in(ctx, DATABASE, "SELECT record, answer, answered_at FROM waiting WHERE id = ?", json!([id]))?;
+    let there = found.first().map(|row| (read(&row["record"]), read(&row["answer"]), row["answered_at"].is_null()));
+    if there.as_ref().is_some_and(|(record, _, waits)| *waits && !record["question"]["to"]["agent"].is_string()) {
         return person_only();
     }
     if let Some(record) = record {
-        let record: Value = record.as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
+        let record = read(record);
         let past = record["past"].as_array().ok_or_else(|| fail("INVALID_PARAMS", "this is no run that waits"))?;
-        return if past.iter().any(|call| !call["isPersons"].is_null()) { person_only() } else { Ok(()) };
+        // A run goes on with what the person had answered in it, also while an agent touches the page.
+        let known = there.map(|(record, answer, _)| persons_answers(&record, &answer)).unwrap_or_default();
+        let is_new = |call: &&Value| !call["isPersons"].is_null() && !known.iter().any(|one| is_same(one, call));
+        return if past.iter().any(|call| is_new(&call)) { person_only() } else { Ok(()) };
     }
-    let turn = bound[4].as_u64().unwrap_or(0);
-    let question = format!("{}-{}{}", id.as_str().unwrap_or_default(), bound[3], if turn > 0 { format!("-{turn}") } else { String::new() });
-    let given = bound[0].as_str().and_then(|text| serde_json::from_str::<Value>(text).ok());
+    let (Some(run), Some(asked_at), Some(turn)) = (id.as_str(), bound[3].as_u64(), bound[4].as_u64()) else {
+        return Err(fail("INVALID_PARAMS", "this names no question"));
+    };
+    let question = format!("{run}-{asked_at}{}", if turn > 0 { format!("-{turn}") } else { String::new() });
     match answered(ctx, &question)? {
-        Some(answer) if Some(&answer) == given.as_ref() => Ok(()),
+        Some(answer) if is_same(&answer, &read(&bound[0])) => Ok(()),
         _ => Err(fail("NOT_ANSWERED", "the agent that was asked has not answered this")),
     }
 }

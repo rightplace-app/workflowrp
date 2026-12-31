@@ -57,8 +57,8 @@ export interface Run {
   hidden: number;
   result: Result | null;
   problem: Problem | null;
-  /** Where it is, while it goes on or waits: the line, and the step by the id it has in the editor. */
-  at?: { line: number; step: string | null } | null;
+  /** Where it is, while it goes on or waits, as the program counts. */
+  at?: { line: number; column: number } | null;
   /** It began with this step, and the steps before it kept what they had given. */
   from?: string | null;
   /** The values it began with, and where it was begun: only for a saved run. */

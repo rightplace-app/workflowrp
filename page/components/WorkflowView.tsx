@@ -27,7 +27,8 @@ export interface WorkflowViewProps {
   /** The script's own parts, whenever they were read; not `readable`: the last ones known. */
   onParts: (id: string, parts: Part[], readable: boolean) => void;
   /** Lets the page save what is typed here before it renames or deletes. */
-  flushRef: RefObject<(() => Promise<void>) | null>;
+  /** Saves what is typed, and says whether all of it is saved. */
+  flushRef: RefObject<(() => Promise<boolean>) | null>;
   onCopyContext: (workflow: WorkflowRow, steps?: ChosenSteps) => void;
   onDetails: (workflow: WorkflowRow) => void;
   /** Runs the workflows of this page. */

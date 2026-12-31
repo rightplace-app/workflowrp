@@ -34,7 +34,7 @@ function disk() {
   const bell = { put: async ({ id, question }: Waiting) => void rung.set(id, question.text), resolve: async (id: string) => void rung.delete(id) };
   const time = { ahead: 0 };
   const keeper = () => createKeeper({ store, bell, now: () => Date.now() + time.ahead });
-  const rows = () => db.prepare("SELECT id, answer, answered_at FROM waiting").all().length;
+  const rows = () => (applied.size === 0 ? 0 : db.prepare("SELECT id, answer, answered_at FROM waiting").all().length);
   return { keeper, rung, fails, time, rows };
 }
 
@@ -115,17 +115,19 @@ function rightplace() {
   const program = spawn(HOST!, ["--interface", "rp-script-host:1"]);
   programs.add(program);
   program.stdout.setEncoding("utf8").on("data", (chunk: string) => [...heard].forEach((hear) => hear({ key: "host", stream: "stdout", chunk })));
+  const call = async (verb: string, params: Record<string, unknown>) => {
+    if (verb === "sendToRunner") program.stdin.write(params.text as string);
+    return { running: true, processKey: "p" };
+  };
+  const listen = async (hear: (payload: unknown) => void) => (heard.add(hear), () => void heard.delete(hear));
   const page = (keeper: ReturnType<typeof createKeeper>, asker?: Asker, confirmPerson?: () => Promise<unknown>): Runner => createRunner({
     keeper,
     confirmPerson,
     asker,
-    call: async (verb, params) => {
-      if (verb === "sendToRunner") program.stdin.write(params.text as string);
-      return { running: true, processKey: "p" };
-    },
-    listen: async (hear) => (heard.add(hear), () => void heard.delete(hear)),
+    call,
+    listen,
   });
-  return { page, quit: () => program.kill() };
+  return { page, call, listen, quit: () => program.kill() };
 }
 
 const until = async (what: string, is: () => boolean) => {
@@ -296,7 +298,7 @@ test("what was stopped, has ended, or belongs to a deleted workflow never goes o
   await ask();
   page.close();
   const next = app.page(kept.keeper());
-  await next.recall(() => false);
+  await next.recall(async () => "gone");
   assert.equal(next.waiting().length, 0);
   await until("it is gone", () => kept.rows() === 0 && kept.rung.size === 0);
   app.quit();
@@ -568,5 +570,95 @@ test("an agent can not begin with what a person had approved", real, async () =>
   page.start("w", script, undefined, { from: steps[2].id });
   await until("a person can", () => stateOf(page) === "done");
   assert.deepEqual(linesOf(page), ["deleted"]);
+  quit();
+});
+
+test("a window that does not know a run leaves it alone, and only one that was deleted goes", real, async () => {
+  const kept = disk();
+  const app = rightplace();
+  const page = app.page(kept.keeper());
+  const widget = app.page(kept.keeper());
+  page.start("w", { text: 'approve "Go?"\nendapprove' });
+  await until("it is kept", () => kept.rows() === 1);
+  await widget.recall(async () => "later");
+  assert.deepEqual([widget.waiting().length, kept.rows()], [0, 1]);
+  await page.recall();
+  assert.deepEqual([stateOf(page), kept.rung.size], ["waiting", 1]);
+  await widget.recall(async () => "gone");
+  await until("it is gone", () => kept.rows() === 0);
+  // Its call to the person ends with it, whoever made it.
+  await page.recall();
+  await until("nobody is called any more", () => kept.rung.size === 0);
+  assert.equal(page.get("w"), null);
+  app.quit();
+});
+
+test("a run that began is told to the history, however it ends", real, async () => {
+  const kept = disk();
+  const app = rightplace();
+  const told: string[] = [];
+  let isOff = false;
+  const open = () => createRunner({
+    keeper: kept.keeper(), onEnd: (run) => void told.push(`${run.state} ${run.problem?.code ?? ""}`.trim()),
+    call: async (verb, params) => {
+      if (isOff && verb === "startRunner") throw Object.assign(new Error("off"), { code: "X", details: { reason: "off" } });
+      return app.call(verb, params);
+    },
+    listen: app.listen,
+  });
+  const page = open();
+  page.start("w", { text: 'log "a"\napprove "Go?"\nendapprove' });
+  await until("it asks", () => kept.rows() === 1);
+  isOff = true;
+  await answer(page, true);
+  await until("it failed", () => stateOf(page) === "failed");
+  assert.deepEqual([told, linesOf(page)], [["failed off"], ["a"]]);
+  isOff = false;
+  page.start("w", { text: "wait 5000" });
+  await until("it runs", () => page.get("w")!.at?.line === 1);
+  page.close();
+  assert.deepEqual(told, ["failed off", "stopped"]);
+  app.quit();
+});
+
+test("what can not be kept leaves no older question behind, with its answer", real, async () => {
+  const kept = disk();
+  const app = rightplace();
+  const keeper = kept.keeper();
+  const page = app.page(keeper);
+  page.start("w", { text: 'approve "One?"\n  log "one"\nendapprove\napprove "Two?"\nendapprove' });
+  await until("the first", () => kept.rows() === 1);
+  const { save } = keeper;
+  keeper.save = async () => Promise.reject(new Error("PERSON_ONLY"));
+  await answer(page, true);
+  await until("the second", () => page.get("w")!.question?.text === "Two?");
+  await until("the first is gone", () => kept.rows() === 0);
+  await page.recall();
+  assert.equal(stateOf(page), "waiting");
+  keeper.save = save;
+  await answer(page, false);
+  await until("it is done", () => stateOf(page) === "done");
+  app.quit();
+});
+
+test("the place is found again in the same text, whatever ids it has, and a note does not hide a step", real, async () => {
+  const { page: open, quit } = rightplace();
+  const kept = disk();
+  const page = open(kept.keeper());
+  const { script, steps } = stepsOf('log "a"\n@desc "q"\n# note\n@title "t"\nlog "b"\napprove "Go?"\nendapprove');
+  const other = { ...script, parts: script.parts.map((part) => ({ ...part })) };
+  page.start("w", other);
+  await until("it asks", () => kept.rows() === 1);
+  assert.equal(placeIn(page.get("w"), script)!.step, steps[2].id);
+  page.close();
+  // Taken in by another page, and over with the answer: it can still be begun in the middle.
+  const next = open(kept.keeper());
+  await next.recall();
+  await answer(next, false);
+  await until("it is done", () => stateOf(next) === "done");
+  assert.equal(next.start("w", script, undefined, { from: steps[1].id }), true);
+  await until("it asks again", () => stateOf(next) === "waiting");
+  assert.deepEqual(linesOf(next), ["b"]);
+  next.stop("w");
   quit();
 });
