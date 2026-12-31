@@ -142,6 +142,7 @@ const WORDS: Record<string, string> = {
   timeout: "It took too long and was ended.",
   past_mismatch: "It did not take the same way as before your answer, so it was ended. Run it again.",
   too_many_clock_reads: "It read the time too often to wait for an answer.",
+  not_a_person: "A person approved something in the last run, and an agent can not begin with that. Run the workflow from its start.",
   from_not_kept: "A step before this one asks for something it did not ask for in the last run. Run the workflow from its start.",
   from_not_reached: "The run did not come to this step. Run the workflow from its start.",
   busy: "Too many workflows run at the same time. Try again in a moment.",

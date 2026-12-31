@@ -119,13 +119,13 @@ export interface RunHow {
 export interface Place { line: number; column: number }
 
 /** A call that was answered, as the program takes it back (PROTOCOL.md, section 15). */
-export type PastCall = { mark: string; key?: string; clock: number[] } & ({ ok: unknown } | { err: { code: string; message: string } });
+export type PastCall = { mark: string; key?: string; /** A person gave the answer: nobody else may use it for another run. */ isPersons?: true; clock: number[] } & ({ ok: unknown } | { err: { code: string; message: string } });
 
 /** The lines that go before the one of a run that is continued: its answered calls, as many in each as fit. */
 export function pastLines(run: string, past: readonly PastCall[]): string[] {
   const lines: string[] = [];
   let calls: PastCall[] = [];
-  for (const call of past) {
+  for (const { isPersons: _, ...call } of past) {
     if (calls.length > 0 && bytesOf(lineOf({ t: "past", run, calls: [...calls, call] })) > TEXT_MAX_BYTES) {
       lines.push(lineOf({ t: "past", run, calls }));
       calls = [];

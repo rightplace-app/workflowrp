@@ -547,3 +547,26 @@ test("a run from the middle keeps what was answered before it, and asks what com
   page.stop("w");
   quit();
 });
+
+test("an agent can not begin with what a person had approved", real, async () => {
+  const { page: open, quit } = rightplace();
+  let isPerson = true;
+  const page = open(disk().keeper(), undefined, async () => {
+    if (!isPerson) throw new Error("PERSON_ONLY");
+  });
+  const { script, steps } = stepsOf('log "a"\napprove "Go?"\n  log "deleted"\nendapprove');
+  page.start("w", script);
+  await until("the question", () => stateOf(page) === "waiting");
+  await answer(page, true);
+  await until("it is done", () => stateOf(page) === "done");
+  isPerson = false;
+  assert.equal(page.start("w", script, undefined, { from: steps[2].id }), true);
+  await until("it is refused", () => stateOf(page) === "refused");
+  assert.equal(page.get("w")!.problem!.code, "not_a_person");
+  assert.deepEqual(linesOf(page), []);
+  isPerson = true;
+  page.start("w", script, undefined, { from: steps[2].id });
+  await until("a person can", () => stateOf(page) === "done");
+  assert.deepEqual(linesOf(page), ["deleted"]);
+  quit();
+});

@@ -128,12 +128,14 @@ interface Live {
   seed: string;
   /** The program told where it is. One that does not can not begin in the middle either (before 0.3.0). */
   isTraced: boolean;
+  /** Rejects when it is an agent that began it with what a person had answered. */
+  person: Promise<unknown> | null;
   /** Where it begins anew, until it has come there. `past` is that of the run before until then. */
   from: Place | null;
   /** The calls that were answered so far. */
   past: PastCall[];
   /** The call it waits with. */
-  open: Pick<PastCall, "mark" | "key" | "clock"> | null;
+  open: Pick<PastCall, "mark" | "key" | "isPersons" | "clock"> | null;
   /** The keeper has it. */
   isKept: boolean;
   /** Ends when the question is written, or could not be. */
@@ -278,7 +280,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
       change(live, false);
     } else if (frame.t === "call" && frame.name === "approve" && frame.mark !== null && keeper) {
       const [text, detail] = frame.args;
-      void ask(live, { mark: frame.mark, key: frame.key, clock: frame.clock }, { text: String(text ?? ""), detail: String(detail ?? "") });
+      void ask(live, { mark: frame.mark, key: frame.key, isPersons: true, clock: frame.clock }, { text: String(text ?? ""), detail: String(detail ?? "") });
     } else if (frame.t === "call" && frame.name === "ask" && frame.mark !== null && keeper && asker && typeof frame.args[1] === "string") {
       const [text, agent, format, like] = frame.args;
       void ask(live, { mark: frame.mark, key: frame.key, clock: frame.clock }, { text: String(text ?? ""), detail: "", to: { agent: agent as string, format: format as Asking["format"], like: like ?? null } });
@@ -299,7 +301,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
   };
 
   /** The run ends in the program, and is there again when the person has answered. */
-  const ask = async (live: Live, open: Pick<PastCall, "mark" | "key" | "clock">, question: Omit<Question, "askedAt">): Promise<void> => {
+  const ask = async (live: Live, open: Pick<PastCall, "mark" | "key" | "isPersons" | "clock">, question: Omit<Question, "askedAt">): Promise<void> => {
     if (live.now.state === "stopping" || live.isLate) return;
     live.open = open;
     cancel(live.leg);
@@ -428,6 +430,14 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
     const line = runLine(live.leg, live.read.text, timeoutMs, live.seed, live.past.length, { vars: live.now.vars, ...(live.from ? { from: live.from } : {}) });
     const before = pastLines(live.leg, live.past);
     if ([line, ...before].some((one) => bytesOf(one) > TEXT_MAX_BYTES)) return refuse("too_long");
+    if (live.person) {
+      try {
+        await live.person;
+      } catch {
+        return refuse("not_a_person");
+      }
+      if (isOver(live.now)) return;
+    }
     void watchTime(live);
     try {
       const ear = beListening();
@@ -554,7 +564,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
   };
 
   const freshOf = (now: Live["now"], read: Live["read"], log: Log, seed: string, past: PastCall[]): Live => {
-    const live: Live = { now, read, log, seed, past, isTraced: false, from: null, leg: now.id, open: null, isKept: false, saving: null, askedAt: 0, reached: "asking", program: null, isSent: false, isGuessed: false, isUnknown: false, isLate: false, shown: { ...now, lines: [], hidden: 0 } };
+    const live: Live = { now, read, log, seed, past, isTraced: false, person: null, from: null, leg: now.id, open: null, isKept: false, saving: null, askedAt: 0, reached: "asking", program: null, isSent: false, isGuessed: false, isUnknown: false, isLate: false, shown: { ...now, lines: [], hidden: 0 } };
     live.shown = pictureOf(live);
     return live;
   };
@@ -705,6 +715,11 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
       const now: Live["now"] = { id: `${page}-${++count}`, workflow, state: "starting", script: script.text, leftOut, startedAt: clock.now(), endedAt: null, result: null, problem: null, question: null, at: null, from: from ?? null, ...(values ? { vars: values } : {}) };
       const next = freshOf(now, script, createLog(), place ? before!.seed : randomHex(), place ? before!.past : []);
       next.from = place;
+      // The steps may be others since the person approved. Whether a person begins it is asked at once, as for an answer.
+      if (place && confirmPerson && next.past.some((call) => call.isPersons)) {
+        next.person = confirmPerson();
+        next.person.catch(() => undefined);
+      }
       // When it does not come to its step it still has the calls of the run before, so it can be tried again.
       next.isTraced = place !== null;
       go(next);
