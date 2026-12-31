@@ -9,7 +9,7 @@ import type { Atom } from "../model/sentence.ts";
 import type { Step, Way } from "../model/types.ts";
 import type { Unfinished } from "../state/types.ts";
 import { MOST_VALUES, putCard, setCard, stateOf, stepCard } from "./cards.ts";
-import { keyOf, noteOf, titleOf } from "./memory.ts";
+import { aboutOf, keyOf, noteOf, titleOf } from "./memory.ts";
 import { endsLine, isEnded, runOf } from "./order.ts";
 import type { Piece, Run } from "./order.ts";
 import { ADD, addBox, BETWEEN, down, even, GAP, joint, LABEL, lastPlace, LONG, NARROW, NEAR, OUT, PAD, path, SLIM, WIDEST, WRITE } from "./paper.ts";
@@ -189,25 +189,44 @@ const nSteps = (count: number): string => (count === 0 ? "" : count === 1 ? "1 s
 /** Kept free at the right of a head: the count, the menu, the arrow to fold, the sign that something is left to do. */
 const FOLD = 44, DOTS = 26, SIGN = 20;
 
+/** So many lines of what a folded block is for. The rest is in its tooltip and in the panel. */
+const ABOUT = 5;
+
+/** Each line the person wrote begins on a line of its own. "…" when not all of them have room. */
+function linesOf(text: string, width: number, most: number, measure: Measure): string[] {
+  const all: string[] = [];
+  for (const line of text.split("\n").filter((one) => one.trim() !== "")) {
+    if (all.length === most) {
+      all[most - 1] = all[most - 1].endsWith("…") ? all[most - 1] : `${all[most - 1]} …`;
+      break;
+    }
+    all.push(...wrapText(line, width, most - all.length, measure));
+  }
+  return all;
+}
+
 function foldedBlock(paper: Paper, step: Step, W: number, depth: number, never: boolean): Sized {
   const { ctx, measure, fixes, signs, keep } = paper;
   const state = stateOf(step, never);
   const fix = fixes.get(step.id) ?? null;
   const sign = signs.has(step.id);
   // Its words speak of all that is in it, so all of its text says whether they are still right.
-  const { shape, words, icon, h } = keep(["folded", W, sign, fix ?? "", keyOf(ctx.script, step), ctx.script.text.slice(step.lines.from, step.lines.to)].join("\u0001"), () => {
+  const said = aboutOf(step);
+  const { shape, about, words, icon, h } = keep(["folded", W, sign, fix ?? "", said, keyOf(ctx.script, step), ctx.script.text.slice(step.lines.from, step.lines.to)].join("\u0001"), () => {
     const { icon, rows = [] } = sentence(step, ctx);
-    const said = foldedSentence(step, ctx);
-    const shape = headShape(headSaid(said.atoms, titleOf(step), "", rows, measure), W, 36 + DOTS + (sign ? SIGN : 0), fix, false, measure);
-    const lines = wrapText(said.words, W - 52, 2, measure);
-    // The words follow the sentence closely: they stand where the head would have its lower edge.
+    const inside = foldedSentence(step, ctx);
+    const shape = headShape(headSaid(inside.atoms, titleOf(step), "", rows, measure), W, 36 + DOTS + (sign ? SIGN : 0), fix, false, measure);
+    const lines = wrapText(inside.words, W - 52, 2, measure);
+    // What follows stands close to the sentence, where the head would have its lower edge.
     const end = shape.h - 7;
-    return { icon, shape, words: { x: 40, y: end + 1, lines, full: said.words }, h: end + lines.length * 18 + 10 };
+    const about = said === "" ? null : { y: end + 3, lines: linesOf(said, W - 52, ABOUT, measure), full: said };
+    const y = about ? about.y + about.lines.length * 18 + 4 : end + 1;
+    return { icon, shape, about, words: { x: 40, y, lines, full: inside.words }, h: y + lines.length * 18 + 9 };
   });
   return {
     // Two edges below it say that there is more.
     w: W, h: h + 8,
-    draw: (middle, y) => void paper.boxes.push({ kind: "folded", id: step.id, step, way: null, icon, state, x: middle - W / 2, y, w: W, h, depth, lines: shape.lines, rails: shape.rails, words, fix: shape.fix, sign }),
+    draw: (middle, y) => void paper.boxes.push({ kind: "folded", id: step.id, step, way: null, icon, state, x: middle - W / 2, y, w: W, h, depth, lines: shape.lines, rails: shape.rails, about, words, fix: shape.fix, sign }),
   };
 }
 
@@ -221,7 +240,7 @@ function foldedWay(paper: Paper, block: Block, way: Way, ended: boolean, W: numb
     w: W, h: h + 5, list: way.list.id, empty: false, ended, top: { id: null, at: null }, bottom: { id: null, at: null }, topIsWord: false, bottomIsWord: false,
     draw: (middle, y) => void paper.boxes.push({
       kind: "folded", id: way.id, step: block.step, way, icon: "", state: block.state === "unfinished" ? "" : block.state, x: middle - W / 2, y, w: W, h, depth,
-      lines: [], rails: [], words: { x: 12, y: 7, lines, full }, fix: null, sign,
+      lines: [], rails: [], about: null, words: { x: 12, y: 7, lines, full }, fix: null, sign,
     }),
   };
 }

@@ -20,7 +20,7 @@ import { ValueText } from "../values/ValueText.tsx";
 import { NewWayField, RareFields, WordsField } from "../values/WordsField.tsx";
 import { HOW_TO_SAVE, InScript } from "./InScript.tsx";
 import { NamesFrom, UsedIn } from "./Names.tsx";
-import { Notes, OtherMarks } from "./Notes.tsx";
+import { Lead, Notes, OtherMarks } from "./Notes.tsx";
 import { Section } from "./Section.tsx";
 import { nSteps } from "./shown.ts";
 import { Ways } from "./Ways.tsx";
@@ -37,16 +37,20 @@ export function StepForm({ editor, ctx, step, onOpenCode, notes }: StepFormProps
   const fields = useMemo(() => fieldsOf(step, ctx), [step, ctx]);
   const result = useMemo(() => resultField(step, ctx), [step, ctx]);
   const isCode = step.kind === "code";
+  const isGroup = step.kind === "group";
+  const isNamed = step.slots.some((slot) => slot.key === "title");
   const { typing, unsaved } = useEditor(editor);
   const isAsked = (key: string) => [typing, ...unsaved].some((one) => one?.at.step === step.id && one.at.key === key);
   const shown = fields.filter((field) => !field.rare || field.text !== "" || isAsked(field.key));
-  const isEmpty = fields.length === 0 && !result && !isCode && step.ways.length === 0;
+  const isEmpty = !isGroup && fields.length === 0 && !result && !isCode && step.ways.length === 0;
   return (
     <>
       <Section>
         <About editor={editor} ctx={ctx} step={step} hasFields={fields.length > 0} />
         <Problems editor={editor} ctx={ctx} step={step} keys={[...fields, ...(result ? [result] : [])].map((field) => field.key)} />
+        {isGroup && !isNamed && <Lead editor={editor} ctx={ctx} id={step.id} isNamed={false} />}
         {shown.map((field) => <ValueField key={field.key} editor={editor} ctx={ctx} step={step} field={field} />)}
+        {isGroup && isNamed && <Lead editor={editor} ctx={ctx} id={step.id} isNamed />}
         <RareFields editor={editor} step={step.id} fields={fields.filter((field) => !shown.includes(field))} />
         {step.kind === "if" && <NewWayField editor={editor} ctx={ctx} step={step.id} />}
         {isCode && <WordsField editor={editor} ctx={ctx} at={{ step: step.id, key: "code" }} label="Its text" help={HOW_TO_SAVE} />}
@@ -59,7 +63,7 @@ export function StepForm({ editor, ctx, step, onOpenCode, notes }: StepFormProps
       <NamesFrom editor={editor} ctx={ctx} step={step} />
       <UsedIn editor={editor} ctx={ctx} step={step} />
       <InScript editor={editor} ctx={ctx} step={step} onOpenCode={onOpenCode} />
-      <Notes editor={editor} ctx={ctx} step={{ id: step.id, isNamed: step.slots.some((slot) => slot.key === "title"), tail: step.tail !== null }} {...notes} />
+      <Notes editor={editor} ctx={ctx} step={{ id: step.id, isNamed, tail: step.tail !== null, isLed: isGroup, isBlock: step.ways.length > 0 }} {...notes} />
       <OtherMarks marks={step.marks} />
     </>
   );

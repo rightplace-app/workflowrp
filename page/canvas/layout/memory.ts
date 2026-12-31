@@ -44,6 +44,12 @@ export const titleOf = ({ marks }: Pick<Step, "marks">): string | null => {
   return (mark?.text ?? mark?.args ?? "").trim() || null;
 };
 
+/** What the person says a step is for: `@desc "…"`. */
+export const aboutOf = ({ marks }: Pick<Step, "marks">): string => {
+  const mark = marks.find((one) => one.name === "desc" || one.name === "description");
+  return (mark?.text ?? mark?.args ?? "").trim();
+};
+
 /** The comments of a step: above it, and at the end of its line. */
 export function noteOf(script: Script, { note, tail }: Pick<Step, "note" | "tail">): string {
   return [note?.text ?? "", tail ? script.text.slice(tail.from, tail.to).replace(/^#+\s*/, "") : ""].filter((text) => text.trim() !== "").join("\n");

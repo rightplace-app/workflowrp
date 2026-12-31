@@ -33,7 +33,7 @@ export interface EditorPlace {
 /**
  * The one editor of an open workflow, tied to the page around it: the script
  * goes both ways, the sidebar and the editor show the same part, and what is
- * folded or not finished is kept until the workflow is opened again.
+ * folded, chosen or not finished is kept until the workflow is opened again.
  */
 export function useWorkflowEditor(place: EditorPlace): CanvasEditor {
   const { ctx, id, script, revision, from, part, view, views } = place;
@@ -54,6 +54,7 @@ export function useWorkflowEditor(place: EditorPlace): CanvasEditor {
     });
     const first = partWith(made.get().script, part);
     if (first) made.openPart(first.id);
+    made.chooseKept(views.of(id)?.editor);
     return made;
   });
 
@@ -99,7 +100,7 @@ export function useWorkflowEditor(place: EditorPlace): CanvasEditor {
       if (next.script !== before.script || next.part !== before.part) follow();
       if (next.panel !== before.panel) now.current.onView({ panel: next.panel });
       if (next.list !== before.list) now.current.onView({ list: next.list });
-      if (next.folds !== before.folds || next.unfinished !== before.unfinished || next.unsaved !== before.unsaved || next.typing !== before.typing || next.adding !== before.adding || next.begun !== before.begun || next.script !== before.script) {
+      if (next.folds !== before.folds || next.chosen !== before.chosen || next.unfinished !== before.unfinished || next.unsaved !== before.unsaved || next.typing !== before.typing || next.adding !== before.adding || next.begun !== before.begun || next.script !== before.script) {
         clearTimeout(timer);
         timer = setTimeout(keep, KEEP_AFTER_MS);
       }

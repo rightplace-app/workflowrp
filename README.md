@@ -17,7 +17,9 @@ list of modules still come from the RobinPath node editor, copied into `page/ven
 The parts of a script (main, its functions and events) are rows under their workflow in RightPlace's left sidebar
 (`page/lib/workflow-host-sidebar.ts`). What the page says in the footer is in `page/lib/footer-items.ts`.
 
-Where a person left each part's canvas, which blocks are folded, and what is not finished or not saved yet is in Applet
+How a person left a workflow is in Applet State: its mode, its part, the chosen steps, what stood in the place of the panel,
+each part's canvas, which blocks are folded, and what is not finished or not saved yet. The widths and the open notes are the
+same for all workflows (`page/lib/editor-view.ts`), the open rows of the sidebar belong to the Resource (`page/lib/rows-left.ts`). It is in Applet
 State, not in the workflow's files (`page/lib/canvas-views.ts`).
 `outline` names the parts of a script for agents and counts their steps as the page does. For that, `backend/src/parts.rs`,
 `blocks.rs`, `pieces.rs` and `values.rs` have the rules of the page's reader (`page/canvas/model/read.ts`) once more, in
@@ -35,8 +37,8 @@ finds it missing: RightPlace's page of Workflow in Settings opens (`ctx.sdk.setu
 installed there. A RightPlace without that page asks in a window of its own after a press on "Install"
 (`page/lib/run/program.ts`). It has to be on RightPlace's list of the lane before Workflow is released there.
 
-The panel beside the steps can be pulled wider at its edge (`page/canvas/view/PanelEdge.tsx`); its width is kept. The run can
-also fill the whole place of the editor, and Escape brings it back.
+The step list and the panel can be pulled wider at their edges, with RightPlace's own handle (`page/canvas/view/Edge.tsx`).
+The run can also fill the whole place of the editor, and Escape brings it back.
 
 An example to try: `docs/examples/ask-then-approve.rp` asks an agent and shows its answer in an approval.
 

@@ -1,6 +1,6 @@
 /** One icon by its Lucide name. The model says "Repeat", and only here is it a picture. */
 import {
-  ArrowRight, Bookmark, Bot, Box, Braces, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ChevronUp, CircleX, Clock, Code, Columns2, Copy, CornerDownLeft, createLucideIcon, Dices, Ellipsis,
+  ArrowLeft, ArrowRight, Bookmark, Bot, Box, Braces, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ChevronUp, CircleX, Clock, Code, Columns2, Copy, CornerDownLeft, createLucideIcon, Dices, Ellipsis,
   FileText, FileCode, FlaskConical, GitBranch, Globe, GripVertical, Hash, Heading, House, KeyRound, Layers, List, ListTree, Lock, LogOut, Maximize, Maximize2, Minimize2,
   MessageCircleQuestion, Minus, PackageOpen, PanelRight, Pencil, Play, Plus, Repeat, ScrollText, Search, Settings2, Sigma, SkipForward, Sparkles, Square, SquareFunction,
   StickyNote, ToggleLeft, Trash2, TriangleAlert, Type, Undo2, UserCheck, Variable, Workflow, X, Zap,
@@ -8,7 +8,7 @@ import {
 import type { LucideIcon } from "lucide-react";
 
 const ICONS: Record<string, LucideIcon> = {
-  ArrowRight, Bookmark, Bot, Box, Braces, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ChevronUp, CircleX, Clock, Code, Columns2, Copy, CornerDownLeft, Dices, Ellipsis,
+  ArrowLeft, ArrowRight, Bookmark, Bot, Box, Braces, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ChevronUp, CircleX, Clock, Code, Columns2, Copy, CornerDownLeft, Dices, Ellipsis,
   File: FileText, FileCode, FlaskConical, GitBranch, Globe, GripVertical, Hash, Heading, House, KeyRound, Layers, List, ListTree, Lock, LogOut, Maximize, Maximize2, Minimize2,
   MessageCircleQuestion, Minus, PackageOpen, PanelRight, Pencil, Play, Plus, Repeat, ScrollText, Search, Settings2, Sigma, SkipForward, Sparkles, Square, SquareFunction,
   StickyNote, ToggleLeft, Trash2, TriangleAlert, Type, Undo2, UserCheck, Variable, Workflow, X, Zap,

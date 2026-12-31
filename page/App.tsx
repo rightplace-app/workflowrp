@@ -11,13 +11,14 @@ import { AgentsView } from "./components/AgentsList.js";
 import { WorkflowMenu } from "./components/WorkflowMenu.js";
 import type { NewPart } from "./components/WorkflowEditor.js";
 import { WorkflowSkeleton, WorkflowView } from "./components/WorkflowView.js";
-import { setParts, setWorkflows, type CanvasViews } from "./lib/canvas-views.js";
+import { setParts, setPlace, setWorkflows, type CanvasViews } from "./lib/canvas-views.js";
 import { useCanvasViews } from "./lib/use-canvas-views.js";
 import { copyWorkflowContext, placeOf, type ChosenSteps } from "./lib/copy-context.js";
 import { CopyContextIcon } from "./lib/CopyContextIcon.js";
 import { isHeld, onHeld } from "./lib/draft.ts";
 import { useAgents } from "./lib/use-agents.js";
 import { useEditorView } from "./lib/use-editor-view.js";
+import { useRowsLeft } from "./lib/use-rows-left.js";
 import { approvalOf, useRunner } from "./lib/use-runner.js";
 import { draftKey } from "./lib/use-workflow-draft.js";
 import { readScript } from "./canvas/model/read.ts";
@@ -39,6 +40,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   const [openId, keepOpenId] = useOpenWorkflow(ctx);
   const [view, keepView] = useEditorView(ctx);
   const views = useCanvasViews(ctx);
+  const [rowsLeft, keepRows] = useRowsLeft(ctx);
   const runner = useRunner(ctx, rows, openId ?? null);
   const allWaiting = useSyncExternalStore(runner.subscribe, runner.waiting, runner.waiting);
   const waiting = useMemo(() => allWaiting.filter((run) => !run.question!.to), [allWaiting]);
@@ -51,9 +53,15 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   const approvals = useMemo(() => ({ count: waiting.length, isOpen: isApprovals }), [waiting.length, isApprovals]);
   const [naming, setNaming] = useState<"new" | WorkflowRow | null>(null);
   /** The part of the open workflow that is shown. */
-  const [part, setPart] = useState(MAIN.id);
+  const [chosenPart, setPart] = useState<string | null>(null);
   /** A function or event the menu of a workflow asked for. The editor of that workflow makes it, as soon as it is there. */
   const [newPart, setNewPart] = useState<{ workflow: string; kind: NewPart } | null>(null);
+  // Until somebody goes to another one, it is the part in which the workflow was left.
+  const part = chosenPart ?? ((openId && views?.of(openId)?.place?.part) || MAIN.id);
+  const showPart = useCallback((next: string) => {
+    setPart(next);
+    if (openId) views?.change(setPlace(openId, { part: next }));
+  }, [openId, views]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
   /** Rows the host lists beside the sidebar (the pointer rests on them while they are closed). */
   const [pointed, setPointed] = useState<ReadonlySet<string>>(new Set());
@@ -68,19 +76,34 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   const wasThere = useRef<string | null>(null);
   const unsaved = useHeld(ctx, rows);
 
-  const setOpenId = useCallback((id: string | null, next: string = MAIN.id) => {
+  const setOpenId = useCallback((id: string | null, next: string | null = null) => {
     keepOpenId(id);
     setPart(next);
-  }, [keepOpenId]);
+    if (id && next) views?.change(setPlace(id, { part: next }));
+  }, [keepOpenId, views]);
   const open = (id: string, next?: string) => {
     setShown(null);
     if (id !== openId) setOpenId(id, next);
-    else if (next) setPart(next);
+    else if (next) showPart(next);
   };
-  // The open workflow shows its parts.
+  // What was open in the sidebar, and which page of it. A link that brings one to an approval counts more.
   useEffect(() => {
-    if (openId) setExpanded((now) => new Set(now).add(openId));
-  }, [openId]);
+    if (!rowsLeft?.isKept) return;
+    setExpanded(new Set(rowsLeft.expanded));
+    setShown((now) => now ?? rowsLeft.shown);
+  }, [rowsLeft]);
+  useEffect(() => {
+    if (rowsLeft && rows) keepRows({ expanded: rows.map((row) => row.id).filter((id) => expanded.has(id)), shown });
+  }, [rowsLeft, keepRows, rows, expanded, shown]);
+
+  // A workflow that is opened shows its parts. The one that is open from the last time is as it was left.
+  const isFirst = useRef(true);
+  useEffect(() => {
+    if (!openId || !rowsLeft) return;
+    const isBack = isFirst.current && rowsLeft.isKept;
+    isFirst.current = false;
+    if (!isBack) setExpanded((now) => new Set(now).add(openId));
+  }, [openId, rowsLeft]);
 
   // What was kept of a workflow goes with it, wherever it was deleted.
   useEffect(() => {
@@ -250,7 +273,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
             views={views}
             onViewChange={keepView}
             part={part}
-            onPart={setPart}
+            onPart={showPart}
             onParts={keepParts}
             flushRef={flushOpen}
             onCopyContext={(row, steps) => void copyContext(row, steps)}

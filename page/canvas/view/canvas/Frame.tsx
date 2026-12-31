@@ -66,6 +66,7 @@ export const Folded = memo(function Folded({ box, chosen, alone, marked, ghost, 
         <div className="wf-card__icon"><Icon name={box.icon} size={14} /></div>
         <Lines lines={box.lines} of={{ open: alone, marked, ...typed }} />
         <Rails rails={box.rails} />
+        {box.about && <div className="wf-card__text wf-card__about" style={{ left: 40, top: box.about.y }} title={box.about.full}>{box.about.lines.join("\n")}</div>}
         <div className="wf-card__text" style={{ left: box.words.x, top: box.words.y }} title={box.words.full}>{box.words.lines.join("\n")}</div>
         <FixLine fix={box.fix} />
         <Changed news={news} at="low" />

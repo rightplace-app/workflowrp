@@ -38,15 +38,15 @@ export interface PanelProps {
   above?: ReactNode;
   /** What its menu offers and is done outside of the editor. */
   offers?: Pick<MenuDesk, "onCopyContext">;
+  /** Kept from step to step: who writes one note often writes the next one, too. */
+  notes: { open: boolean; onOpen(open: boolean): void };
 }
 
-export function Panel({ editor, ctx: given, onOpenCode, above, offers }: PanelProps) {
+export function Panel({ editor, ctx: given, onOpenCode, above, offers, notes }: PanelProps) {
   const state = useEditor(editor);
   // The editor may be one change ahead of the page around it.
   const ctx = useMemo(() => (given.script === state.script ? given : { ...editor.ctx(), title: given.title }), [given, state.script, editor]);
   const shown = useMemo(() => shownOf(ctx, state), [ctx, state.chosen, state.unfinished]);
-  // Kept from step to step: who writes one note often writes the next one, too.
-  const [isNotesOpen, setNotesOpen] = useState(false);
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [asks, setAsks] = useState<string | null>(null);
   const root = useRef<HTMLElement>(null);
@@ -91,7 +91,7 @@ export function Panel({ editor, ctx: given, onOpenCode, above, offers }: PanelPr
         <OutsideBar editor={editor} />
         {above}
         {shown?.is === "part" && asks === shown.id && <Ask editor={editor} ctx={ctx} part={shown.part} onDone={() => setAsks(null)} />}
-        {shown && <Form editor={editor} ctx={ctx} shown={shown} onOpenCode={onOpenCode} notes={{ open: isNotesOpen, onOpen: setNotesOpen }} />}
+        {shown && <Form editor={editor} ctx={ctx} shown={shown} onOpenCode={onOpenCode} notes={notes} />}
       </div>
       <Thumb key={`thumb ${shown?.id ?? "gone"}`} />
       <ListBelow editor={editor} ctx={ctx} where="panel" />
@@ -100,7 +100,7 @@ export function Panel({ editor, ctx: given, onOpenCode, above, offers }: PanelPr
   );
 }
 
-interface FormProps extends Omit<PanelProps, "above" | "offers"> { shown: Shown; notes: { open: boolean; onOpen(open: boolean): void } }
+interface FormProps extends Omit<PanelProps, "above" | "offers"> { shown: Shown }
 
 function Form({ editor, ctx, shown, onOpenCode, notes }: FormProps) {
   switch (shown.is) {

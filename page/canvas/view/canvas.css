@@ -72,6 +72,8 @@
 .wf-card__body { position: absolute; left: 40px; right: 12px; border: 1px solid var(--border); border-radius: 5px; padding: 2px 7px; white-space: pre; overflow: hidden; }
 .wf-card__body--typed { border-color: var(--ring); box-shadow: 0 0 0 1px var(--ring); }
 .wf-card__text { position: absolute; color: var(--muted-foreground); white-space: pre; }
+/* What a folded group is for is read before what is counted in it. */
+.wf-card__about { color: var(--foreground); }
 .wf-card__row { position: absolute; left: 0; right: 0; height: 26px; }
 .wf-card__label { position: absolute; left: 40px; top: 4px; white-space: nowrap; color: var(--muted-foreground); }
 .wf-card__value { position: absolute; top: 2px; height: 22px; display: flex; align-items: center; white-space: nowrap; }

@@ -25,7 +25,7 @@ import { addingActions, newId } from "./adding.ts";
 import type { AddingActions } from "./adding.ts";
 import { createCore } from "./core.ts";
 import type { CoreOptions, From, LastGood } from "./core.ts";
-import { keep, unpack } from "./kept.ts";
+import { chosenIn, keep, unpack } from "./kept.ts";
 import type { Kept } from "./kept.ts";
 import { looked, markedIn } from "./outside.ts";
 import { nextTo, partOf } from "./places.ts";
@@ -145,6 +145,8 @@ export interface CanvasEditor extends
   /** What has to outlive the page: folds, unfinished steps, values that were not saved, what stands in the card for a new step. Plain JSON. */
   kept(): Kept;
   restore(kept: unknown): void;
+  /** Chooses again what was chosen, as far as it is in the part that is shown. */
+  chooseKept(kept: unknown): void;
 }
 
 export function createEditor(options: EditorOptions): CanvasEditor {
@@ -381,6 +383,11 @@ export function createEditor(options: EditorOptions): CanvasEditor {
       return keep({ ...rest, script, unsaved: [...unsaved.filter((other) => !isLast(other)), ...last], begun: card && card.text.trim() !== "" ? [...begun, { place: card.place, text: card.text }] : begun });
     },
     restore: one(restore),
+    chooseKept: one((kept: unknown) => {
+      if (core.readable() === null) return;
+      const chosen = chosenIn(kept, state().script, state().part);
+      if (chosen.length > 0) core.set({ chosen });
+    }),
   };
   if (options.kept !== undefined) act(() => restore(options.kept));
   return editor;

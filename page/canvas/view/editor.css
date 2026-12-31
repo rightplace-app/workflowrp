@@ -63,24 +63,29 @@
 /* -------------------------------------------------------------- the work */
 
 .wf-work { position: relative; display: flex; min-width: 0; min-height: 0; }
-/* The panel has the width it was pulled to, as long as the others keep their room (panel-width.ts). */
-.wf-work > :is(.wf-panel, .wf-problem, .wf-panel-edge--room) { width: var(--wf-panel-width, 360px); max-width: max(360px, calc(100% - var(--wf-beside, 280px))); }
-.wf-panel-edge { flex: none; position: relative; z-index: 12; width: 0; outline: 0; touch-action: none; }
-.wf-panel-edge:not(.wf-panel-edge--room)::after { content: ""; position: absolute; inset: 0 -4px; cursor: col-resize; }
-.wf-panel-edge:is(:hover, :active, :focus-visible)::before { content: ""; position: absolute; z-index: 1; inset: 0 -1px; background: var(--ring); pointer-events: none; }
-.wf-panel-edge--room::before { display: none; }
+/* Each has the width it was pulled to, as long as the others keep their room (panel-width.ts). */
+.wf-work > :is(.wf-panel, .wf-problem, .wf-panel-room) { width: var(--wf-panel-width, 360px); max-width: max(360px, calc(100% - var(--wf-beside-panel, 280px))); }
+/* No room of its own: RightPlace's handle lies over the line between the two. */
+.wf-edge-of { flex: none; position: relative; width: 0; }
+.wf-panel-room { flex: none; }
 /* The run in the whole place of the work. What lies under it stays as it is. */
 .wf-work > .wf-panel--full { position: absolute; z-index: 40; inset: 0; width: auto; max-width: none; border-left: 0; }
-.wf-work__list { flex: none; width: clamp(232px, 21.4%, 286px); min-height: 0; }
+.wf-work__list { flex: none; width: var(--wf-list-width, 260px); max-width: max(260px, calc(100% - var(--wf-beside-list, 280px))); min-width: 0; min-height: 0; }
 .wf-work__list[hidden] { display: none; }
-.wf-work__code { flex: 1 1 0; min-width: 0; min-height: 0; }
+.wf-work__code { flex: 1 1 0; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.wf-work__code > .wf-code { flex: 1; height: auto; }
+/* Alone it has a way back above it. */
+.wf-work__back { flex: none; display: flex; align-items: center; height: var(--toolbar-height); padding: 0 8px; border-bottom: 0.5px solid var(--header-border); }
+.wf-work__back > button { display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px 0 6px; border-radius: 5px; }
+.wf-work__back > button:hover { background: var(--wf-hover); }
+.wf-work__back > button:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
 /* Beside the canvas it gets 42 of 100, and never less than 360 pixels. */
-.wf-work__code--beside { flex: 42 1 0; min-width: 360px; border-right: 1px solid var(--header-border); }
+.wf-work__code--beside { flex: 42 1 0; min-width: 360px; border-right: 0.5px solid var(--header-border); }
 .wf-work__canvas { flex: 58 1 0; position: relative; display: flex; min-width: 0; min-height: 0; }
 
 /* --------------------------------------------------------- the step list */
 
-.wf-list { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--pane, var(--background)); border-right: 1px solid var(--header-border); }
+.wf-list { position: relative; display: flex; flex-direction: column; height: 100%; min-height: 0; background: var(--pane, var(--background)); border-right: 0.5px solid var(--header-border); }
 .wf-list__find { flex: none; display: flex; align-items: center; gap: 8px; height: var(--toolbar-height); padding: 0 10px; border-bottom: 1px solid var(--header-border); }
 .wf-list__field { flex: 1; min-width: 0; height: 24px; padding: 0; border: 0; outline: 0; background: transparent; color: inherit; font: inherit; }
 .wf-list__field::placeholder { color: var(--muted-foreground); opacity: 1; }
@@ -142,7 +147,7 @@
 .wf-note__text { min-width: 0; }
 .wf-note b { font-weight: 600; }
 
-.wf-problem { flex: none; width: 360px; min-height: 0; display: flex; flex-direction: column; border-left: 1px solid var(--header-border); background: var(--background); }
+.wf-problem { flex: none; width: 360px; min-height: 0; display: flex; flex-direction: column; border-left: 0.5px solid var(--header-border); background: var(--background); }
 .wf-problem__head { flex: none; display: flex; align-items: center; gap: 9px; height: var(--toolbar-height); padding: 0 6px 0 12px; border-bottom: 1px solid var(--header-border); }
 .wf-problem__title { font-weight: 600; }
 .wf-problem__where { margin-left: auto; color: var(--muted-foreground); }

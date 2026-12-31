@@ -114,6 +114,8 @@ export interface FoldedBox extends Common {
   state: "" | "off" | "never";
   lines: TextLine[];
   rails: { x: number; y: number; h: number }[];
+  /** What the person says it is for. While a block is folded, this is what tells one what is in it. */
+  about: { y: number; lines: string[]; full: string } | null;
   words: { x: number; y: number; lines: string[]; full: string };
   fix: Fix | null;
   sign: boolean;

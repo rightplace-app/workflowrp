@@ -155,3 +155,28 @@ test("what was kept by an earlier version, or is damaged, is read as far as it g
     assert.equal(next.text(), lines("log 1", 'log "hal"'));
   }
 });
+
+test("what was chosen is chosen again, in the part that is shown, as long as it is still there", () => {
+  const { editor, id } = open(["log 1", "do", "  log 2", "enddo", "log 3"]);
+  editor.choose([id("log 2"), id("log 3")]);
+  const kept = editor.kept();
+  const next = again(kept, "log 0", "log 1", "do", "  log 2", "enddo", "log 3");
+  next.editor.chooseKept(kept);
+  assert.deepEqual(next.editor.get().chosen, [next.id("log 2"), next.id("log 3")]);
+  const less = again(kept, "log 1", "log 3");
+  less.editor.chooseKept(kept);
+  assert.deepEqual(less.editor.get().chosen, [less.id("log 3")]);
+  // The start card, and nothing of another part.
+  const part = open(["log 1", "def greet", "  log 2", "enddef"]);
+  part.editor.choose(part.editor.get().script.parts[0].id);
+  const start = part.editor.kept();
+  const there = again(start, "log 1", "def greet", "  log 2", "enddef");
+  there.editor.chooseKept(start);
+  assert.deepEqual(there.editor.get().chosen, [there.editor.get().script.parts[0].id]);
+  there.editor.choose(null);
+  there.editor.openPart(there.editor.get().script.parts[1].id);
+  there.editor.chooseKept(start);
+  assert.deepEqual(there.editor.get().chosen, []);
+  for (const bad of [null, {}, { chosen: "x" }, { chosen: [1, "nobody 0"] }]) there.editor.chooseKept(bad);
+  assert.deepEqual(there.editor.get().chosen, []);
+});

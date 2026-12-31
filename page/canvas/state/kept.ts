@@ -1,5 +1,5 @@
 /**
- * What is kept when a workflow is closed: folds, steps that are not finished, typed values that could not
+ * What is kept when a workflow is closed: folds, the chosen steps, steps that are not finished, typed values that could not
  * be saved, and what stood in the card for a new step. Plain JSON, for the state of the Applet.
  *
  * The ids of the steps are given anew each time a script is opened, so nothing is told by its id here. A
@@ -35,6 +35,8 @@ export interface Kept {
   unsaved: { step: Told | number | null; key: string; path?: number[]; text: string; why: string; was: string; statement: string; stood?: Stood; now?: StandsNow; ask?: true; near?: Near }[];
   /** What stood in the card for a new step. */
   begun?: { place: ToldPlace; text: string }[];
+  /** The chosen steps, the last one last. */
+  chosen?: Told[];
 }
 
 interface Names { told: Map<string, Told>; found: Map<Told, Thing>; sums: Map<string, string>; same: Map<string, Thing[]> }
@@ -56,9 +58,9 @@ function namesOf(script: Script): Names {
 
 const kindOf = ({ type, node }: Thing): string => (type === "step" ? `${(node as Step).kind} ${(node as Step).name}` : type);
 
-export interface Keep { script: Script; folds: ReadonlySet<string>; unfinished: readonly Unfinished[]; unsaved: readonly Unsaved[]; begun?: readonly Begun[] }
+export interface Keep { script: Script; folds: ReadonlySet<string>; unfinished: readonly Unfinished[]; unsaved: readonly Unsaved[]; begun?: readonly Begun[]; chosen?: readonly string[] }
 
-export function keep({ script, folds, unfinished, unsaved, begun = [] }: Keep): Kept {
+export function keep({ script, folds, unfinished, unsaved, begun = [], chosen = [] }: Keep): Kept {
   const { told, sums, same } = namesOf(script);
   const lists = listsOf(script);
   const things = new Map(thingsOf(script).map((thing) => [thing.id, thing]));
@@ -92,7 +94,22 @@ export function keep({ script, folds, unfinished, unsaved, begun = [] }: Keep): 
       };
     }),
     ...(begun.length > 0 ? { begun: begun.map(({ place, text }) => ({ place: placeIn(place), text })) } : {}),
+    // One that is not in the script yet has no words to be told by.
+    ...(chosen.some((id) => told.has(id)) ? { chosen: chosen.flatMap((id) => told.get(id) ?? []) } : {}),
   };
+}
+
+/** The steps, headings or the part that were chosen, as far as they are still there and belong to the part that is shown. */
+export function chosenIn(stored: unknown, script: Script, part: string): string[] {
+  if (!isRecord(stored) || !Array.isArray(stored.chosen)) return [];
+  const { found } = namesOf(script);
+  const lists = listsOf(script);
+  const isShown = (thing: Thing): boolean => (thing.type === "part" ? thing.id === part : lists.get(thing.list)?.part.id === part);
+  return stored.chosen.flatMap((name: unknown) => {
+    if (name === "main") return script.parts[0].id === part ? [part] : [];
+    const thing = typeof name === "string" ? found.get(name) : undefined;
+    return thing && isShown(thing) ? [thing.id] : [];
+  });
 }
 
 /* ------------------------------------------------------------ reading it */
@@ -109,7 +126,7 @@ function stoodIn(value: unknown): Stood | null {
 }
 
 /** What was kept, for the script as it is now. What does not have the right form is left out. */
-export function unpack(stored: unknown, script: Script, newId: () => string): Required<Omit<Keep, "script">> & { unfinished: Unfinished[]; unsaved: Unsaved[]; begun: Begun[] } {
+export function unpack(stored: unknown, script: Script, newId: () => string): Required<Omit<Keep, "script" | "chosen">> & { unfinished: Unfinished[]; unsaved: Unsaved[]; begun: Begun[] } {
   if (!isRecord(stored) || stored.version !== 1) return { folds: new Set(), unfinished: [], unsaved: [], begun: [] };
   const { found, sums, same, told } = namesOf(script);
   const lists = listsOf(script);

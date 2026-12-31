@@ -6,9 +6,22 @@ import type { Kept as EditorKept } from "../canvas/state/kept.ts";
 import type { Part } from "./workflow-parts.ts";
 
 export interface CanvasView { x: number; y: number; zoom: number }
+/** What was open when the person left a workflow. */
+export interface WorkflowPlace {
+  mode?: "edit" | "both" | "code";
+  /** The id of the row of the part that is shown. */
+  part?: string;
+  /** The run stood in the place of the panel, and in the whole editor. */
+  run?: boolean;
+  full?: boolean;
+  /** The agents did. */
+  agents?: boolean;
+}
+const FLAGS = ["run", "full", "agents"] as const;
 /** What is kept of one workflow. `views` is by the part's id. */
 export interface Kept {
   views: Record<string, CanvasView>;
+  place?: WorkflowPlace;
   /** What `editor.kept()` gave. It checks itself when it is read again. */
   editor?: EditorKept;
 }
@@ -31,7 +44,17 @@ export interface StateRow {
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const isView = (value: unknown): value is CanvasView => isRecord(value) && ["x", "y", "zoom"].every((name) => Number.isFinite(value[name]));
 const isKept = (value: unknown): value is EditorKept => isRecord(value) && ["folds", "unfinished", "unsaved"].every((name) => Array.isArray(value[name]));
-const isEmpty = ({ folds, unfinished, unsaved, begun = [] }: EditorKept): boolean => folds.length + unfinished.length + unsaved.length + begun.length === 0;
+const isEmpty = ({ folds, unfinished, unsaved, begun = [], chosen = [] }: EditorKept): boolean => folds.length + unfinished.length + unsaved.length + begun.length + chosen.length === 0;
+/** Without what is as it is by itself. */
+function placeIn(value: unknown): WorkflowPlace | null {
+  if (!isRecord(value)) return null;
+  const place: WorkflowPlace = {
+    ...(value.mode === "edit" || value.mode === "both" || value.mode === "code" ? { mode: value.mode } : {}),
+    ...(typeof value.part === "string" && value.part !== "" ? { part: value.part } : {}),
+    ...Object.fromEntries(FLAGS.flatMap((flag) => (value[flag] === true ? [[flag, true]] : []))),
+  };
+  return Object.keys(place).length > 0 ? place : null;
+}
 
 /** Reads a stored row; what does not have the right form is left out. */
 export function readKept(text: string | null): AllKept {
@@ -46,7 +69,8 @@ export function readKept(text: string | null): AllKept {
   for (const [workflow, kept] of Object.entries(stored)) {
     if (!isRecord(kept) || kept.picture !== PICTURE) continue;
     const views = Object.fromEntries(Object.entries(isRecord(kept.views) ? kept.views : {}).filter((entry): entry is [string, CanvasView] => isView(entry[1])));
-    all[workflow] = { views, ...(isKept(kept.editor) ? { editor: kept.editor } : {}) };
+    const place = placeIn(kept.place);
+    all[workflow] = { views, ...(place ? { place } : {}), ...(isKept(kept.editor) ? { editor: kept.editor } : {}) };
   }
   return tidy(all);
 }
@@ -54,7 +78,7 @@ export function readKept(text: string | null): AllKept {
 export const writeKept = (all: AllKept): string => JSON.stringify(Object.fromEntries(Object.entries(all).map(([workflow, kept]) => [workflow, { picture: PICTURE, ...kept }])));
 
 /** A workflow of which nothing is kept is not in the row. */
-const tidy = (all: AllKept): AllKept => Object.fromEntries(Object.entries(all).filter(([, { views, editor }]) => Object.keys(views).length > 0 || editor !== undefined));
+const tidy = (all: AllKept): AllKept => Object.fromEntries(Object.entries(all).filter(([, { views, place, editor }]) => Object.keys(views).length > 0 || place !== undefined || editor !== undefined));
 
 const changed = (all: AllKept, workflow: string, change: (kept: Kept) => Kept): AllKept => tidy({ ...all, [workflow]: change(all[workflow] ?? { views: {} }) });
 const without = (views: Kept["views"], drop: (id: string) => boolean) => Object.fromEntries(Object.entries(views).filter(([id]) => !drop(id)));
@@ -63,7 +87,13 @@ export const setView = (workflow: string, part: string, view: CanvasView | null)
   changed(all, workflow, (kept) => ({ ...kept, views: view ? { ...kept.views, [part]: view } : without(kept.views, (other) => other === part) }));
 
 export const setEditor = (workflow: string, editor: EditorKept): Change => (all) =>
-  changed(all, workflow, ({ views }) => ({ views, ...(isEmpty(editor) ? {} : { editor }) }));
+  changed(all, workflow, ({ editor: _, ...kept }) => ({ ...kept, ...(isEmpty(editor) ? {} : { editor }) }));
+
+export const setPlace = (workflow: string, change: WorkflowPlace): Change => (all) =>
+  changed(all, workflow, ({ place: before, ...kept }) => {
+    const place = placeIn({ ...before, ...change });
+    return { ...kept, ...(place ? { place } : {}) };
+  });
 
 const isNamed = ({ kind }: Part) => kind !== "main";
 /** Without the number that tells two of one name apart. */

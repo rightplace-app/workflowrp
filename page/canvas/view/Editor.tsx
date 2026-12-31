@@ -31,8 +31,8 @@ import { Panel } from "./panel/Panel.tsx";
 import { Icon } from "./Icon.tsx";
 import { AgentChoicesContext } from "./values/AgentPicker.tsx";
 import type { AgentChoices } from "./values/AgentPicker.tsx";
-import { PANEL, roomBeside } from "./panel-width.ts";
-import { PanelEdge } from "./PanelEdge.tsx";
+import { Edge } from "./Edge.tsx";
+import { besideList, besidePanel, LIST, PANEL } from "./panel-width.ts";
 import { RunPanel, Wrong } from "./panel/Run.tsx";
 import { fits, roomIn } from "./room.ts";
 import { lockOf, ProblemNote, ProblemPanel } from "./Problem.tsx";
@@ -63,6 +63,16 @@ export interface EditorControls {
   showRun(): void;
 }
 
+export interface EditorLeft {
+  panelWidth?: number;
+  listWidth?: number;
+  /** The notes of a step are open in the panel. */
+  notes?: boolean;
+  /** The run stands in the place of the panel, or in the whole editor. Whether there still is one is another matter. */
+  run?: boolean;
+  full?: boolean;
+}
+
 export interface EditorProps {
   editor: CanvasEditor;
   /** The name of the workflow. Pressing it opens its name and description. */
@@ -83,9 +93,9 @@ export interface EditorProps {
   run?: RunDesk;
   /** The program that runs it, when it is not on this computer yet. */
   program?: Ways;
-  /** How wide the panel was left. */
-  panelWidth?: number;
-  onPanelWidth?(width: number): void;
+  /** How the person left the editor, and what of it changes. */
+  left?: EditorLeft;
+  onLeft?(change: EditorLeft): void;
   /** Who answers its questions: their names, and the list to manage them, which takes the place of the panel. */
   agents?: { choices: AgentChoices; list: ReactNode; isOn: boolean; onChange(isOn: boolean): void };
 }
@@ -93,7 +103,7 @@ export interface EditorProps {
 /** Alone they do nothing yet. */
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
 
-export function Editor({ editor, name, onName, saving, mode, onMode, places, onCopyContext, onCursor, begin, controls, run, program, panelWidth, onPanelWidth, agents }: EditorProps) {
+export function Editor({ editor, name, onName, saving, mode, onMode, places, onCopyContext, onCursor, begin, controls, run, program, left = {}, onLeft, agents }: EditorProps) {
   const script = useEditorValue(editor, (state) => state.script);
   const partId = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
@@ -124,10 +134,12 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   // The panel is about what is chosen: with nothing chosen there is none. What is wrong with the script shows
   // itself; beside the code only in the place of a panel, for there it comes and goes with every half of a block.
   const isPanel = isPanelOn && chosen.length > 0;
-  const theRun = useRunView(editor, run);
+  const theRun = useRunView(editor, run, left.run);
   const isAgents = agents?.isOn === true;
-  const [width, setWidth] = useState(panelWidth ?? PANEL);
-  const keepWidth = (now: number) => (setWidth(now), onPanelWidth?.(now));
+  const [width, setWidth] = useState(left.panelWidth ?? PANEL.usual);
+  const [listWidth, setListWidth] = useState(left.listWidth ?? LIST.usual);
+  const [isNotesOpen, setNotesOpen] = useState(left.notes ?? false);
+  const keepNotes = useCallback((notes: boolean) => (setNotesOpen(notes), onLeft?.({ notes })), [onLeft]);
   const wantsPanel = isAgents || theRun.isOn || (lock ? isCanvas && lock.text !== aside && (mode === "edit" || isPanel) : isPanel || isAsking);
   const root = useRef<HTMLElement>(null);
   const room = useRoom(root);
@@ -136,12 +148,13 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   const isTyping = useEditorValue(editor, (state) => state.typing?.where === "panel");
   const fit = fits(room, { list: isListOn, panel: wantsPanel, both: mode === "both", inList: isInList && !isTyping && !isAsking && !theRun.isOn && !lock });
   // The run in the whole place. The next one begins beside the steps again once this one was put aside.
-  const [wantsFull, setFull] = useState(false);
+  const [wantsFull, setFull] = useState(left.full ?? false);
   const isRunShown = run !== undefined && theRun.isOn && !isAgents && fit.panel;
   const isFull = wantsFull && isRunShown;
   useEffect(() => {
     if (!isRunShown) setFull(false);
   }, [isRunShown]);
+  useEffect(() => onLeft?.({ run: isRunShown, full: isFull }), [isRunShown, isFull, onLeft]);
   // It went away all the same, and had the keys.
   const list = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -323,7 +336,8 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   const failedHere = theRun.failed && theRun.marks && chosen.length === 1 && chosen[0] === theRun.marks.step
     && <Wrong run={theRun.failed} script={script} isOwn more={<button type="button" className="wf-link" onClick={theRun.show}>{SHOW_RUN}</button>} />;
 
-  const beside = roomBeside({ list: isListOn && fit.list, both: mode === "both" });
+  const others = { list: isListOn && fit.list ? listWidth : 0, panel: fit.panel ? width : 0, both: mode === "both" };
+  const [forPanel, forList] = [besidePanel(others), besideList(others)];
   return (
     <AgentChoicesContext.Provider value={agents?.choices ?? null}>
     <section ref={root} className="wf-editor" aria-label={name} onPointerDownCapture={onNext} onKeyDownCapture={onKeyDownFirst} onKeyDown={onKeyDown}>
@@ -333,7 +347,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
         agents={agents && { isOn: isAgents, onToggle: () => agents.onChange(!isAgents) }}
         run={run} onRun={startRun} onCommand={() => about.open("command")} onKeys={() => about.open("keys")}
       />
-      <div className="wf-work" style={{ "--wf-panel-width": `${width}px`, "--wf-beside": `${beside}px` } as CSSProperties} onClick={onPress}>
+      <div className="wf-work" style={{ "--wf-panel-width": `${width}px`, "--wf-beside-panel": `${forPanel}px`, "--wf-list-width": `${listWidth}px`, "--wf-beside-list": `${forList}px` } as CSSProperties} onClick={onPress}>
         {/* Aside it is still there, and has what was searched for when it comes back. */}
         {isListOn && (
           <div
@@ -344,7 +358,11 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
             <StepList editor={editor} ctx={ctx} seek={seek} onSeek={sought} canvas={canvas} runMarks={theRun.marks} hits={hits} onBack={() => ofCanvas.current?.back() ?? false} />
           </div>
         )}
-        {mode !== "edit" && <div key="code" className={`wf-work__code${mode === "both" ? " wf-work__code--beside" : ""}`} inert={isFull}><CodePane editor={editor} missing={missing} runMarks={theRun.marks} isAsked={began.current !== mode} goTo={goTo} onThere={there} onCursor={onCursor ?? nothing} /></div>}
+        {isListOn && fit.list && !isFull && <Edge of="left" property="--wf-list-width" limits={LIST} beside={forList} onWidth={(now) => (setListWidth(now), onLeft?.({ listWidth: now }))} />}
+        {mode !== "edit" && <div key="code" className={`wf-work__code${mode === "both" ? " wf-work__code--beside" : ""}`} inert={isFull}>
+          {mode === "code" && <div className="wf-work__back"><button type="button" onClick={() => onMode("edit")}><Icon name="ArrowLeft" />{BACK_TO_STEPS}</button></div>}
+          <CodePane editor={editor} missing={missing} runMarks={theRun.marks} isAsked={began.current !== mode} goTo={goTo} onThere={there} onCursor={onCursor ?? nothing} />
+        </div>}
         {isCanvas && (
           <div key="canvas" ref={setCanvas} className="wf-work__canvas" inert={isFull}>
             <Canvas key={part.id} editor={editor} ctx={ctx} view={places.of(part)} onView={onView} onCode={openInCode} controls={ofCanvas} onTold={tell} offers={offers} runMarks={theRun.marks} hits={hits} under={isEmpty && begin && <Begin {...begin} onCopyContext={copyWhole} />} />
@@ -352,7 +370,8 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
             {lock && <ProblemNote since={editor.brokenSince()} onOpenCode={fit.panel && !(run && theRun.isOn) ? undefined : () => openInCode(lock.line)} />}
           </div>
         )}
-        {fit.panel && <PanelEdge beside={beside} isFull={isFull} onWidth={keepWidth} />}
+        {fit.panel && (isFull ? <div className="wf-panel-room" aria-hidden="true" />
+          : <Edge of="right" property="--wf-panel-width" limits={PANEL} beside={forPanel} onWidth={(now) => (setWidth(now), onLeft?.({ panelWidth: now }))} />)}
         {fit.panel && (isAgents ? (
           <aside className="wf-panel" aria-label="Agents">
             <div className="wf-panel__head">
@@ -365,7 +384,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
           </aside>
         ) : run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} isFull={isFull} onFull={setFull} program={program} onReady={startRun} agents={agents?.choices.agents.map((agent) => agent.name)} />
           : lock ? <ProblemPanel editor={editor} script={script} missing={missing} onOpenCode={openInCode} onClose={() => (setAside(lock.text), focusWork())} onCopyContext={copyWhole} />
-          : <Panel editor={editor} ctx={ctx} onOpenCode={openInCode} above={failedHere} offers={offers} />)}
+          : <Panel editor={editor} ctx={ctx} onOpenCode={openInCode} above={failedHere} offers={offers} notes={{ open: isNotesOpen, onOpen: keepNotes }} />)}
       </div>
       <Told editor={editor} also={also} />
       {about.windows}
@@ -374,6 +393,8 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
     </AgentChoicesContext.Provider>
   );
 }
+
+const BACK_TO_STEPS = "Back to node edit";
 
 const nothing = (): void => undefined;
 

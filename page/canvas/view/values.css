@@ -107,6 +107,10 @@ button.wf-value-kind:hover { background: var(--wf-hover); color: var(--foregroun
 
 .wf-value-box__value { flex: 1; display: flex; align-items: center; min-width: 0; min-height: 30px; padding: 5px 4px 5px 0; border-radius: 5px; text-align: left; cursor: text; }
 .wf-value-box__value:focus-visible { outline: none; }
+/* A description is a text of some lines, and one sees from the start that there is room for them. */
+.wf-value-box--tall { min-height: 74px; }
+.wf-value-box--tall > .wf-value-box__value { align-self: stretch; align-items: flex-start; }
+.wf-value-box--tall > .wf-value-input--panel > :is(.wf-value-input__text, .wf-value-input__below) { min-height: 72px; }
 .wf-value-box__more { display: grid; place-items: center; flex: none; width: 28px; height: 30px; color: var(--muted-foreground); pointer-events: none; }
 .wf-value-box--words > .wf-value-box__value,
 .wf-value-box--words .wf-value-input > :is(.wf-value-input__text, .wf-value-input__below) { padding-left: 9px; padding-right: 9px; }

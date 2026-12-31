@@ -74,7 +74,7 @@ export function OneValue({ editor, ctx, at, label, empty = "Empty", placeholder,
     }, 0);
   };
 
-  const classes = ["wf-value-box", typing && "is-active", isWrong && "is-wrong", ((isWords && !isName) || kindAbove) && "wf-value-box--words", (typing ?? held).text.includes("\n") && "has-lines"];
+  const classes = ["wf-value-box", typing && "is-active", isWrong && "is-wrong", ((isWords && !isName) || kindAbove) && "wf-value-box--words", (typing ?? held).text.includes("\n") && "has-lines", at.key === "desc" && "wf-value-box--tall"];
   return (
     <>
       <div className={classes.filter(Boolean).join(" ")}>

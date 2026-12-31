@@ -3,9 +3,9 @@ import { useToast } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { messageOf, type Api, type Workflow } from "../api.js";
 import type { CanvasEditor } from "../canvas/state/editor.ts";
-import { Editor, type CodeCursor, type EditorControls, type Mode, type Places, type Saving } from "../canvas/view/Editor.tsx";
+import { Editor, type CodeCursor, type EditorControls, type EditorLeft, type Mode, type Places, type Saving } from "../canvas/view/Editor.tsx";
 import { partLabel } from "../canvas/view/trail.ts";
-import { setView, type CanvasViews } from "../lib/canvas-views.js";
+import { setPlace, setView, type CanvasViews } from "../lib/canvas-views.js";
 import { chosenSteps } from "../lib/chosen-steps.js";
 import type { ChosenSteps } from "../lib/copy-context.js";
 import { firstMode, type EditorView } from "../lib/editor-view.js";
@@ -61,12 +61,19 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
   const onScript = useCallback((script: string, seen: number) => edit({ script }, seen), [edit]);
   const editor = useWorkflowEditor({ ctx, id, script: shown.script, revision: draft.revision, from: draft.from, over: draft.over, onScript, part, onPart, onParts, view, onView: onViewChange, views });
 
-  const [mode, setMode] = useState<Mode>(() => firstMode(view));
+  const [mode, setMode] = useState<Mode>(() => views.of(id)?.place?.mode ?? firstMode(view));
   const changeMode = useCallback((next: Mode) => {
     editor.leave();
     setMode(next);
     onViewChange({ mode: next });
-  }, [editor, onViewChange]);
+    views.change(setPlace(id, { mode: next }));
+  }, [editor, onViewChange, views, id]);
+  /** How the editor was left: the widths are the same for all workflows, the run belongs to this one. */
+  const [left] = useState<EditorLeft>(() => ({ ...view, run: views.of(id)?.place?.run, full: views.of(id)?.place?.full }));
+  const onLeft = useCallback(({ run: isRun, full, ...change }: EditorLeft) => {
+    if (Object.keys(change).length > 0) onViewChange(change);
+    if (isRun !== undefined || full !== undefined) views.change(setPlace(id, { run: isRun, full }));
+  }, [onViewChange, views, id]);
 
   const showSteps = () => {
     if (mode === "code") changeMode("edit");
@@ -92,7 +99,9 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
     keep: (one, place) => views.change(setView(id, rowOfPart(editor, one.id), place)),
   }), [views, id, editor]);
 
-  const [agentsAre, setAgents] = useState<"list" | "connect" | null>(null);
+  const [agentsAre, setAgents] = useState<"list" | "connect" | null>(() => (views.of(id)?.place?.agents ? "list" : null));
+  const isAgentsOn = agentsAre !== null;
+  useEffect(() => views.change(setPlace(id, { agents: isAgentsOn })), [views, id, isAgentsOn]);
   const choices = useMemo<AgentChoices>(() => ({
     agents: agents.agents.filter((agent) => agent.isAllowed).map(({ connectionId, name, program, state }) => ({
       name,
@@ -185,8 +194,8 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
         controls={controls}
         run={run}
         program={ways}
-        panelWidth={view.panelWidth}
-        onPanelWidth={(panelWidth) => onViewChange({ panelWidth })}
+        left={left}
+        onLeft={onLeft}
         agents={{ choices, isOn: agentsAre !== null, onChange: (isOn) => setAgents(isOn ? "list" : null), list: <AgentsList key={agentsAre} ctx={ctx} methods={methods} agents={agents} isNarrow isConnecting={agentsAre === "connect"} /> }}
       />
       <WorkflowFooter ctx={ctx} editor={editor} name={shown.name} cursor={mode === "edit" ? null : cursor} failed={draft.state === "failed" && !draft.missing && !draft.conflict ? draft.error : null} run={run} onRetry={draft.again} onRun={() => controls.current?.showRun()} onSteps={showSteps} onLine={(line) => controls.current?.openInCode(line)} />

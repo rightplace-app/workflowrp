@@ -22,7 +22,7 @@ export interface RunView {
   marks: RunMarks | null;
 }
 
-export function useRunView(editor: CanvasEditor, desk: RunDesk | undefined): RunView {
+export function useRunView(editor: CanvasEditor, desk: RunDesk | undefined, /** The run was shown when this workflow was left. */ wasOn = false): RunView {
   const script = useEditorValue(editor, (state) => state.script);
   const chosen = useEditorValue(editor, (state) => state.chosen);
   const isPanelOn = useEditorValue(editor, (state) => state.panel);
@@ -32,7 +32,7 @@ export function useRunView(editor: CanvasEditor, desk: RunDesk | undefined): Run
   const marks = useMemo(() => marksOf(failed, script), [failed, script]);
 
   // What was chosen when the run was asked for. Another choice asks for that step.
-  const [asked, setAsked] = useState<readonly string[] | null>(null);
+  const [asked, setAsked] = useState<readonly string[] | null>(() => (wasOn && desk?.get() ? editor.get().chosen : null));
   const [aside, setAside] = useState<string | null>(null);
   // Whoever types a value works on its step.
   useLayoutEffect(() => {

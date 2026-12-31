@@ -328,3 +328,20 @@ test("what a function gives back leaves out a return that is never reached", () 
   assert.deepEqual(backs("def f $a\nif $a > 1\nreturn 1\nreturn 2\nelse\nreturn 3\nendif\nreturn 4\nenddef"), ["return 1", "return 3"], "both ways end");
   assert.deepEqual(backs("def f $a\nif $a > 1\nreturn 1\nendif\nfor $x in $a\nbreak\nreturn 2\nendfor\nreturn 3\nenddef"), ["return 1", "return 3"]);
 });
+
+test("folded, a block shows what it is for, above what is counted in it", () => {
+  const text = (about: string) => [...(about ? [`@desc "${about}"`] : []), "do", "  log 1", "  log 2", "enddo"].join("\n");
+  const folded = (about: string) => {
+    const ctx = ctxOf(text(about));
+    const block = ctx.script.parts[0].list.items[0];
+    return all(draw("", { ctx, folds: new Set([block.id]) }), "folded")[0];
+  };
+  const [plain, said, long] = [folded(""), folded("Gets the orders of today"), folded("many words ".repeat(60).trim())];
+  assert.equal(plain.about, null);
+  assert.deepEqual(said.about?.lines, ["Gets the orders of today"]);
+  assert.ok(said.about!.y + 18 <= said.words.y && said.words.y + 18 <= said.h && said.h > plain.h);
+  assert.equal(long.about?.lines.length, 5);
+  assert.ok(long.about!.lines[4].endsWith("…"));
+  assert.deepEqual(folded("First\\nSecond\\n\\nThird").about?.lines, ["First", "Second", "Third"]);
+  assert.deepEqual(folded("1\\n2\\n3\\n4\\n5\\n6").about?.lines, ["1", "2", "3", "4", "5 …"]);
+});

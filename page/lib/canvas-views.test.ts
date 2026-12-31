@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { open } from "../canvas/state/testing.ts";
-import { CanvasViews, readKept, setEditor, setParts, setView, setWorkflows, writeKept, type AllKept, type StateRow } from "./canvas-views.ts";
+import { CanvasViews, readKept, setEditor, setParts, setPlace, setView, setWorkflows, writeKept, type AllKept, type StateRow } from "./canvas-views.ts";
 import { MAIN, type Part } from "./workflow-parts.ts";
 
 const at = (x: number) => ({ x, y: 0, zoom: 1 });
@@ -100,4 +100,19 @@ test("a word in the card for a new step is kept, also when it is all there is", 
   first.editor.typeAdd("add the");
   const stored = writeKept(setEditor("a", first.editor.kept())({}));
   assert.equal(readKept(stored).a?.editor?.begun?.[0]?.text, "add the");
+});
+
+test("how a workflow was left is kept beside its views, and what is as usual is not", () => {
+  let all = setPlace("a", { mode: "code", part: "function greet", run: true, full: false })(kept());
+  assert.deepEqual(all.a.place, { mode: "code", part: "function greet", run: true });
+  all = setPlace("a", { run: false })(all);
+  assert.deepEqual(readKept(writeKept(all)).a, { ...kept().a, place: { mode: "code", part: "function greet" } });
+  const { editor, id } = open(["log 1"]);
+  editor.choose(id("log 1"));
+  all = setEditor("a", editor.kept())(all);
+  assert.deepEqual([all.a.place?.mode, all.a.editor?.chosen?.length], ["code", 1]);
+  editor.choose(null);
+  assert.equal(setEditor("a", editor.kept())(all).a.editor, undefined);
+  assert.equal(setPlace("c", { agents: false })(kept()).c, undefined);
+  assert.equal(readKept(JSON.stringify({ a: { picture: 2, views: {}, place: { mode: "node", run: "yes" } } })).a, undefined);
 });
