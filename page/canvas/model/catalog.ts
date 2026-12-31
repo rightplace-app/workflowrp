@@ -157,7 +157,7 @@ const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
   }],
   ["People and model", {
     ask: {
-      name: "Ask", icon: "Bot", sentence: "*Ask*[ {agent}] {question}[, comes back as {as}]", help: "Gives a prompt to an agent and saves what comes back.", words: "prompt question ai claude codex agent model gpt json generate summarize write", result: "answer", returns: "What came back",
+      name: "Ask", icon: "Bot", sentence: "*Ask* {question}[, by {agent}][, as {as}]", help: "Gives a prompt to an agent and saves what comes back.", words: "prompt question ai claude codex agent model gpt json generate summarize write", result: "answer", returns: "What came back",
       values: [
         value("question", "Prompt", "text", "What the agent is told. A name such as $mail puts its value in", { ...fixed, example: "\"Write a short reply to this mail: $mail\"" }),
         AGENT,

@@ -436,6 +436,8 @@ function sayStep(step: Step, ctx: Ctx): Sentence {
     case "for": case "count": return { ...base, ...(sayRange(step, text) ?? from(entry!.sentence)), foot: [w("Next"), nameAtom(step.makes[0])] };
     case "repeat": return { ...base, ...sayRepeat(step.ways[0], from(entry!.sentence)) };
     case "while": return { ...base, ...from(entry!.sentence), foot: [w("Check again")] };
+    // The example is for the panel: on the card the prompt counts.
+    case "ask": return { ...base, ...from(entry!.sentence, ["like"]) };
     case "return": return { ...base, ...(step.slots.length === 0 && endsWorkflow(step, script) ? { atoms: [b("End the workflow")] } : from(entry!.sentence)) };
     case "think": case "remember": case "forget": {
       const lines = slots.get("text");
