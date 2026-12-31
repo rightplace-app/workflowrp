@@ -29,10 +29,10 @@ export interface Waiting {
 
 export interface Keeper {
   save(record: Waiting): Promise<void>;
-  /** Writes the record anew, while the same question still waits. */
-  change(record: Waiting): Promise<void>;
+  /** Writes to whom the question goes now. False when it was answered, or another window has put it to somebody first. */
+  change(record: Waiting): Promise<boolean>;
   /** Writes the answer to this question. False when somebody else did, or when the run is gone. */
-  take(id: string, askedAt: number, answer: unknown): Promise<boolean>;
+  take(id: string, asked: { askedAt: number; turn?: number }, answer: unknown): Promise<boolean>;
   /** With `askedAt` only while exactly this question waits. */
   drop(id: string, askedAt?: number): Promise<void>;
   /** `open`: they wait. `left`: they were answered and never came to an end; whoever claims one goes on with it. */
@@ -53,6 +53,8 @@ export interface Bell {
 }
 
 const TABLE = "CREATE TABLE waiting (id TEXT PRIMARY KEY, workflow TEXT NOT NULL, asked_at INTEGER NOT NULL, record TEXT NOT NULL, answer TEXT, answered_at INTEGER)";
+/** Which turn of the question the row has. An answer, and the next turn, count only for the one that was seen. */
+const TURN = "COALESCE(json_extract(record, '$.question.to.turn'), 0)";
 /** A page looks every five seconds, and a run ends 65 seconds after the answer at the latest. */
 export const LEFT_LOOKS = 15;
 
@@ -83,11 +85,12 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
     },
     async change(record) {
       await open();
-      await store.execute("UPDATE waiting SET record = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL", [JSON.stringify(record), record.id, record.question.askedAt]);
+      const { askedAt, to } = record.question;
+      return (await store.execute(`UPDATE waiting SET record = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL AND ${TURN} = ?`, [JSON.stringify(record), record.id, askedAt, (to?.turn ?? 0) - 1])) === 1;
     },
-    async take(id, askedAt, answer) {
+    async take(id, { askedAt, turn = 0 }, answer) {
       await open();
-      const changed = await store.execute("UPDATE waiting SET answer = ?, answered_at = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL", [JSON.stringify(answer), now(), id, askedAt]);
+      const changed = await store.execute(`UPDATE waiting SET answer = ?, answered_at = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL AND ${TURN} = ?`, [JSON.stringify(answer), now(), id, askedAt, turn]);
       hush(id);
       return changed === 1;
     },

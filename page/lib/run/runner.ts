@@ -63,7 +63,7 @@ export interface Asker {
 }
 
 /** The one question that a person saw. An answer counts for no other one. */
-export interface Asked { run: string; askedAt: number }
+export interface Asked { run: string; askedAt: number; /** `Asking.turn` */ turn?: number }
 
 export interface Runner {
   /** The last run of a workflow. The same object while nothing changed. */
@@ -320,7 +320,7 @@ export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_
         const { question } = live.now;
         if (!question?.to) continue;
         const id = questionOf(live.now.id, question);
-        const asked = { run: live.now.id, askedAt: question.askedAt };
+        const asked = { run: live.now.id, askedAt: question.askedAt, turn: question.to.turn };
         if (Object.hasOwn(found, id)) await answer(live.now.workflow, asked, typed(found[id], question.to.choices));
         else if (question.to.fallback !== null && clock.now() - question.askedAt >= FALLBACK_MS) await answer(live.now.workflow, asked, question.to.fallback);
       }
@@ -564,7 +564,7 @@ export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_
 
   const answer = async (workflow: string, asked: Asked, given: unknown): Promise<boolean> => {
       const live = byWorkflow.get(workflow);
-      const isIt = () => !isClosed && live !== undefined && byWorkflow.get(workflow) === live && live.now.state === "waiting" && live.now.id === asked.run && live.now.question?.askedAt === asked.askedAt;
+      const isIt = () => !isClosed && live !== undefined && byWorkflow.get(workflow) === live && live.now.state === "waiting" && live.now.id === asked.run && live.now.question?.askedAt === asked.askedAt && live.now.question.to?.turn === asked.turn;
       if (!live || !isIt()) return false;
       // Without this it would go on here, and be written as one that waits a moment later.
       await live.saving;
@@ -572,7 +572,7 @@ export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_
       if (live.isKept) {
         let isOurs: boolean;
         try {
-          isOurs = await keeper!.take(live.now.id, asked.askedAt, given);
+          isOurs = await keeper!.take(live.now.id, asked, given);
         } catch {
           live.log.add("warning", NOT_ANSWERED);
           change(live);
@@ -580,7 +580,11 @@ export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_
         }
         // Stopped meanwhile, or pressed twice.
         if (!isIt()) return false;
-        if (!isOurs) return forgetLive(workflow, live), false;
+        if (!isOurs) {
+          // Answered in another window; or put to another agent there, and then it still waits.
+          if (!live.now.question!.to) forgetLive(workflow, live);
+          return false;
+        }
       }
       if (live.now.question!.to) takeBack(live.now.id, live.now.question!);
       goOn(live, given);
@@ -592,15 +596,19 @@ export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_
     answer,
     async askOther(workflow, asked, agent) {
       const live = byWorkflow.get(workflow);
-      const question = live?.now.question;
-      if (!live || !question?.to || live.now.id !== asked.run || question.askedAt !== asked.askedAt) return;
+      const isIt = () => !isClosed && live !== undefined && byWorkflow.get(workflow) === live && live.now.state === "waiting" && live.now.id === asked.run && live.now.question?.askedAt === asked.askedAt && live.now.question.to?.turn === asked.turn;
+      if (!live || !isIt()) return;
+      await live.saving;
+      if (!isIt()) return;
+      const question = live.now.question!;
+      const next: Question = { ...question, to: { ...question.to!, agent, turn: (question.to!.turn ?? 0) + 1 } };
+      // First where all windows see it: of two that do this at once, one counts.
+      if (live.isKept && !(await keeper!.change({ ...recordOf(live), question: next }).catch(() => false))) return;
+      if (!isIt()) return;
       takeBack(live.now.id, question);
-      live.now.question = { ...question, to: { ...question.to, agent, turn: (question.to.turn ?? 0) + 1 } };
+      live.now.question = next;
       live.reached = "asking";
       change(live);
-      await live.saving;
-      // The name is only kept so that it is asked again after RightPlace was closed.
-      if (live.isKept && live.now.state === "waiting" && live.now.question?.askedAt === asked.askedAt) await keeper!.change(recordOf(live)).catch(() => undefined);
       void tend();
     },
     async recall(exists = () => true) {

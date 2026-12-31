@@ -145,7 +145,7 @@ export function Asked({ question: { text, detail, askedAt }, around = "", onAnsw
 function AgentAsked({ run, desk, agents }: { run: Run; desk: RunDesk; agents: readonly string[] }) {
   const { text, askedAt, to } = run.question!;
   const { agent, fallback } = to!;
-  const asked = { run: run.id, askedAt };
+  const asked = { run: run.id, askedAt, turn: to!.turn };
   const others = agents.filter((name) => name !== agent);
   return (
     <Section>

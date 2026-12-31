@@ -43,13 +43,13 @@ test("one question is answered once, by whoever is first", async () => {
   await one.save(record());
   assert.deepEqual([...rung], [["r1", "Go?"]]);
   assert.deepEqual((await two.load()).open, [record()]);
-  assert.deepEqual([await two.take("r1", 5, false), await one.take("r1", 5, true)], [true, false]);
+  assert.deepEqual([await two.take("r1", { askedAt: 5 }, false), await one.take("r1", { askedAt: 5 }, true)], [true, false]);
   assert.equal(rung.size, 0);
   assert.deepEqual(await one.load(), { open: [], left: [] });
   // The next question of the same run: an answer to the one before does not count for it.
   await two.save(record({ question: { text: "And now?", detail: "", askedAt: 9 } }));
-  assert.equal(await one.take("r1", 5, true), false);
-  assert.equal(await one.take("r1", 9, true), true);
+  assert.equal(await one.take("r1", { askedAt: 5 }, true), false);
+  assert.equal(await one.take("r1", { askedAt: 9 }, true), true);
   await two.drop("r1");
   assert.equal(rows(), 0);
 });
@@ -57,7 +57,7 @@ test("one question is answered once, by whoever is first", async () => {
 test("what was answered and left behind is taken up by one window, and not because the computer slept", async () => {
   const { keeper, time } = disk();
   await keeper().save(record());
-  await keeper().take("r1", 5, true);
+  await keeper().take("r1", { askedAt: 5 }, true);
   const [one, two] = [keeper(), keeper()];
   // An hour of sleep is one look.
   time.ahead = 3_600_000;
@@ -77,11 +77,24 @@ test("a question is taken away only while it is this one", async () => {
   await keeper().save(record());
   await keeper().drop("r1", 4);
   assert.equal(rows(), 1);
-  await keeper().take("r1", 5, true);
+  await keeper().take("r1", { askedAt: 5 }, true);
   await keeper().drop("r1", 5);
   assert.equal(rows(), 1);
   await keeper().drop("r1");
   assert.equal(rows(), 0);
+});
+
+test("an answer, and the next turn, count only for the agent the question is with", async () => {
+  const { keeper } = disk();
+  const to = (agent: string, turn?: number) => record({ question: { text: "Ok?", detail: "", askedAt: 5, to: { agent, choices: null, fallback: null, ...(turn ? { turn } : {}) } } });
+  const [one, two] = [keeper(), keeper()];
+  await one.save(to("Kai"));
+  assert.deepEqual([await one.change(to("Mina", 1)), await two.change(to("Tom", 1))], [true, false]);
+  assert.equal((await two.load()).open[0].question.to!.agent, "Mina");
+  // The other window has what Kai said, and does not know of Mina.
+  assert.equal(await two.take("r1", { askedAt: 5 }, "from Kai"), false);
+  assert.equal(await one.take("r1", { askedAt: 5, turn: 1 }, "from Mina"), true);
+  assert.equal(await one.change(to("Tom", 2)), false);
 });
 
 const HOST = process.env.ROBINPATH_HOST;
@@ -119,7 +132,7 @@ const until = async (what: string, is: () => boolean) => {
 const stateOf = (page: Runner) => page.get("w")?.state;
 /** Answers the question as it is shown now. */
 const answer = (page: Runner, yes: boolean) => page.answer("w", shownOf(page), yes);
-const shownOf = (page: Runner) => ({ run: page.get("w")!.id, askedAt: page.get("w")!.question!.askedAt });
+const shownOf = (page: Runner) => ({ run: page.get("w")!.id, askedAt: page.get("w")!.question!.askedAt, turn: page.get("w")!.question!.to?.turn });
 const linesOf = (page: Runner) => page.get("w")!.lines.map((line) => line.text);
 
 const SCRIPT = [
