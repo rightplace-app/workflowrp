@@ -52,6 +52,9 @@ export interface RunnerOptions {
 
 export interface Clock { now(): number; after(ms: number, run: () => void): void }
 
+/** The one question that a person saw. An answer counts for no other one. */
+export interface Asked { run: string; askedAt: number }
+
 export interface Runner {
   /** The last run of a workflow. The same object while nothing changed. */
   get(workflow: string): Run | null;
@@ -59,12 +62,12 @@ export interface Runner {
   /** Runs it with the script as the editor shows it. False while the workflow still runs. */
   start(workflow: string, script: Pick<Script, "text"> & Partial<Script>, leftOut?: LeftOut): boolean;
   stop(workflow: string): void;
-  /** Goes on with a run that waits. False when it does not, or when another window answered first. */
-  answer(workflow: string, yes: boolean): Promise<boolean>;
+  /** Goes on with a run that waits. False when it does not wait with this question any more, or when another window answered first. */
+  answer(workflow: string, asked: Asked, yes: boolean): Promise<boolean>;
   /** The runs that wait for a person, the oldest question first. The same list while nothing changed. */
   waiting(): readonly Run[];
   /** Takes in what the keeper has: runs that wait since before this page, or that another window has asked for or answered. */
-  recall(): Promise<void>;
+  recall(exists?: (workflow: string) => boolean): Promise<void>;
   /** For a workflow that was deleted. */
   forget(workflow: string): void;
   /** Ends what still runs. For a page that is closed, not for one that is only hidden. */
@@ -105,6 +108,10 @@ interface Live {
   open: Pick<PastCall, "mark" | "clock"> | null;
   /** The keeper has it. */
   isKept: boolean;
+  /** Ends when the question is written, or could not be. */
+  saving: Promise<void> | null;
+  /** When it asked for the last time. */
+  askedAt: number;
   now: Omit<Run, "lines" | "hidden">;
   read: Pick<Script, "text"> & Partial<Script>;
   log: Log;
@@ -182,11 +189,17 @@ export function createRunner({ call, listen, keeper, timeoutMs = TIMEOUT_MS, dra
     Object.assign(live.now, { state, endedAt: clock.now(), problem: null, result: null, question: null }, more);
     live.isGuessed = isGuessed;
     // One that a closed page leaves behind goes on when it is opened again.
-    if (live.isKept && state !== "waiting" && !isClosed) {
-      live.isKept = false;
-      void keeper?.drop(live.now.id).catch(() => undefined);
-    }
+    if (state !== "waiting" && !isClosed) letGo(live);
     change(live);
+  };
+  /** What came to its end here, and may still be in the keeper: it is never gone on with. */
+  const ended = new Set<string>();
+  const letGo = (live: Live) => {
+    if (!live.isKept) return;
+    live.isKept = false;
+    ended.add(live.now.id);
+    // When this fails, the next look at what is kept does it.
+    void keeper?.drop(live.now.id).catch(() => undefined);
   };
   const problem = (code: string, message = ""): { problem: Problem } => ({ problem: { code, message, line: 0, column: 0, step: null } });
   /** The program told nothing, and nothing will come. */
@@ -242,17 +255,26 @@ export function createRunner({ call, listen, keeper, timeoutMs = TIMEOUT_MS, dra
     if (live.now.state === "stopping" || live.isLate) return;
     live.open = open;
     cancel(live.leg);
-    const wasKept = live.isKept;
-    end(live, "waiting", { endedAt: null, question: { text: String(text ?? ""), detail: String(detail ?? ""), askedAt: clock.now() } });
+    // No two questions of a run have the same time: it is what tells them apart.
+    const askedAt = Math.max(clock.now(), live.askedAt + 1);
+    live.askedAt = askedAt;
+    let isWritten = (): void => undefined;
+    live.saving = new Promise<void>((done) => (isWritten = done));
+    end(live, "waiting", { endedAt: null, question: { text: String(text ?? ""), detail: String(detail ?? ""), askedAt } });
     try {
       await keeper!.save(recordOf(live));
       // It was stopped while it was written.
-      if (live.now.state !== "waiting") return void keeper!.drop(live.now.id).catch(() => undefined);
+      if (live.now.state !== "waiting" || byWorkflow.get(live.now.workflow) !== live) {
+        ended.add(live.now.id);
+        return void keeper!.drop(live.now.id, askedAt).catch(() => undefined);
+      }
       live.isKept = true;
     } catch {
-      if (wasKept) live.isKept = true;
+      if (live.now.state !== "waiting") return;
       live.log.add("warning", NOT_KEPT);
       change(live);
+    } finally {
+      isWritten();
     }
   };
 
@@ -441,6 +463,8 @@ export function createRunner({ call, listen, keeper, timeoutMs = TIMEOUT_MS, dra
     if (isOver(live.now) || live.now.state === "stopping") return;
     // Nothing was sent yet, and nothing will be.
     if (!live.isSent) return end(live, "stopped");
+    // Whatever the program says to it: when RightPlace is closed now, it must not go on later.
+    if (!isClosed) letGo(live);
     live.now.state = "stopping";
     change(live);
     cancel(live.leg);
@@ -448,7 +472,7 @@ export function createRunner({ call, listen, keeper, timeoutMs = TIMEOUT_MS, dra
   };
 
   const freshOf = (now: Live["now"], read: Live["read"], log: Log, seed: string, past: PastCall[]): Live => {
-    const live: Live = { now, read, log, seed, past, leg: now.id, open: null, isKept: false, program: null, isSent: false, isGuessed: false, isUnknown: false, isLate: false, shown: { ...now, lines: [], hidden: 0 } };
+    const live: Live = { now, read, log, seed, past, leg: now.id, open: null, isKept: false, saving: null, askedAt: 0, program: null, isSent: false, isGuessed: false, isUnknown: false, isLate: false, shown: { ...now, lines: [], hidden: 0 } };
     live.shown = pictureOf(live);
     return live;
   };
@@ -464,6 +488,7 @@ export function createRunner({ call, listen, keeper, timeoutMs = TIMEOUT_MS, dra
     const next = freshOf({ ...live.now, state: "starting", question: null, endedAt: null }, live.read, live.log, live.seed, [...live.past, { ...live.open!, ok: yes }]);
     next.leg = `${page}-${++count}`;
     next.isKept = live.isKept;
+    next.askedAt = live.askedAt;
     go(next);
   };
   const forgetLive = (workflow: string, live: Live) => {
@@ -474,35 +499,45 @@ export function createRunner({ call, listen, keeper, timeoutMs = TIMEOUT_MS, dra
   };
   const liveOf = ({ id, workflow, script, leftOut, seed, past, open, question, startedAt, lines, hidden }: Waiting): Live => {
     const now: Live["now"] = { id, workflow, state: "waiting", script, leftOut, startedAt, endedAt: null, result: null, problem: null, question };
-    return { ...freshOf(now, { text: script }, createLog({ lines, hidden }), seed, past), open, isKept: true };
+    return { ...freshOf(now, { text: script }, createLog({ lines, hidden }), seed, past), open, isKept: true, askedAt: question.askedAt };
   };
 
   return {
     waiting: () => waitingNow,
-    async answer(workflow, yes) {
+    async answer(workflow, asked, yes) {
       const live = byWorkflow.get(workflow);
-      if (!live || live.now.state !== "waiting" || isClosed) return false;
+      const isIt = () => !isClosed && live !== undefined && byWorkflow.get(workflow) === live && live.now.state === "waiting" && live.now.id === asked.run && live.now.question?.askedAt === asked.askedAt;
+      if (!live || !isIt()) return false;
+      // Without this it would go on here, and be written as one that waits a moment later.
+      await live.saving;
+      if (!isIt()) return false;
       if (live.isKept) {
         let isOurs: boolean;
         try {
-          isOurs = await keeper!.take(live.now.id, live.now.question!.askedAt, yes);
+          isOurs = await keeper!.take(live.now.id, asked.askedAt, yes);
         } catch {
           live.log.add("warning", NOT_ANSWERED);
           change(live);
           return false;
         }
         // Stopped meanwhile, or pressed twice.
-        if (live.now.state !== "waiting" || byWorkflow.get(workflow) !== live) return false;
+        if (!isIt()) return false;
         if (!isOurs) return forgetLive(workflow, live), false;
       }
       goOn(live, yes);
       return true;
     },
-    async recall() {
+    async recall(exists = () => true) {
       if (!keeper || isClosed) return;
       const before = new Set(byWorkflow.values());
-      const { open, left } = await keeper.load();
+      const kept = await keeper.load();
       if (isClosed) return;
+      // One that came to its end, or whose workflow was deleted while no page was open.
+      const isDead = ({ id, workflow }: Waiting) => ended.has(id) || !exists(workflow);
+      const dead = [...kept.open, ...kept.left.map((one) => one.record)].filter(isDead);
+      for (const one of dead) void keeper.drop(one.id).catch(() => undefined);
+      const open = kept.open.filter((one) => !isDead(one));
+      const left = kept.left.filter((one) => !isDead(one.record));
       const known = new Set(open.map((one) => one.id));
       for (const [workflow, live] of [...byWorkflow]) if (before.has(live) && live.isKept && live.now.state === "waiting" && !known.has(live.now.id)) forgetLive(workflow, live);
       const isFree = (workflow: string) => {
@@ -544,7 +579,7 @@ export function createRunner({ call, listen, keeper, timeoutMs = TIMEOUT_MS, dra
         if (live.isSent) cancel(live.leg);
         live.now.state = "stopped";
       }
-      if (live.isKept) void keeper?.drop(live.now.id).catch(() => undefined);
+      letGo(live);
       forgetLive(workflow, live);
     },
     close() {

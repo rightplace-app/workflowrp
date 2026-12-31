@@ -224,7 +224,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
             waiting={waiting}
             rows={rows}
             resourceId={ctx.resourceId}
-            onAnswer={(workflow, yes) => void runner.answer(workflow, yes)}
+            onAnswer={runner.answer}
             onOpen={open}
             onStop={(workflow) => runner.stop(workflow)}
           />

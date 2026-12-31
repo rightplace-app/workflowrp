@@ -9,7 +9,7 @@ export function ApprovalsView({ waiting, rows, resourceId, onAnswer, onOpen, onS
   waiting: readonly Run[];
   rows: readonly WorkflowRow[];
   resourceId?: string;
-  onAnswer(workflow: string, yes: boolean): void;
+  onAnswer(workflow: string, asked: { run: string; askedAt: number }, yes: boolean): Promise<boolean>;
   /** Shows the workflow with its run. */
   onOpen(workflow: string): void;
   onStop(workflow: string): void;
@@ -27,7 +27,7 @@ export function ApprovalsView({ waiting, rows, resourceId, onAnswer, onOpen, onS
               <span>{askedWords(run.question!.askedAt)}</span>
               <Button variant="ghost" className="comp-workflow-approvals__stop" onClick={() => onStop(run.workflow)}>{STOP}</Button>
             </div>
-            <Asked question={run.question!} onAnswer={(yes) => onAnswer(run.workflow, yes)} />
+            <Asked key={`${run.id} ${run.question!.askedAt}`} question={run.question!} onAnswer={(yes, askedAt) => onAnswer(run.workflow, { run: run.id, askedAt }, yes)} />
           </article>
         );
       })}

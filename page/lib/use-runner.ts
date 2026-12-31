@@ -83,8 +83,7 @@ export function useRunner(ctx: AppletCtx, rows: readonly { id: string; name: str
     if (!hasRows) return;
     const recall = async () => {
       if (document.visibilityState === "hidden") return;
-      await runner.recall();
-      for (const run of runner.waiting()) if (names.current && !names.current.some((row) => row.id === run.workflow)) runner.forget(run.workflow);
+      await runner.recall((workflow) => names.current?.some((row) => row.id === workflow) ?? true);
     };
     const look = () => void recall().catch((error: unknown) => console.warn("[workflow] the waiting runs could not be read:", error));
     look();

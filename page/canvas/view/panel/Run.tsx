@@ -74,7 +74,7 @@ export function RunPanel({ editor, desk, onStep, onLine, onClose }: RunPanelProp
         <button type="button" className="wf-head__button" title="Close the run" aria-label="Close the run" onClick={onClose}><Icon name="X" /></button>
       </div>
       <div className="wf-panel__body wf-panel__body--run">
-        {run.question && <Asked question={run.question} onAnswer={desk.answer} />}
+        {run.question && <Asked key={`${run.id} ${run.question.askedAt}`} question={run.question} onAnswer={(yes, askedAt) => desk.answer({ run: run.id, askedAt }, yes)} />}
         {isBad && <Wrong run={run} script={script} part={part} isOwn={desk.isOwn(run)} onStep={onStep} onLine={onLine} />}
         {about.length > 0 && <Section>{about.map((text) => <div key={text} className="wf-run-said">{text}</div>)}</Section>}
         {run.result && <LastValue key={run.id} result={run.result} />}
@@ -108,14 +108,28 @@ export function Wrong({ run, script, part, isOwn, onStep, onLine, more }: { run:
   );
 }
 
-/** What a step asks the person. The run waits for the button. */
-export function Asked({ question: { text, detail }, onAnswer }: { question: Question; onAnswer(yes: boolean): void }) {
+/** As long as a second press of a double click takes, and a little more. */
+const LOOK_FIRST_MS = 700;
+
+/** What a step asks the person. The run waits for the button. Give it a `key` of its own for each question. */
+export function Asked({ question: { text, detail, askedAt }, onAnswer }: { question: Question; onAnswer(yes: boolean, askedAt: number): Promise<boolean> }) {
+  // A press that was meant for the question before must not answer this one, and one press is enough.
+  const [isReady, setReady] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setReady(true), LOOK_FIRST_MS);
+    return () => clearTimeout(timer);
+  }, []);
+  const answer = (yes: boolean) => {
+    setReady(false);
+    // It is still here when it could not be saved.
+    void onAnswer(yes, askedAt).then((isTaken) => isTaken || setReady(true));
+  };
   return (
     <Section>
       <div className="wf-run-ask"><b>{text}</b>{detail && <div>{detail}</div>}</div>
       <div className="wf-run-ask__buttons">
-        <Button onClick={() => onAnswer(true)}>{APPROVE}</Button>
-        <Button variant="outline" onClick={() => onAnswer(false)}>{REFUSE}</Button>
+        <Button disabled={!isReady} onClick={() => answer(true)}>{APPROVE}</Button>
+        <Button variant="outline" disabled={!isReady} onClick={() => answer(false)}>{REFUSE}</Button>
       </div>
       <div className="wf-run-said">{WHAT_FOLLOWS}</div>
     </Section>

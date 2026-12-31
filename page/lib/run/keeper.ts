@@ -3,7 +3,9 @@
  *
  * They are in a database of the Resource that is never synchronized: a run belongs to the computer it was
  * started on. A row goes through this: asked (`answered_at` empty), answered, gone. It stays while the run goes on
- * after the answer, so that nothing is lost when RightPlace is closed in that moment.
+ * after the answer, so that nothing is lost when RightPlace is closed in that moment. Whether somebody still works
+ * on such a run is not told by the clock: a computer that slept would make every run look old. It is looked at
+ * again and again, which nobody does while the computer sleeps, for longer than a run can take.
  *
  * Only the page can answer. There is no method for it, so that no agent can approve in the person's name.
  */
@@ -29,7 +31,8 @@ export interface Keeper {
   save(record: Waiting): Promise<void>;
   /** Writes the answer to this question. False when somebody else did, or when the run is gone. */
   take(id: string, askedAt: number, yes: boolean): Promise<boolean>;
-  drop(id: string): Promise<void>;
+  /** With `askedAt` only while exactly this question waits. */
+  drop(id: string, askedAt?: number): Promise<void>;
   /** `open`: they wait. `left`: they were answered and never came to an end; whoever claims one goes on with it. */
   load(): Promise<{ open: Waiting[]; left: { record: Waiting; yes: boolean; claim(): Promise<boolean> }[] }>;
 }
@@ -48,8 +51,8 @@ export interface Bell {
 }
 
 const TABLE = "CREATE TABLE waiting (id TEXT PRIMARY KEY, workflow TEXT NOT NULL, asked_at INTEGER NOT NULL, record TEXT NOT NULL, answer INTEGER, answered_at INTEGER)";
-/** A run may take a minute after the answer. After so long nobody works on it any more. */
-export const LEFT_MS = 120_000;
+/** A page looks every five seconds, and a run ends 65 seconds after the answer at the latest. */
+export const LEFT_LOOKS = 15;
 
 interface Row { id: string; record: string; answer: number | null; answered_at: number | null }
 
@@ -65,6 +68,8 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
     }
   };
   // Somebody who has switched the notifications off, or an older RightPlace, still has the list in the page.
+  /** How often a row was seen as it is: answered then, and not touched since. */
+  const looks = new Map<string, { at: number; times: number }>();
   const ring = (record: Waiting) => void bell?.put(record).catch(() => undefined);
   const hush = (id: string) => void bell?.resolve(id).catch(() => undefined);
   return {
@@ -79,10 +84,11 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
       hush(id);
       return changed === 1;
     },
-    async drop(id) {
-      hush(id);
+    async drop(id, askedAt) {
+      if (askedAt === undefined) hush(id);
       await open();
-      await store.execute("DELETE FROM waiting WHERE id = ?", [id]);
+      if (askedAt === undefined) await store.execute("DELETE FROM waiting WHERE id = ?", [id]);
+      else if ((await store.execute("DELETE FROM waiting WHERE id = ? AND asked_at = ? AND answered_at IS NULL", [id, askedAt])) === 1) hush(id);
     },
     async load() {
       await open();
@@ -90,12 +96,14 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
       const read = rows.map((row) => ({ row, record: JSON.parse(row.record) as Waiting }));
       const waiting = read.filter(({ row }) => row.answered_at === null).map(({ record }) => record);
       waiting.forEach(ring);
+      for (const id of [...looks.keys()]) if (!rows.some((row) => row.id === id && row.answered_at !== null)) looks.delete(id);
+      for (const { id, answered_at: at } of rows) if (at !== null) looks.set(id, { at, times: looks.get(id)?.at === at ? looks.get(id)!.times + 1 : 1 });
       return {
         open: waiting,
-        left: read.filter(({ row }) => row.answered_at !== null && row.answered_at < now() - LEFT_MS).map(({ row, record }) => ({
+        left: read.filter(({ row }) => row.answered_at !== null && looks.get(row.id)!.times >= LEFT_LOOKS).map(({ row, record }) => ({
           record,
           yes: row.answer === 1,
-          claim: async () => (await store.execute("UPDATE waiting SET answered_at = ? WHERE id = ? AND answered_at = ?", [now(), row.id, row.answered_at])) === 1,
+          claim: async () => (await store.execute("UPDATE waiting SET answered_at = ? WHERE id = ? AND answered_at = ?", [Math.max(now(), row.answered_at! + 1), row.id, row.answered_at])) === 1,
         })),
       };
     },

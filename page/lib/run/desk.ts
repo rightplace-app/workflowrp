@@ -1,6 +1,6 @@
 /** The runs of one workflow, as its editor needs them. */
 import type { Script } from "../../canvas/model/types.ts";
-import type { Runner } from "./runner.ts";
+import type { Asked, Runner } from "./runner.ts";
 import type { LeftOut, Run } from "./types.ts";
 
 export interface RunDesk {
@@ -11,7 +11,7 @@ export interface RunDesk {
   start(script: Script, leftOut: LeftOut): boolean;
   stop(): void;
   /** The person's answer to the question it waits with. */
-  answer(yes: boolean): void;
+  answer(asked: Asked, yes: boolean): Promise<boolean>;
   /**
    * Whether this run began in this very editor. Only then a step has the id it had when it ran: a workflow
    * that was left and opened again is read anew, and "s5" may be another step.
@@ -32,7 +32,7 @@ export function deskOf(runner: Runner, workflow: string): RunDesk {
       return true;
     },
     stop: () => runner.stop(workflow),
-    answer: (yes) => void runner.answer(workflow, yes),
+    answer: (asked, yes) => runner.answer(workflow, asked, yes),
     isOwn: (run) => own.has(run.id),
   };
 }

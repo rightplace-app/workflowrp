@@ -5,8 +5,8 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { DatabaseSync } from "node:sqlite";
-import { test } from "node:test";
-import { createKeeper, LEFT_MS } from "./keeper.ts";
+import { afterEach, test } from "node:test";
+import { createKeeper, LEFT_LOOKS } from "./keeper.ts";
 import type { Store, Waiting } from "./keeper.ts";
 import { createRunner } from "./runner.ts";
 import type { Runner } from "./runner.ts";
@@ -54,24 +54,48 @@ test("one question is answered once, by whoever is first", async () => {
   assert.equal(rows(), 0);
 });
 
-test("what was answered and left behind is taken up by one window", async () => {
+test("what was answered and left behind is taken up by one window, and not because the computer slept", async () => {
   const { keeper, time } = disk();
   await keeper().save(record());
   await keeper().take("r1", 5, true);
-  assert.equal((await keeper().load()).left.length, 0);
-  time.ahead = LEFT_MS + 10;
-  const [[one], [two]] = [(await keeper().load()).left, (await keeper().load()).left];
-  assert.deepEqual([one.yes, one.record.id], [true, "r1"]);
-  assert.deepEqual([await one.claim(), await two.claim()], [true, false]);
+  const [one, two] = [keeper(), keeper()];
+  // An hour of sleep is one look.
+  time.ahead = 3_600_000;
+  for (let look = 1; look < LEFT_LOOKS; look++) {
+    assert.equal((await one.load()).left.length, 0);
+    await two.load();
+  }
+  const [[mine], [theirs]] = [(await one.load()).left, (await two.load()).left];
+  assert.deepEqual([mine.yes, mine.record.id], [true, "r1"]);
+  assert.deepEqual([await mine.claim(), await theirs.claim()], [true, false]);
+  // Who has it now has all the time again.
+  assert.equal((await two.load()).left.length, 0);
+});
+
+test("a question is taken away only while it is this one", async () => {
+  const { keeper, rows } = disk();
+  await keeper().save(record());
+  await keeper().drop("r1", 4);
+  assert.equal(rows(), 1);
+  await keeper().take("r1", 5, true);
+  await keeper().drop("r1", 5);
+  assert.equal(rows(), 1);
+  await keeper().drop("r1");
+  assert.equal(rows(), 0);
 });
 
 const HOST = process.env.ROBINPATH_HOST;
 const real = { skip: HOST ? false : "ROBINPATH_HOST is not set" };
 
+const programs = new Set<ReturnType<typeof spawn>>();
+// One that fails must not leave its program behind, or the tests never end.
+afterEach(() => programs.forEach((program) => program.kill()));
+
 /** RightPlace with the program in it. */
 function rightplace() {
   const heard = new Set<(payload: unknown) => void>();
   const program = spawn(HOST!, ["--interface", "rp-script-host:1"]);
+  programs.add(program);
   program.stdout.setEncoding("utf8").on("data", (chunk: string) => [...heard].forEach((hear) => hear({ key: "host", stream: "stdout", chunk })));
   const page = (keeper: ReturnType<typeof createKeeper>): Runner => createRunner({
     keeper,
@@ -92,10 +116,13 @@ const until = async (what: string, is: () => boolean) => {
   assert.fail(`never: ${what}`);
 };
 const stateOf = (page: Runner) => page.get("w")?.state;
+/** Answers the question as it is shown now. */
+const answer = (page: Runner, yes: boolean) => page.answer("w", shownOf(page), yes);
+const shownOf = (page: Runner) => ({ run: page.get("w")!.id, askedAt: page.get("w")!.question!.askedAt });
 const linesOf = (page: Runner) => page.get("w")!.lines.map((line) => line.text);
 
 const SCRIPT = [
-  "$n = random.int 1 1000000000", "$at = time.timestamp", "log `begin $n $at`", "wait 1",
+  "$n = random.int 1 1000000000", "$at = time.timestamp", "log `begin $n $at`", "wait 1000",
   'approve "Send $n?" "to Ada"', "  log `sent $n $at`", "endapprove",
   'approve "Delete?"', '  log "deleted"', "endapprove", 'log "end"',
 ].join("\n");
@@ -121,12 +148,12 @@ test("RightPlace is closed while a run waits; opened again, it goes on with the 
   assert.deepEqual([after.waiting().length, stateOf(after), linesOf(after)], [1, "waiting", [begun]]);
   const from = Date.now();
   // A press on both buttons: the first one counts.
-  assert.deepEqual(await Promise.all([after.answer("w", true), after.answer("w", false)]), [true, false]);
+  assert.deepEqual(await Promise.all([answer(after, true), answer(after, false)]), [true, false]);
   await until("it asks again", () => after.get("w")!.question?.text === "Delete?" && kept.rung.size === 1);
   assert.ok(Date.now() - from < 900, "it waited a second time");
   assert.deepEqual(linesOf(after), [begun, `sent ${n} ${at}`]);
   await until("it is kept", () => kept.rows() === 1);
-  await after.answer("w", false);
+  await answer(after, false);
   await until("it ends", () => stateOf(after) === "done");
   assert.deepEqual(linesOf(after), [begun, `sent ${n} ${at}`, "end"]);
   await until("nothing is left", () => kept.rows() === 0 && kept.rung.size === 0);
@@ -142,9 +169,9 @@ test("two windows: the other one sees the question, and that it was answered", r
   await until("it asks", () => stateOf(one) === "waiting" && kept.rows() === 1);
   await two.recall();
   assert.equal(two.waiting().length, 1);
-  assert.equal(await two.answer("w", true), true);
+  assert.equal(await answer(two, true), true);
   // Not heard of it yet, and too late.
-  assert.equal(await one.answer("w", false), false);
+  assert.equal(await answer(one, false), false);
   assert.equal(one.get("w"), null);
   await until("it ends", () => stateOf(two) === "done");
   assert.deepEqual(linesOf(two), ["after"]);
@@ -156,7 +183,7 @@ test("stopped, deleted, or closed right after the answer", real, async () => {
   const app = rightplace();
   const page = app.page(kept.keeper());
   const ask = async () => {
-    page.start("w", { text: 'approve "Go?"\n  wait 1\n  log "went"\nendapprove' });
+    page.start("w", { text: 'approve "Go?"\n  wait 1000\n  log "went"\nendapprove' });
     await until("it asks", () => stateOf(page) === "waiting" && kept.rows() === 1);
   };
   await ask();
@@ -167,14 +194,13 @@ test("stopped, deleted, or closed right after the answer", real, async () => {
   page.forget("w");
   await until("it is gone", () => kept.rows() === 0 && kept.rung.size === 0);
   await ask();
-  await page.answer("w", true);
+  await answer(page, true);
   page.close();
   assert.equal(kept.rows(), 1);
   const next = app.page(kept.keeper());
   await next.recall();
   assert.equal(next.get("w"), null);
-  kept.time.ahead = LEFT_MS + 10;
-  await next.recall();
+  for (let look = 1; look < LEFT_LOOKS; look++) await next.recall();
   await until("it ends", () => stateOf(next) === "done");
   assert.deepEqual(linesOf(next), ["went"]);
   await until("nothing is left", () => kept.rows() === 0);
@@ -191,13 +217,67 @@ test("what can not be saved is said, and can still be answered; an answer that c
   await until("it is said", () => stateOf(page) === "waiting" && linesOf(page).length === 1);
   assert.match(linesOf(page)[0], /could not be saved/);
   kept.fails.write = false;
-  assert.equal(await page.answer("w", true), true);
+  assert.equal(await answer(page, true), true);
   await until("it asks again", () => page.get("w")!.question?.text === "More?" && kept.rows() === 1);
   kept.fails.write = true;
-  assert.equal(await page.answer("w", true), false);
+  assert.equal(await answer(page, true), false);
   assert.equal(stateOf(page), "waiting");
   kept.fails.write = false;
-  assert.equal(await page.answer("w", true), true);
+  assert.equal(await answer(page, true), true);
   await until("it ends", () => stateOf(page) === "done");
+  app.quit();
+});
+
+test("an answer counts only for the question that was seen, and only once it is written", real, async () => {
+  const kept = disk();
+  const app = rightplace();
+  const page = app.page(kept.keeper());
+  page.start("w", { text: 'approve "Look?"\nendapprove\napprove "Delete all?"\n  log "deleted"\nendapprove' });
+  await until("it asks", () => stateOf(page) === "waiting");
+  const first = shownOf(page);
+  // At once, before the question is written.
+  assert.equal(await page.answer("w", first, true), true);
+  await until("it asks again", () => page.get("w")!.question?.text === "Delete all?");
+  assert.equal(await page.answer("w", first, true), false);
+  assert.equal(await page.answer("w", { ...shownOf(page), run: "x" }, true), false);
+  assert.equal(stateOf(page), "waiting");
+  assert.equal(await answer(page, false), true);
+  await until("it ends", () => stateOf(page) === "done" && kept.rows() === 0);
+  assert.deepEqual(linesOf(page), []);
+  app.quit();
+});
+
+test("what was stopped, has ended, or belongs to a deleted workflow never goes on", real, async () => {
+  const kept = disk();
+  const app = rightplace();
+  const page = app.page(kept.keeper());
+  const ask = async () => {
+    page.start("w", { text: 'approve "Go?"\n  wait 1000\n  log "went"\nendapprove' });
+    await until("it asks", () => stateOf(page) === "waiting" && kept.rows() === 1);
+  };
+  // "Stop" while it goes on after the answer, and RightPlace is closed in the same moment.
+  await ask();
+  assert.equal(await answer(page, true), true);
+  await until("it goes on", () => stateOf(page) === "running");
+  page.stop("w");
+  await until("it is gone at once", () => kept.rows() === 0);
+  await until("it is stopped", () => stateOf(page) === "stopped");
+  // It ended, and that could not be written.
+  await ask();
+  await answer(page, true);
+  kept.fails.write = true;
+  await until("it ends", () => stateOf(page) === "done");
+  kept.fails.write = false;
+  assert.equal(kept.rows(), 1);
+  for (let look = 0; look <= LEFT_LOOKS; look++) await page.recall();
+  await until("it is gone", () => kept.rows() === 0);
+  assert.equal(stateOf(page), "done");
+  // Deleted while no page was open.
+  await ask();
+  page.close();
+  const next = app.page(kept.keeper());
+  await next.recall(() => false);
+  assert.equal(next.waiting().length, 0);
+  await until("it is gone", () => kept.rows() === 0 && kept.rung.size === 0);
   app.quit();
 });
