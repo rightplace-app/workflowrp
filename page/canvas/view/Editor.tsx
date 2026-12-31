@@ -78,6 +78,8 @@ export interface EditorProps {
   controls?: Ref<EditorControls>;
   /** The runs of this workflow. Left out, it can not run here. */
   run?: RunDesk;
+  /** Asks the person to switch on the program that runs it. Whether it is on now. Left out where RightPlace can not ask. */
+  onSwitchOn?(): Promise<boolean>;
   /** Who answers its questions: their names, and the list to manage them, which takes the place of the panel. */
   agents?: { choices: AgentChoices; list: ReactNode; isOn: boolean; onChange(isOn: boolean): void };
 }
@@ -85,7 +87,7 @@ export interface EditorProps {
 /** Alone they do nothing yet. */
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
 
-export function Editor({ editor, name, onName, saving, mode, onMode, places, onCopyContext, onCursor, begin, controls, run, agents }: EditorProps) {
+export function Editor({ editor, name, onName, saving, mode, onMode, places, onCopyContext, onCursor, begin, controls, run, onSwitchOn, agents }: EditorProps) {
   const script = useEditorValue(editor, (state) => state.script);
   const partId = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
@@ -195,6 +197,10 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
       if (activeElement === null || activeElement === body) root.current?.querySelector<HTMLElement>(".wf-canvas__view, .wf-panel")?.focus({ preventScroll: true, focusVisible: false } as FocusOptions);
     }, 0);
   };
+  // The person had asked for the run already.
+  const switchOn = onSwitchOn && (async () => { if (await onSwitchOn()) latestRun.current(); });
+  const latestRun = useRef(startRun);
+  latestRun.current = startRun;
   /** ⌘↩ and ⌘. count in the whole editor. A menu lies elsewhere on the page, though its keys come through here, too. */
   const isRunKey = (event: KeyboardEvent): boolean => {
     const key = run && root.current?.contains(event.target as Node) ? runKeyOf(event) : null;
@@ -342,7 +348,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
             </div>
             <div className="wf-panel__body">{agents.list}</div>
           </aside>
-        ) : run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} agents={agents?.choices.agents.map((agent) => agent.name)} />
+        ) : run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} onSwitchOn={switchOn} agents={agents?.choices.agents.map((agent) => agent.name)} />
           : lock ? <ProblemPanel editor={editor} script={script} missing={missing} onOpenCode={openInCode} onClose={() => (setAside(lock.text), focusWork())} onCopyContext={copyWhole} />
           : <Panel editor={editor} ctx={ctx} onOpenCode={openInCode} above={failedHere} offers={offers} />)}
       </div>

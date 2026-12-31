@@ -109,13 +109,17 @@ export function resultWords(result: Result): { text: string; isWords: boolean } 
 }
 
 const SETTINGS = "Settings, Applets & Channels, Sidecars";
-const OFF = `Running is switched off. Switch on the program of Workflow in ${SETTINGS}.`;
+/** Its id in applet.json, and so its name in RightPlace's Settings. */
+export const PROGRAM = "robinpath-workflow";
+export const SWITCH_ON = "Switch on";
+const OFF = `Running is switched off. Switch on ${PROGRAM} in ${SETTINGS}.`;
+const OFF_CODES = new Set(["off", "changed"]);
 
 const WORDS: Record<string, string> = {
   too_long: "This workflow is too long to run here yet.",
   off: OFF,
   changed: OFF,
-  key_missing: `Running is not allowed yet. Add the key of Workflow in ${SETTINGS}, and switch on its program.`,
+  key_missing: `Running is not allowed yet. Add the key of Workflow in ${SETTINGS}, and switch on ${PROGRAM}.`,
   // A build that is being developed has no key at all.
   unsigned: "Workflows run only in the installed version of Workflow, not in Dev mode.",
   unsupported_system: "Running is not available on this system yet.",
@@ -142,8 +146,12 @@ const OF_SCRIPT = new Set(["syntax_error", "script_error", "fatal_error", "not_s
  * sentence can not say more than that it did not work. RightPlace has more reasons than a person can do
  * something about: `not_verified`, `storage`, …
  */
-export function problemWords({ code, message }: Problem): { text: string; reason: string } {
+export function problemWords({ code, message }: Problem, /** The button for it stands below. */ hasSwitch = false): { text: string; reason: string } {
+  if (hasSwitch && isSwitchedOff({ code })) return { text: "Running is switched off.", reason: "" };
   if (OF_SCRIPT.has(code) && message) return { text: plain(message), reason: "" };
   if (Object.hasOwn(WORDS, code)) return { text: WORDS[code], reason: "" };
   return { text: "Workflows can not run right now.", reason: (message || code).replace(/^sidecar_unavailable: /, "").replaceAll("_", " ") };
 }
+
+/** RightPlace can switch the program on right where it is missed. */
+export const isSwitchedOff = ({ code }: Pick<Problem, "code">): boolean => OFF_CODES.has(code);

@@ -53,7 +53,7 @@ fn a_start_asks_for_exactly_this() {
         [(
             "sidecars.start".to_owned(),
             json!({
-                "id": "host",
+                "id": PROGRAM,
                 "key": "host",
                 "output": {
                     "event": "@rightplace/workflow.runFrame",
@@ -90,14 +90,14 @@ fn one_that_runs_already_is_kept_from_ending_under_the_new_run() {
 fn a_program_that_may_not_start_says_why() {
     let asked = core(&[
         ("sidecars.start", Err(("failed", "sidecar_unavailable: off"))),
-        ("sidecars.status", Ok(r#"{"state":"not_allowed","reason":"off","id":"host"}"#)),
+        ("sidecars.status", Ok(r#"{"state":"not_allowed","reason":"off","id":"robinpath-workflow"}"#)),
     ]);
     let error = refusal(start_runner(&ctx(), json!({})));
     assert_eq!((error.code.as_deref(), error.details), (Some("RUNNER_UNAVAILABLE"), Some(json!({ "reason": "off" }))));
-    assert_eq!(asked.borrow()[1], ("sidecars.status".to_owned(), json!({ "id": "host" })));
+    assert_eq!(asked.borrow()[1], ("sidecars.status".to_owned(), json!({ "id": PROGRAM })));
 
     // Allowed, and it did not start all the same; or nothing answers at all.
-    core(&[("sidecars.start", Err(("failed", "the process did not start in time"))), ("sidecars.status", Ok(r#"{"state":"ready","id":"host"}"#))]);
+    core(&[("sidecars.start", Err(("failed", "the process did not start in time"))), ("sidecars.status", Ok(r#"{"state":"ready","id":"robinpath-workflow"}"#))]);
     let error = refusal(start_runner(&ctx(), json!({})));
     assert_eq!((error.message.as_str(), error.details), ("the process did not start in time", Some(json!({ "reason": null }))));
     core(&[("sidecars.start", Err(("failed", "no")))]);

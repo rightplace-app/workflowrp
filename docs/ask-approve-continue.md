@@ -2,7 +2,7 @@
 
 Status, 2026-12-30: the program (section 3) is built and tested in `robinpath-project` (host 0.2.0, `PROTOCOL.md`
 section 15). `approve` (section 4) is built in the page and tested with that program and a real database, closed and
-opened again. Not seen in the app. `sidecars/host/` still has 0.1.0, which can not do it. Of section 5 the connected agents are built, section 6 is not.
+opened again. Not seen in the app. `sidecars/robinpath-workflow/` still has 0.1.0, which can not do it. Of section 5 the connected agents are built, section 6 is not.
 
 The tests with the real program run when `ROBINPATH_HOST` names one (`page/lib/run/approve.test.ts`).
 
@@ -117,5 +117,5 @@ without Agent Chat's page. Not designed yet.
 | Record, Approvals, Notifications | in the app: ask, quit RightPlace, open it, approve from the notification, the run goes on |
 | `ask` | in the app with a real model |
 
-The program is a signed part of the release (`sidecars/host/`). A changed program comes with the next signed release,
+The program is a signed part of the release (`sidecars/robinpath-workflow/`). A changed program comes with the next signed release,
 on the Mac that has the signing key; the person then switches it on again if RightPlace asks.

@@ -1592,10 +1592,10 @@
   },
   "sidecars": [
     {
-      "id": "host",
+      "id": "robinpath-workflow",
       "source": "own",
       "entryByTarget": {
-        "darwin-arm64": "sidecars/host/darwin-arm64/rp-robinpath-host"
+        "darwin-arm64": "sidecars/robinpath-workflow/darwin-arm64/rp-robinpath-host"
       },
       "args": [
         "--interface",

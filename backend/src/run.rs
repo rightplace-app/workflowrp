@@ -1,4 +1,4 @@
-//! The program that runs workflows, `sidecars/host/`, for the Run button of the page.
+//! The program that runs workflows, `sidecars/robinpath-workflow/`, for the Run button of the page.
 //!
 //! There is one for the whole Applet, used by every window: the key is always
 //! the same and the methods belong to no Resource. The page writes lines to it.
@@ -11,8 +11,8 @@ use crate::R;
 use rp_applet_guest::{Ctx, MethodError, OpError};
 use serde_json::{json, Value};
 
-/// The entry of `sidecars` in applet.json.
-pub const PROGRAM: &str = "host";
+/// The entry of `sidecars` in applet.json, and the name RightPlace shows the person. The page has it, too (`page/lib/run/words.ts`).
+pub const PROGRAM: &str = "robinpath-workflow";
 pub const KEY: &str = "host";
 pub const EVENT: &str = "@rightplace/workflow.runFrame";
 /// Core writes 64 KiB at once. This leaves room, and is what the page keeps to.

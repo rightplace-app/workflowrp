@@ -28,8 +28,10 @@ both check against that file.
 ## Running
 
 The Run button (⌘↩, and ⌘. to stop) runs the script as the editor shows it. The work is done by a program of its own,
-`sidecars/host/darwin-arm64/rp-robinpath-host`, one for all windows of the Applet. RightPlace starts it only when a
-person has switched it on in Settings, Applets & Channels, Sidecars. That switch belongs to these exact bytes, so the
+`sidecars/robinpath-workflow/darwin-arm64/rp-robinpath-host`, one for all windows of the Applet. RightPlace starts it only when a
+person has switched it on: with "Switch on" in the panel of the run, which opens RightPlace's own window for it
+(`ctx.sdk.sidecars.switchOn`, needs a Core UI after 0.132.0), or in Settings, Applets & Channels, Sidecars, where it is
+called `robinpath-workflow`. That switch belongs to these exact bytes, so the
 file is never rebuilt or changed by the way.
 
 | Where | What |
@@ -64,7 +66,7 @@ RightPlace and that a person has let in (`backend/src/agents.rs`, in a database 
 after it got a line from "Connect an agent", gets a question as a message, and answers with a tool. Only the one that was
 asked can answer, and only the person at the page lets one in.
 
-This needs the program from version 0.2.0 on, which `sidecars/host/` has since Workflow 0.2.0.
+This needs the program from version 0.2.0 on, which `sidecars/robinpath-workflow/` has since Workflow 0.2.0.
 
 Before a release:
 

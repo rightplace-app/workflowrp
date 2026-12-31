@@ -54,8 +54,11 @@ test("what came out", () => {
 });
 
 test("why it may not start is said without codes", () => {
-  assert.equal(words("off").text, "Running is switched off. Switch on the program of Workflow in Settings, Applets & Channels, Sidecars.");
+  assert.equal(words("off").text, "Running is switched off. Switch on robinpath-workflow in Settings, Applets & Channels, Sidecars.");
   assert.equal(words("changed").text, words("off").text);
+  // With the button below, the way through Settings is not told.
+  assert.deepEqual(problemWords({ code: "off", message: "", line: 0, column: 0, step: null }, true), { text: "Running is switched off.", reason: "" });
+  assert.equal(problemWords({ code: "key_missing", message: "", line: 0, column: 0, step: null }, true).text, words("key_missing").text);
   assert.equal(words("unsigned").text, "Workflows run only in the installed version of Workflow, not in Dev mode.");
   assert.match(words("key_missing").text, /Settings, Applets & Channels, Sidecars/);
   assert.equal(words("unsupported_system").text, "Running is not available on this system yet.");
