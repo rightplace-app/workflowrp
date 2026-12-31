@@ -87,10 +87,17 @@ The answer is text. With `choices` the model is told to answer with one of them;
 none of them is asked once more, then `default` is used, and without a default the step fails with words that say so.
 A model that is missing or does not start: `default`, else the step fails.
 
-Who answers is written in the script, so that a copy asks the same one; how is not designed yet (`ask` has no place for it
-today, `think` has a model name). Of the three, only the local model can be reached now (`ctx.sdk.models`). To a connected
-agent there is `agentConnections.post`, which sends it a message; an Applet has no list of the connections to choose from
-(SDK `API.md`: "there is no list of the person's conversations"), and no way was found yet for its answer to come back.
+**First: agents that are connected to RightPlace** (owner's side, 2026-12-30; mockup in `docs/mockups/ask-agents/`). A provider
+or an agent of the Agents Applet is phase 2. The script names the agent; which one that is, is kept beside it, so that
+another one can take the name. Who answers is managed in the editor and in the Resource, with the same component.
+
+| Part | How | Needs |
+|---|---|---|
+| Connect by a pasted line | an rpid of this Resource; the agent reads it and registers with a method of ours | this Applet |
+| Ask | `agentConnections.post`, which only reaches an agent that works on this Resource; it answers with a method of ours | this Applet |
+| Choose one that is connected already | not possible today: an Applet can neither list the connections nor write to one of another subject. Proposal: RightPlace draws the list, attaches the chosen agent to the Resource and tells the Applet only that one | Core and Core UI |
+
+None of it is built or tried.
 
 ## 6. Agent step
 
