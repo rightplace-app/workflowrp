@@ -99,8 +99,8 @@ another one can take the name. Who answers is managed in the editor and in the R
 | Ask | `agentConnections.post`, which only reaches an agent that works on this Resource; it answers with a method of ours | this Applet |
 | Choose one that is connected already | not possible today: an Applet can neither list the connections nor write to one of another subject. Proposal: RightPlace draws the list, attaches the chosen agent to the Resource and tells the Applet only that one | Core and Core UI |
 
-The first two are built. **In the app** an agent offered itself and the owner let it in; a question has not been answered there
-yet. A run waits for its answer as long as it takes. Whom a name means is only known on this computer, so a workflow that is
+The first two are built. **In the app** an agent offered itself and the owner let it in; the button "Test"
+sent it a question, a wrong answer was refused and the right one came back. A run with `ask` was not tried there. A run waits for its answer as long as it takes. Whom a name means is only known on this computer, so a workflow that is
 copied elsewhere waits until somebody has that name there.
 
 ## 6. Agent step

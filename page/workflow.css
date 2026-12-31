@@ -30,6 +30,7 @@
 .comp-workflow-agents--narrow .comp-workflow-agents__buttons { width: 100%; padding-left: 44px; justify-content: flex-start; flex-wrap: wrap; }
 .comp-workflow-agents--narrow .comp-workflow-agents__state { order: 1; padding-left: 44px; width: 100%; }
 .comp-workflow-agents--narrow .comp-workflow-agents__buttons { order: 2; }
+.comp-workflow-agents--narrow .comp-workflow-agents__said:not(:empty) { width: 100%; }
 .comp-workflow-agents__add { align-self: flex-start; margin: 12px 14px; }
 .comp-workflow-asked__title { margin-top: 28px; }
 .comp-workflow-asked { display: flex; align-items: center; gap: 10px; max-width: 720px; padding: 8px 2px; border-bottom: 1px solid var(--border); }

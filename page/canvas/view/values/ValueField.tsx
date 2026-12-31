@@ -66,7 +66,8 @@ function Single({ editor, ctx, step, field }: ValueFieldProps) {
   const at: ValueAt = { step: step.id, key: field.key };
   const problems = useMemo(() => problemsOf(step, ctx).filter((one) => one.key === field.key), [step, ctx, field.key]);
   const isTyping = typing !== null && typing.at.step === step.id && typing.at.key === field.key;
-  const label = <Label text={field.label} help={field.help} aside={asideOf(field)} />;
+  // A prompt takes names, and an agent is chosen: neither is a text that somebody could get wrong.
+  const label = <Label text={field.label} help={field.help} aside={step.kind === "ask" ? "" : asideOf(field)} />;
   const isEmpty = field.text.trim() === "";
   const warnings = isTyping ? null : problems.map(({ text }) => <Message key={text} kind="warn">{withEnd(text)}</Message>);
 
