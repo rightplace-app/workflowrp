@@ -400,8 +400,10 @@ export function stopsOf(text: string): Stop[] {
         need("text");
         while (!LINE_END.has(kind())) {
           if (take("into")) need("name");
-          else if (kind() === "text" || kind() === "number" || kind() === "[") value();
-          else break;
+          else if (take("from")) need("text");
+          else if (take("as")) need("word");
+          else if (kind() === "word" && text.slice(pieces[at].from, pieces[at].to).toLowerCase() === "like") at++, value();
+          else stop();
         }
         break;
       case "approve":

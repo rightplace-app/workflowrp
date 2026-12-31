@@ -250,3 +250,15 @@ button.wf-value-kind:hover { background: var(--wf-hover); color: var(--foregroun
 .wf-agent__who { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
 .wf-agent__who > b { font-weight: 600; }
 .wf-agent__who > span { color: var(--muted-foreground); }
+
+/* A prompt is written, not filled in. */
+.wf-value-field--prompt .wf-value-box { min-height: 128px; align-items: flex-start; }
+.wf-value-field--prompt .wf-value-box > .wf-value-kind { display: none; }
+.wf-value-field--prompt .wf-value-box__value { align-self: stretch; text-align: left; vertical-align: top; }
+.wf-editor .wf-format { display: flex; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--muted); }
+.wf-editor .wf-format__one { flex: 1; height: 26px; border-radius: 5px; text-align: center; white-space: nowrap; }
+.wf-editor .wf-format__one:hover { background: var(--wf-hover); }
+.wf-editor .wf-format__one--on, .wf-editor .wf-format__one--on:hover { background: var(--background); box-shadow: 0 0 0 1px var(--border); font-weight: 600; }
+.wf-editor .wf-like { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: inherit; font: inherit; line-height: 18px; resize: vertical; }
+.wf-editor .wf-like:focus { outline: 2px solid var(--ring); outline-offset: -1px; }
+.wf-editor .wf-like::placeholder { color: var(--muted-foreground); }

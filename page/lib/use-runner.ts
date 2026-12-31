@@ -45,7 +45,7 @@ function keeperOf(ctx: () => AppletCtx, nameOf: (workflow: string) => string): K
 
 /** Questions go through the backend, which knows the agents. */
 const askerOf = (ctx: () => AppletCtx, nameOf: (workflow: string) => string): Asker => ({
-  ask: (id, workflow, text, { agent, choices }) => api(ctx()).askAgent({ id, agent, workflow: nameOf(workflow), text, choices }),
+  ask: (id, workflow, text, { agent, format, like }) => api(ctx()).askAgent({ id, agent, workflow: nameOf(workflow), text, format, like }),
   answers: (ids) => api(ctx()).answers(ids),
   drop: (id) => api(ctx()).dropQuestion(id),
 });

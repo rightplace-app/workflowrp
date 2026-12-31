@@ -86,11 +86,11 @@ function rowsOf(text: string, tokens: Token[]): Row[] {
  * loop is `repeat 3 with … endwith`. Many write it, though, so it is read, and a problem says what to write.
  */
 const CLOSERS = new Map(
-  ["if", "for", "while", "repeat", "do", "together", "def", "on", "with", "catch", "ask", "approve", "think", "remember", "unremember"].map((word) => [word, `end${word}`]),
+  ["if", "for", "while", "repeat", "do", "together", "def", "on", "with", "catch", "approve", "think", "remember", "unremember"].map((word) => [word, `end${word}`]),
 );
 const OPENERS = new Map([...CLOSERS].map(([word, end]) => [end, word]));
 /** These may stand alone on one line, without an end word. `repeat` is then an ordinary function. */
-const LONE = new Set(["ask", "approve", "repeat", "think", "remember", "unremember"]);
+const LONE = new Set(["approve", "repeat", "think", "remember", "unremember"]);
 /** Their inside is one piece already, so there is nothing to match. */
 const PLAIN = new Set(["think", "remember", "unremember"]);
 
@@ -299,7 +299,7 @@ function isDeeper(rows: Row[], index: number): boolean {
   return below >= 0 && rows[below].indent.length > indent.length;
 }
 
-/** `ask` on one line may stand inside an `ask` block. The end word then belongs to the one it stands under. */
+/** `approve` on one line may stand inside an `approve` block. The end word then belongs to the one it stands under. */
 function preferSameIndent(stack: Block[], rows: Row[], row: number, word: string, cutOff: (row: number) => void): void {
   const fits = (block: Block) => rows[block.row].indent === rows[row].indent;
   for (let at = stack.length - 1; at >= 0 && at > stack.length - 20 && LONE.has(stack[at].word); at--) {
@@ -615,7 +615,10 @@ function eventName(c: Cursor): { name: string; expr: Expr } | null {
   return { name: c.text.slice(token.from, token.to), expr: { type: "code", span: spanOf(token) } };
 }
 
-/** `ask "Which one?" from "Kai" ["a", "b"] "a" into $answer`, `approve "Send it?" "3 invoices"`. */
+/** What may stand behind the prompt of `ask`, each once and with a word before it. */
+const OF_ASK: Record<string, string> = { from: "agent", as: "as", like: "like" };
+
+/** `ask "Read this: $mail" from "Kai" as json like {"sum": 1} into $info`, `approve "Send it?" "3 invoices"`. */
 function question(c: Cursor, token: Token): Said | null {
   c.at++;
   const first = readExpr(c);
@@ -629,11 +632,18 @@ function question(c: Cursor, token: Token): Said | null {
       if (!result) return null;
       continue;
     }
-    const isAgent = token.word === "ask" && isWord(c, "from");
-    if (isAgent) c.at++;
-    const value = readExpr(c);
+    const next = c.tokens[c.at];
+    const key = token.word === "approve" ? "detail" : next.kind === "word" && Object.hasOwn(OF_ASK, next.word) ? OF_ASK[next.word] : null;
+    if (key === null) return null;
+    if (key !== "detail") c.at++;
+    let value: Expr | null;
+    if (key === "as") {
+      const word = c.at < c.end ? c.tokens[c.at] : undefined;
+      if (word?.kind !== "word") return null;
+      c.at++;
+      value = { type: "code", span: spanOf(word) };
+    } else value = readExpr(c);
     if (!value) return null;
-    const key = isAgent ? "agent" : token.word === "approve" ? "detail" : value.type === "list" ? "choices" : "default";
     if (slots.some((one) => one.key === key)) return null;
     slots.push(slot(key, value));
   }
@@ -1067,7 +1077,7 @@ function open(r: Reading, block: Block): Opening | null {
       const name = readTarget(c);
       return name && c.at === last ? { ...said("try", token, { form: "catch" }), way: { ...body, kind: "catch", makes: [name] } } : null;
     }
-    case "ask": case "approve": {
+    case "approve": {
       const step = statement(r, block.at, last);
       return step && { ...step, way: body };
     }

@@ -102,7 +102,6 @@ const CLOSERS: &[(&str, &str)] = &[
     ("on", "endon"),
     ("with", "endwith"),
     ("catch", "endcatch"),
-    ("ask", "endask"),
     ("approve", "endapprove"),
     ("think", "endthink"),
     ("remember", "endremember"),
@@ -119,7 +118,7 @@ fn opener_of(end: &str) -> Option<&'static str> {
 
 /// These may stand alone on one line, without an end word. `repeat` is then an ordinary function.
 fn may_stand_alone(word: &str) -> bool {
-    matches!(word, "ask" | "approve" | "repeat" | "think" | "remember" | "unremember")
+    matches!(word, "approve" | "repeat" | "think" | "remember" | "unremember")
 }
 
 /// `else`, `elseif` or `catch` in a block.
@@ -311,7 +310,7 @@ impl Matcher<'_> {
         }
     }
 
-    /// `ask` on one line may stand inside an `ask` block. The end word then belongs to the one it stands under.
+    /// `approve` on one line may stand inside an `approve` block. The end word then belongs to the one it stands under.
     fn prefer_same_indent(&mut self, row: usize, word: &str) {
         let same = |block: &Block| block.word == word && self.rows[block.row].indent == self.rows[row].indent;
         let inner = self.stack.iter().rev().take(19).take_while(|block| may_stand_alone(block.word)).position(same);

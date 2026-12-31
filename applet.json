@@ -1115,8 +1115,12 @@
           "question": {
             "type": "string"
           },
-          "choices": {
+          "answerAs": {
+            "type": "string"
+          },
+          "like": {
             "type": [
+              "object",
               "array",
               "null"
             ]
@@ -1129,7 +1133,8 @@
           "id",
           "workflow",
           "question",
-          "choices",
+          "answerAs",
+          "like",
           "note"
         ],
         "additionalProperties": false
@@ -1160,9 +1165,7 @@
             "pattern": "^[A-Za-z0-9_-]+$"
           },
           "answer": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 40000
+            "description": "In the form the question asks for: text, a number, true or false, or JSON. JSON can come as a value or as text."
           }
         },
         "required": [
@@ -1380,11 +1383,22 @@
           "text": {
             "type": "string"
           },
-          "choices": {
+          "format": {
+            "type": "string",
+            "enum": [
+              "text",
+              "json",
+              "number",
+              "boolean"
+            ]
+          },
+          "like": {
             "type": [
+              "object",
               "array",
               "null"
-            ]
+            ],
+            "description": "For json: an example of the answer."
           }
         },
         "required": [

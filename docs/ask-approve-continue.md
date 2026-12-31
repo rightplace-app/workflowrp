@@ -16,8 +16,9 @@ The tests with the real program run when `ROBINPATH_HOST` names one (`page/lib/r
 4. An agent step calls an agent of the Agents Applet, with the rights that agent already has. Before
    it sends or deletes something, a person is asked.
 
-5. For each `ask` the person chooses who answers: a model on this computer, an agent of the Agents Applet, or an
-   agent that is connected to RightPlace now (Connections). All three from the start. (Decision of 2026-12-30, Ryan Lee.)
+5. `ask` is a **prompt**: what is said, who answers, the form it comes back in (text, JSON, number, yes or no) and the
+   name it is saved under. No choices, no default, no steps inside (the owner, 2026-12-30; mockup in `docs/mockups/ask-prompt/`).
+   Who answers: an agent that is connected to RightPlace; a provider or an agent of the Agents Applet is phase 2.
 6. 0.1.4 is released after it was looked at in the app. (The same.)
 
 ## 2. What was found
@@ -83,9 +84,10 @@ that one ran.
 
 ## 5. `ask` and `think`
 
-The answer is text. With `choices` the model is told to answer with one of them; an answer that is
-none of them is asked once more, then `default` is used, and without a default the step fails with words that say so.
-A model that is missing or does not start: `default`, else the step fails.
+`ask "prompt" from "name" as text|json|number|boolean like {…} into $x`, one statement in any order behind the prompt. Values
+such as `$mail` are put into the prompt. The backend reads the answer in the form that was asked for when the agent gives it
+(`read_answer` in `backend/src/agents.rs`): another one is refused with what is wrong, so the workflow only ever gets a right
+one. With `like`, every name of the example has to be there with the same kind of value, or `null`.
 
 **First: agents that are connected to RightPlace** (owner's side, 2026-12-30; mockup in `docs/mockups/ask-agents/`). A provider
 or an agent of the Agents Applet is phase 2. The script names the agent; which one that is, is kept beside it, so that
@@ -97,12 +99,9 @@ another one can take the name. Who answers is managed in the editor and in the R
 | Ask | `agentConnections.post`, which only reaches an agent that works on this Resource; it answers with a method of ours | this Applet |
 | Choose one that is connected already | not possible today: an Applet can neither list the connections nor write to one of another subject. Proposal: RightPlace draws the list, attaches the chosen agent to the Resource and tells the Applet only that one | Core and Core UI |
 
-The first two are built (2026-12-30): `ask "…" from "Kai" [choices] default` in the language, `backend/src/agents.rs`,
-`page/lib/run/runner.ts` (`Asker`), `page/components/AgentsList.tsx`, `ConnectAgent.tsx`. They are tested with the real program
-and a real database, and with an agent that the test plays. **Not tried with a real agent or in the app.** The third is not begun.
-
-An answer that does not come: with a default it counts after five minutes, without one the run waits. Whom a name means is
-only known on this computer, so a workflow that is copied elsewhere waits until somebody has that name there.
+The first two are built. **In the app** an agent offered itself and the owner let it in; a question has not been answered there
+yet. A run waits for its answer as long as it takes. Whom a name means is only known on this computer, so a workflow that is
+copied elsewhere waits until somebody has that name there.
 
 ## 6. Agent step
 

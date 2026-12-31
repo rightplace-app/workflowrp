@@ -173,7 +173,7 @@ function isFree(step: Step, key: string): boolean {
     case "set": return key === "fallback" || (key === "value" && step.form === "var");
     case "count": return key === "by";
     case "return": return key === "value";
-    case "ask": return key === "agent" || key === "choices" || key === "default";
+    case "ask": return key === "agent" || key === "as" || key === "like";
     case "approve": return key === "detail";
     case "import": return key === "alias";
     case "think": return key !== "text";

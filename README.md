@@ -58,7 +58,8 @@ that is never synchronized (`page/lib/run/keeper.ts`), and the question stands i
 RightPlace's notifications. With the answer the script begins again with everything it was answered and goes on where it
 asked. There is no method and no tool for the answer, so no agent can approve. Design: `docs/ask-approve-continue.md`.
 
-A step that asks an agent (`ask "…" from "Kai"`) waits in the same way. The agents are those that are connected to
+`ask "Read this: $mail" from "Kai" as json like {"sum": 1} into $info` gives a prompt to an agent and waits in the same way.
+The backend takes the answer only in the form the step asks for, and tells the agent what is wrong with another one. The agents are those that are connected to
 RightPlace and that a person has let in (`backend/src/agents.rs`, in a database of this computer): an agent offers itself
 after it got a line from "Connect an agent", gets a question as a message, and answers with a tool. Only the one that was
 asked can answer, and only the person at the page lets one in.

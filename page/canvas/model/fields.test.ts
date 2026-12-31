@@ -71,8 +71,8 @@ const STEPS: [script: string, fields: string[]][] = [
   ["break", []],
   ["return", ["Value: "]],
   ["return $invoice", ["Value: $invoice"]],
-  ["ask \"Send?\" from \"Kai\" [\"Yes\", \"No\"] \"No\"", ["Who answers: \"Kai\"", "Question: \"Send?\"", "Choices: [\"Yes\", \"No\"]", "Default: \"No\""]],
-  ["ask \"Send?\"", ["Who answers: ", "Question: \"Send?\"", "Choices: ", "Default: "]],
+  ["ask \"Send?\" from \"Kai\" as json like {\"a\": 1}", ["Answered by: \"Kai\"", "Prompt: \"Send?\"", "Comes back as: json", "What it looks like: {\"a\": 1}"]],
+  ["ask \"Send?\"", ["Answered by: ", "Prompt: \"Send?\"", "Comes back as: ", "What it looks like: "]],
   ["approve \"Send\"", ["Question: \"Send\"", "Detail: "]],
   ["approve \"Send\" \"3 invoices\"", ["Question: \"Send\"", "Detail: \"3 invoices\""]],
   ["think \"fast\" memory \"orders\" into $t\n  Say hello\n    to all\nendthink", ["Model: \"fast\"", "Instruction: Say hello\n  to all", "Memory: \"orders\"", "Second model: ", "Save its thinking as: "]],
@@ -119,7 +119,7 @@ test("what a field offers can be done: an empty one can be filled, a removable o
       if (field.text === "") {
         // Values without a name are filled one after the other.
         if (field.key.startsWith("arg:") && field.key !== `arg:${args}`) continue;
-        const edit = field.way ? nameOfWay(step, ctx, field.way, SOME.name) : isName ? setName(ctx.script, step.id, SOME.name, field.key as NamePlace) : setValue(ctx.script, step.id, field.key, field.key === "alias" ? "p" : SOME[field.type]);
+        const edit = field.way ? nameOfWay(step, ctx, field.way, SOME.name) : isName ? setName(ctx.script, step.id, SOME.name, field.key as NamePlace) : setValue(ctx.script, step.id, field.key, field.key === "alias" ? "p" : field.key === "as" ? "json" : SOME[field.type]);
         assert.ok(edit.ok, `${told}: ${edit.ok ? "" : edit.why}`);
       } else if (field.removable) {
         const edit = field.way ? nameOfWay(step, ctx, field.way, null) : isName ? setName(ctx.script, step.id, null, field.key as NamePlace) : removeValue(ctx.script, step.id, field.key);

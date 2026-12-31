@@ -33,7 +33,6 @@ export const reachedWords = (agent: string, reached: Reached): string => ({
   not_allowed: `${agent} waits to be connected. Open Agents and press Connect.`,
   off: `${agent} is not connected now. It is asked as soon as it is.`,
 })[reached];
-export const useWords = (value: unknown): string => `Use “${typeof value === "string" ? value : JSON.stringify(value)}”`;
 export const NOTHING_WAITS = "Nothing waits for your approval.";
 export const NOTHING_YET = "Nothing yet";
 export const NOTHING_LOGGED = "Nothing was logged";

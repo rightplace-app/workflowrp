@@ -35,9 +35,10 @@ export interface ValueInputProps {
 /** Whether Enter makes a new line here: what a model is told, a note, a whole piece of script. */
 export function hasLines(ctx: Ctx, { unfinished }: Pick<EditorState, "unfinished">, { step: id, key }: ValueAt): boolean {
   if (key === "note" || key === "desc" || key === "code") return true;
-  if (key !== "text") return false;
+  if (key !== "text" && key !== "question") return false;
   const draft = unfinished.find((one) => one.id === id);
   const kind = draft ? draft.entry : findStep(ctx.script, id)?.kind;
+  if (key === "question") return kind === "ask";
   return kind === "think" || kind === "remember";
 }
 

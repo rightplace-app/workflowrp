@@ -121,7 +121,7 @@ test("a value that is not written yet gets the place the language wants", () => 
   assert.equal(set("var $x\n", "value", "1"), "var $x 1\n");
   assert.equal(set("for $i from 1 to 10 # c\n  log 1\nendfor\n", "by", "2"), "for $i from 1 to 10 by 2 # c\n  log 1\nendfor\n");
   assert.equal(set("return\n", "value", "$x"), "return $x\n");
-  assert.equal(set('ask "Which?" into $x\n', "choices", '["a", "b"]'), 'ask "Which?" ["a", "b"] into $x\n');
+  assert.equal(set('ask "Which?" into $x\n', "like", '{"a": 1}'), 'ask "Which?" like {"a": 1} into $x\n');
   assert.equal(set('approve "Send?"\n', "detail", '"3 invoices"'), 'approve "Send?" "3 invoices"\n');
   assert.equal(set('import "prices"\n', "alias", "prices"), 'import "prices" as prices\n');
   assert.equal(set("while\n  log 1\nendwhile\n", "cond", "$a"), "while $a\n  log 1\nendwhile\n");
@@ -174,7 +174,7 @@ test("A11: a value that cannot be used is refused with its reason, and nothing i
   assert.match(refused("math.add 1 2\n", "arg:0", "1 2"), /not one value/);
   assert.match(refused("log 1\n", "arg:0", "2 # c"), /comment/);
   assert.match(refused('ask "Which?"\n', "question", "$x"), /only a text/);
-  assert.match(refused('ask "Which?" ["a"]\n', "choices", "$x"), /list/);
+  assert.match(refused('ask "Which?" like ["a"]\n', "like", "$x"), /list/);
   refused("math.add 1 2\n", "arg:7", "1");
   refused("log 1\n", "nothing", "1");
   refused('import "a"\n', "alias", "a b");
@@ -240,7 +240,7 @@ test("the settings of think take only what the language takes there", () => {
   refused(think("think"), "observe", "$x.y + 1");
   refused(think("think"), "model", "1 + 2");
   for (const key of ["guard", "tools"]) refused(think("think"), key, '"a"');
-  assert.match(refused('ask "Which?"\n', "default", "true"), /text or a number/);
+  assert.match(refused('ask "Which?"\n', "as", "xml"), /json, number/);
   assert.match(refused('remember "k"\n  Hello\nendremember\n', "text", "Hello!"), /"!"/);
   assert.match(refused('remember "k"\n  Hello\nendremember\n', "text", "We think so"), /"think"/);
   assert.match(refused('remember "k"\n  Hello\nendremember\n', "text", "It's fine"), /Put the whole line in quotes/);
@@ -392,9 +392,14 @@ test("the name of what a person allowed", () => {
   assert.equal(result('approve "Send?"\n', "ok"), 'approve "Send?" into $ok\n');
 });
 
-test("who answers a question: put in behind it, changed, and taken away with its word", () => {
-  assert.equal(set('ask "Ok?" ["Yes"] "No" into $a\nendask', "agent", '"Kai"'), 'ask "Ok?" from "Kai" ["Yes"] "No" into $a\nendask');
-  assert.equal(set('ask "Ok?" from "Mina"\nendask', "agent", '"Kai"'), 'ask "Ok?" from "Kai"\nendask');
-  assert.equal(set('ask "Ok?" from "Kai"\nendask', "choices", '["Yes"]'), 'ask "Ok?" from "Kai" ["Yes"]\nendask');
-  assert.equal(first('ask "Ok?" from "Kai" "No"\nendask', (script, id) => removeValue(script, id, "agent")), 'ask "Ok?" "No"\nendask');
+test("ask: who answers, in which form, and an example are put in, changed and taken away with their words", () => {
+  const all = 'ask "Ok?" from "Kai" as json like {"a": 1} into $x\n';
+  assert.equal(set('ask "Ok?" as json into $x\n', "agent", '"Kai"'), 'ask "Ok?" from "Kai" as json into $x\n');
+  assert.equal(set('ask "Ok?" from "Mina"\n', "agent", '"Kai"'), 'ask "Ok?" from "Kai"\n');
+  assert.equal(set('ask "Ok?" from "Kai" into $x\n', "as", "json"), 'ask "Ok?" from "Kai" as json into $x\n');
+  assert.equal(set('ask "Ok?" from "Kai" as json into $x\n', "like", '{"a": 1}'), all);
+  assert.equal(set(all, "as", "number"), 'ask "Ok?" from "Kai" as number like {"a": 1} into $x\n');
+  const without = (key: string) => first(all, (script, id) => removeValue(script, id, key));
+  assert.deepEqual(["agent", "as", "like"].map(without), ['ask "Ok?" as json like {"a": 1} into $x\n', 'ask "Ok?" from "Kai" like {"a": 1} into $x\n', 'ask "Ok?" from "Kai" as json into $x\n']);
+  assert.equal(set('ask "Ok?"\n', "question", '"One\\nTwo $mail"'), 'ask "One\\nTwo $mail"\n');
 });

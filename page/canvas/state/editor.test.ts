@@ -832,18 +832,18 @@ test("one entry of a list in a step that is not finished is changed, and the oth
 });
 
 test("only what the language takes is offered and written", () => {
-  const { editor, id, text } = open(['crypto.hash "abc" "sha1" into $h', 'ask "Which?" ["a", "b"] into $r', "set $on as true"]);
+  const { editor, id, text } = open(['crypto.hash "abc" "sha1" into $h', 'ask "Which?" into $r', "set $on as true"]);
   editor.startTyping({ step: id("crypto"), key: "arg:1" }, "panel");
   editor.type("md");
   assert.deepEqual(editor.rows().map((row) => row.text), ['"md5"']);
   editor.type("nothing like it");
   assert.equal(editor.take(), false);
   editor.cancel();
-  // The answers to choose from are written texts: a name among them would stop the workflow.
-  editor.startTyping({ step: id("ask"), key: "choices", path: [0] }, "panel");
+  // A prompt is text, whatever is typed.
+  editor.startTyping({ step: id("ask"), key: "question" }, "panel");
   editor.type("$h");
   editor.take(undefined, "stay");
-  assert.match(text(), /ask "Which\?" \["\$h", "b"\]/);
+  assert.match(text(), /ask "\$h" into/);
   editor.startTyping({ step: id("set"), key: "value" }, "panel");
   assert.deepEqual(editor.rows().slice(0, 2).map((row) => row.label), ["Yes", "No"]);
 });

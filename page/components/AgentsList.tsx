@@ -109,7 +109,7 @@ function Test({ methods, agent }: { methods: Api; agent: AgentRow }) {
     asked.current = id;
     setSaid("Asking …");
     try {
-      const state = await methods.askAgent({ id, agent: agent.name, workflow: "Test", text: "Can you read this? This is only a test.", choices: ["Yes"] });
+      const state = await methods.askAgent({ id, agent: agent.name, workflow: "Test", text: "Can you read this? This is only a test.", format: "boolean" });
       if (state !== "sent") return setSaid("Not reached");
       setSaid("Waiting …");
       while (asked.current === id) {

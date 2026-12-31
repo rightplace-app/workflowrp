@@ -176,7 +176,7 @@ const LANGUAGE: [script: string, sentence: string, below?: Partial<{ rows: strin
   ["trigger done $a $b 3", "Send the event \"done\" with $a, $b and 3"],
   ["ask \"Send 3 invoices?\" into $answer", "Ask \"Send 3 invoices?\""],
   ["ask \"Send?\" from \"Kai\"", "Ask \"Kai\" \"Send?\""],
-  ["ask \"Send?\" [\"Yes\", \"No\"] \"No\"", "Ask \"Send?\", choose from [\"Yes\", \"No\"], \"No\" if there is no answer"],
+  ["ask \"Read it\" from \"Kai\" as json into $x", "Ask \"Kai\" \"Read it\", comes back as json"],
   ["approve \"Send 3 invoices\"", "Wait for approval \"Send 3 invoices\""],
   ["approve \"Send\" \"3 invoices\"", "Wait for approval \"Send\": \"3 invoices\""],
   ["think into $text\n  Write one friendly sentence\n    about the day\nendthink", "Ask the model", { body: "Write one friendly sentence\n  about the day" }],

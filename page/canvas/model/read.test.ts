@@ -343,8 +343,8 @@ test("return, events and import", () => {
   assert.deepEqual(main(`import "lib/prices" as prices`), [`import | import | path="lib/prices" | alias=prices`]);
 });
 
-test("ask and approve, with steps inside or on one line", () => {
-  assert.deepEqual(main(`ask "Which?" ["a", "b"] "a" into $x\nlog 1`), [`ask | ask | question="Which?" | choices=["a", "b"] | default="a" | -> $x`, "call | log | arg:0=1"]);
+test("ask is one line, approve has steps inside", () => {
+  assert.deepEqual(main(`ask "Which?" from "Kai" as json like {a: 1} into $x\nlog 1`), [`ask | ask | question="Which?" | agent="Kai" | as=json | like={a: 1} | -> $x`, "call | log | arg:0=1"]);
   assert.deepEqual(main(`approve "Send?" "3 letters"\n  log 1\nendapprove`), [`approve | approve | question="Send?" | detail="3 letters"`, " body", "  call | log | arg:0=1"]);
 });
 
@@ -534,7 +534,7 @@ const WHOLE = [
   "\ufefflog 1",
   `# Daily invoices\n\n@title "Load"\nset $tax as 0.1\n$orders = [{id: 1, total: 120}, {id: 2, total: 40}] # two\narray.length $orders into $count\n\ndef make $order $n\n  math.multiply $order.total $tax into $t\n  return {id: $n, total: $t}\nenddef\n\nif $count > 10\n  log "A busy day"\n# else\nelseif $count == 0\n  log "Nothing"\nelse\n  for $order in $orders key $i\n    make $order $i into $invoice\n    if $order.total > 100 then log("big") else log("small")\n  endfor\nendif\n\ntogether\n  do into $a\n    log 1\n  enddo\n  log 2\nendtogether\n\n# The end\n`,
   `on "order.paid"\r\n  do\r\n\t\thttp.post url="x" body={a: 1,\r\n  b: "two\r\nlines"} into $r\r\n  catch $e\r\n    think into $why\r\n      What does "$e" mean? (short)\r\n    endthink\r\n  enddo\r\nendon\r\n`,
-  `ask "Go?"\n  repeat 2\n    log 1\n  endrepeat\nendask\ncatch $e\n  @x\n  # y\n\n  @z 1\n  log $e \\\n    2\n  @lost\nendcatch\n---\nfree text\n---\nif $a then $b = 1`,
+  `approve "Go?"\n  repeat 2\n    log 1\n  endrepeat\nendapprove\ncatch $e\n  @x\n  # y\n\n  @z 1\n  log $e \\\n    2\n  @lost\nendcatch\n---\nfree text\n---\nif $a then $b = 1`,
   `think "abc\n hi\nendthink\nlog "x" ~`,
   `think as json {\n  hi\nendthink\nlog }\n`,
   `if $a\n  log 1\nelseif $b then log 2 # x\n# c\nelse for $o in $all\n  log $o\n  endfor\nendif\n`,

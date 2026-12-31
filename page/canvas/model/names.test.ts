@@ -238,7 +238,7 @@ test("no false alarm: where it is not certain, nothing is said", () => {
     ["$x = 5", "forget $x", "$x = 6", "log $x"],
     ["repeat 3 with", "  log $1 $2", "endwith", "log `It costs \\$5`"],
     ["on \"go\"", "  log 1", "endon", "emit \"go\" 1", "log $1"],
-    ["ask \"Your name?\"", "  log $answer", "endask", "log $answer"],
+    ["$mail = 1", "ask \"Read $mail, and $5\" from \"Kai\" as json into $a", "log $a.b"],
   ];
   for (const lines of silent) assert.deepEqual(alarms(...lines), [], lines.join("\n"));
   assert.deepEqual([...missing(ORDERS)], []);
@@ -253,9 +253,18 @@ test("numbers, callers and inputs, as the start cards say them", () => {
   assert.deepEqual(callersOf(ORDERS, ORDERS.parts[0]), []);
 });
 
-test("inside of a question the answer has a name", () => {
-  const script = read("$a = 1", "ask \"Your name?\"", "  log $answer", "endask");
-  assert.deepEqual(namesAt(script, idOf(script, "log $answer")).map(({ name, kind, sure }) => [name, kind, sure]), [["$answer", "text", true], ["$a", "number", true]]);
+test("what comes back from a prompt is what was asked for", () => {
+  const kind = (as: string) => {
+    const script = read(`ask "How many?"${as} into $n`, "log $n");
+    return namesAt(script, idOf(script, "log $n"))[0].kind;
+  };
+  assert.deepEqual(["", " as text", " as number", " as boolean", " as json"].map(kind), ["text", "text", "number", "yes or no", ""]);
+});
+
+test("a name in a prompt is used there", () => {
+  const script = read("$mail = 1", "ask \"Read $mail\" into $a", "approve \"Send $a?\"", "endapprove");
+  assert.deepEqual(makersOf(script, idOf(script, "ask")).map(({ name }) => name), ["$mail"]);
+  assert.deepEqual(makersOf(script, idOf(script, "approve")).map(({ name }) => name), ["$a"]);
 });
 
 test("behind a group a name has the value again that was forgotten in it", () => {

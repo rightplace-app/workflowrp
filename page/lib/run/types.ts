@@ -12,9 +12,10 @@ export interface Question { text: string; detail: string; askedAt: number; to?: 
 export interface Asking {
   /** The name of the agent, as the script or the person gave it. */
   agent: string;
-  choices: unknown[] | null;
-  /** What counts when no answer comes; `null` when the script has none. */
-  fallback: unknown;
+  /** The form the answer comes back in. Whoever takes it from the agent sees to that. */
+  format: "text" | "json" | "number" | "boolean";
+  /** For JSON: an example of the answer. */
+  like: unknown;
   /** How often it was put to another agent. Each time it is a question of its own: a late answer of the one before counts for nothing. */
   turn?: number;
 }

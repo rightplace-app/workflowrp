@@ -192,7 +192,7 @@ impl<'a> Reading<'a> {
                 let mut c = self.cursor(at, last);
                 c.read_target(Keys::Plain) && c.at == last
             }
-            "ask" | "approve" => self.is_question(block.at, last),
+            "approve" => self.is_question(block.at, last),
             "with" => {
                 let with = find_word(self.pieces, block.at, last, &["with"])?;
                 self.is_call(block.at, with) && self.names_and_into(with + 1, last) == Some(false)
@@ -328,11 +328,10 @@ impl<'a> Reading<'a> {
 
     /* ---------------------------------------- statements that open a block */
 
-    /// `ask "Which one?" ["a", "b"] "a" into $answer`, `approve "Send it?" "3 invoices"`.
+    /// `approve "Send it?" "3 invoices"`.
     fn is_question(&self, at: usize, end: usize) -> bool {
         let mut c = self.cursor(at + 1, end);
-        let is_approval = self.pieces[at].word == "approve";
-        let (mut has_result, mut has_list, mut has_more) = (false, false, false);
+        let (mut has_result, mut has_more) = (false, false);
         if c.read_expr().is_none() {
             return false;
         }
@@ -345,9 +344,7 @@ impl<'a> Reading<'a> {
                 }
                 continue;
             }
-            let Some(value) = c.read_expr() else { return false };
-            let seen = if !is_approval && value.form == Form::List { &mut has_list } else { &mut has_more };
-            if std::mem::replace(seen, true) {
+            if c.read_expr().is_none() || std::mem::replace(&mut has_more, true) {
                 return false;
             }
         }

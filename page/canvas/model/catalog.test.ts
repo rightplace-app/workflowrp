@@ -134,7 +134,7 @@ const WRITTEN: Record<string, (of: (key: string) => string) => string> = {
   group: () => "do\n  log 1\nenddo",
   together: () => "together\n  do\n    log 1\n  enddo\nendtogether",
   try: (of) => `do\n  log 1\ncatch ${of("error")}\n  log 2\nenddo`,
-  ask: (of) => `ask ${of("question")} ${of("choices")} ${of("default")} into $answer\nendask`,
+  ask: (of) => `ask ${of("question")} from ${of("agent")} as ${of("as")} like ${of("like")} into $answer`,
   approve: (of) => `approve ${of("question")} ${of("detail")}\n  log 1\nendapprove`,
   think: (of) => `think ${of("model")} memory ${of("memory")} fallback ${of("fallback")} observe ${of("observe")} into $answer\n  ${of("text")}\nendthink`,
   log: (of) => `log ${of("arg:0")}`,
@@ -167,7 +167,7 @@ test("what the catalog shows as an example can be written like that", () => {
 
 test("a value the language takes only as it is written says so", () => {
   const written = catalog.steps.flatMap((step) => step.values.filter((value) => value.written).map((value) => `${step.id} ${value.key}`));
-  assert.deepEqual(written, ["remember key", "remember text", "forget key", "ask question", "ask agent", "ask choices", "ask default", "approve question", "approve detail", "think model", "think memory", "think fallback", "emit event", "on event", "import path"]);
+  assert.deepEqual(written, ["remember key", "remember text", "forget key", "ask question", "ask agent", "approve question", "approve detail", "think model", "think memory", "think fallback", "emit event", "on event", "import path"]);
   // `approve … into $x` is no step of the language.
   assert.equal(catalog.byId.get("approve")!.gives, false);
 });

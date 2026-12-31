@@ -99,7 +99,9 @@ function namesOf(script: Script): Spot[] {
   const prompts = new Set<number>();
   for (const thing of things) {
     const step = stepOf(thing);
-    if (step?.kind === "think") for (const slot of step.slots) if (slot.key === "text") prompts.add(slot.span.from);
+    // Their words are text, and still have values put in: `Read this: $mail`.
+    const said = step?.kind === "think" ? ["text"] : step?.kind === "ask" || step?.kind === "approve" ? ["question", "detail"] : [];
+    for (const slot of step?.slots ?? []) if (said.includes(slot.key)) prompts.add(slot.span.from);
   }
   const tokens = tokensOf(text);
   const stack: Thing[] = [];
@@ -138,7 +140,7 @@ function namesOf(script: Script): Spot[] {
     if (token.kind === "name") return plain(token);
     const said = token.kind === "lines" ? tokens[index + 1]?.word === "endthink" : prompts.has(token.from);
     if (marks) return;
-    if (said) filled(/\$[A-Za-z_]\w*/g, token);
+    if (said) filled(text[token.from] === "`" ? FILLED : /\$[A-Za-z_]\w*/g, token);
     else if (text[token.from] === "`") template(token);
   });
   names.set(script, found);
@@ -356,7 +358,7 @@ export function callsOf(script: Script): { calls: Spot[]; events: Spot[]; module
     if (step.kind === "code") code(step.text);
     for (const { key, span, expr } of [...step.slots, ...step.ways.flatMap((way) => way.cond ?? [])]) {
       if (key === "event") events.push({ name: expr.type === "text" ? expr.value : textOf(script, span), span, thing });
-      else if (key !== "alias" && step.kind !== "think") look(expr);
+      else if (key !== "alias" && step.kind !== "think" && !(step.kind === "ask" && key === "as")) look(expr);
     }
   }
   return { calls, events, modules };

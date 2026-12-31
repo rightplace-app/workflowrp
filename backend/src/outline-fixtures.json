@@ -601,7 +601,7 @@
         "kind": "main",
         "name": "main",
         "line": 1,
-        "steps": 10
+        "steps": 15
       }
     ]
   },
@@ -613,7 +613,7 @@
         "kind": "main",
         "name": "main",
         "line": 1,
-        "steps": 8
+        "steps": 11
       }
     ]
   },
@@ -1129,7 +1129,7 @@
         "kind": "main",
         "name": "main",
         "line": 1,
-        "steps": 1
+        "steps": 3
       }
     ]
   },
@@ -1141,7 +1141,7 @@
         "kind": "main",
         "name": "main",
         "line": 1,
-        "steps": 5
+        "steps": 6
       }
     ]
   },
@@ -1153,7 +1153,7 @@
         "kind": "main",
         "name": "main",
         "line": 1,
-        "steps": 3
+        "steps": 4
       }
     ]
   },

@@ -13,7 +13,7 @@ import type { Result } from "../../../lib/run/result.ts";
 import { isOver } from "../../../lib/run/types.ts";
 import type { Question, Run, RunState } from "../../../lib/run/types.ts";
 import {
-  APPROVE, ASK_OTHER, CHANGED, CUT_LINE, CUT_RESULT, GO_TO_STEP, hiddenWords, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, reachedWords, REFUSE, resultWords, RUN, stateWords, useWords, WHAT_FOLLOWS,
+  APPROVE, ASK_OTHER, CHANGED, CUT_LINE, CUT_RESULT, GO_TO_STEP, hiddenWords, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, reachedWords, REFUSE, resultWords, RUN, stateWords, WHAT_FOLLOWS,
 } from "../../../lib/run/words.ts";
 import { inPart, numbersOf } from "../../model/names.ts";
 import type { Script } from "../../model/types.ts";
@@ -144,7 +144,7 @@ export function Asked({ question: { text, detail, askedAt }, around = "", onAnsw
 /** A question that an agent has, or can not get. Until then the person can go another way. */
 function AgentAsked({ run, desk, agents }: { run: Run; desk: RunDesk; agents: readonly string[] }) {
   const { text, askedAt, to } = run.question!;
-  const { agent, fallback } = to!;
+  const { agent } = to!;
   const asked = { run: run.id, askedAt, turn: to!.turn };
   const others = agents.filter((name) => name !== agent);
   return (
@@ -158,7 +158,6 @@ function AgentAsked({ run, desk, agents }: { run: Run; desk: RunDesk; agents: re
             <DropdownMenuContent align="start">{others.map((name) => <DropdownMenuItem key={name} onSelect={() => desk.askOther(asked, name)}>{name}</DropdownMenuItem>)}</DropdownMenuContent>
           </DropdownMenu>
         )}
-        {fallback !== null && <Button variant="outline" onClick={() => void desk.answer(asked, fallback)}>{useWords(fallback)}</Button>}
       </div>
     </Section>
   );

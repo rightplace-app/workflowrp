@@ -44,8 +44,8 @@ export function api(ctx: AppletCtx) {
     agents: () => call<AgentsNow>("listAgents"),
     changeAgent: (connectionId: string, change: { isAllowed?: true; name?: string; takeOver?: true }) => call("changeAgent", { connectionId, ...change }),
     removeAgent: (connectionId: string) => call("removeAgent", { connectionId }),
-    askAgent: async (question: { id: string; agent: string; workflow: string; text: string; choices: unknown[] | null }) => (await call<{ state: "sent" | "unknown_agent" | "not_allowed" | "off" }>("askAgent", question)).state,
-    answers: async (ids: string[]) => (await call<{ answers: Record<string, string> }>("listAnswers", { ids })).answers,
+    askAgent: async (question: { id: string; agent: string; workflow: string; text: string; format: string; like?: unknown }) => (await call<{ state: "sent" | "unknown_agent" | "not_allowed" | "off" }>("askAgent", question)).state,
+    answers: async (ids: string[]) => (await call<{ answers: Record<string, unknown> }>("listAnswers", { ids })).answers,
     dropQuestion: (id: string) => call("dropQuestion", { id }),
     remove: (id: string) => call<{ deleted: true; id: string }>("delete", { id }),
   };

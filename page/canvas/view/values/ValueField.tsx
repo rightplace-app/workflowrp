@@ -18,6 +18,7 @@ import { heldAt } from "../../state/values.ts";
 import { Icon } from "../Icon.tsx";
 import { asText } from "../../model/edit-text.ts";
 import { AgentPicker, useAgentChoices } from "./AgentPicker.tsx";
+import { FormatPicker, LikeField } from "./FormatPicker.tsx";
 import { treeOf } from "./condition.ts";
 import { Condition } from "./Condition.tsx";
 import { Grip } from "./Grip.tsx";
@@ -76,6 +77,20 @@ function Single({ editor, ctx, step, field }: ValueFieldProps) {
     return <div className="wf-value-field">{label}<AgentPicker choices={choices} name={chosen} onChoose={(name) => editor.setValue(step.id, "agent", asText(name))} />{warnings}</div>;
   }
 
+  if (step.kind === "ask" && field.key === "as") {
+    const choose = (format: string) => {
+      if (format !== "json") editor.removeValue(step.id, "like");
+      if (format === "text") editor.removeValue(step.id, "as");
+      else editor.setValue(step.id, "as", format);
+    };
+    return <div className="wf-value-field"><Label text={field.label} /><FormatPicker format={field.text || "text"} onChoose={choose} />{warnings}</div>;
+  }
+  if (step.kind === "ask" && field.key === "like") {
+    const isJson = step.slots.some((slot) => slot.key === "as" && ctx.script.text.slice(slot.span.from, slot.span.to) === "json");
+    if (!isJson && isEmpty) return null;
+    return <div className="wf-value-field"><Label text={field.label} help={field.help} aside={isEmpty ? "may stay empty" : ""} /><LikeField text={field.text} onChange={(json) => (json === null ? editor.removeValue(step.id, "like") : editor.setValue(step.id, "like", json))} />{warnings}</div>;
+  }
+
   if (field.type === "name") return <div className="wf-value-field">{label}<MadeName editor={editor} ctx={ctx} at={at} label={field.label} empty={emptyWords(field)} />{warnings}</div>;
 
   if (field.type === "condition" && !isEmpty) {
@@ -109,7 +124,7 @@ function Single({ editor, ctx, step, field }: ValueFieldProps) {
   const isFormula = held !== null && !field.written && (kindOf(field.text) === "formula" || (unsaved !== null && kindOfTyped(unsaved.text, unsaved.why) === "formula"));
   const kind = isFormula ? kindAt(editor, at, held) : null;
   return (
-    <div className="wf-value-field">
+    <div className={step.kind === "ask" && field.key === "question" ? "wf-value-field wf-value-field--prompt" : "wf-value-field"}>
       {isFormula ? <Label text={field.label} help={field.help} aside={<KindButton editor={editor} ctx={ctx} at={at} kind={kind}><Icon name={kind === null ? "Pencil" : KIND_ICONS[kind]} size={14} />{kind === null ? "Empty" : KIND_NAMES[kind]}</KindButton>} /> : label}
       <OneValue editor={editor} ctx={ctx} at={at} label={field.label} empty={emptyWords(field)} placeholder={field.type === "condition" ? undefined : field.label} kindAbove={isFormula} />
       {warnings}

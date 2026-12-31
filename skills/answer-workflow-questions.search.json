@@ -10,7 +10,7 @@
     "offer yourself to answer my flows",
     "The run is waiting for you to say yes or no",
     "How do I send my answer back to the running flow?",
-    "it says NOT_A_CHOICE when you answer the flow",
+    "it says WRONG_FORM when you answer the flow",
     "the question is cut off, read the rest of it",
     "my automation should be able to check with you while it goes"
   ]

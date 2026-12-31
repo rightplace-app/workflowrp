@@ -317,11 +317,12 @@ function factsOf(script: Script, step: Step): Facts {
     else if (kind === "think") {
       if (key === "text") fill(textOf(script, span), true, true);
       else if (key !== "as" && key !== "guard" && key !== "tools" && key !== "observe") look(expr, true);
-    } else if (key === "text" && expr.type === "code") continue; // the lines of `remember` are kept as they are
+    } else if ((kind === "ask" || kind === "approve") && expr.type === "text") fill(expr.value, true, true); // the values are put in
+    else if (kind === "ask" && key === "as") continue;
+    else if (key === "text" && expr.type === "code") continue; // the lines of `remember` are kept as they are
     else if (kind === "set") look(expr, key === "value" && step.slots.some((slot) => slot.key === "fallback"));
     else look(expr, kind === "call" && (ASKS.has(step.name) || asksNothing(step) || (key === "arg:0" && pushes(step) !== null)));
   }
-  if (kind === "ask" && step.ways.length > 0) maybe.add(ANSWER);
   if (kind === "call" && step.name === "assign" && step.slots[0]?.expr.type === "name") maybe.add(step.slots[0].expr.name);
   for (const way of step.ways) {
     if (way.cond) test(way.cond.expr);
@@ -348,9 +349,6 @@ const takesAway = (step: Step): string | null => {
   const first = step.slots[0]?.expr;
   return step.kind === "call" && (step.name === "forget" || step.name === "empty") && first?.type === "name" && first.path === "" ? first.name : null;
 };
-
-/** Inside of `ask … endask` this is what the person said. */
-const ANSWER = "$answer";
 
 const isLoop = (step: Step): boolean => step.kind === "for" || step.kind === "count" || step.kind === "while" || isRoom(step);
 
@@ -589,7 +587,6 @@ function enter(flow: Flow, part: Part, env: Env, step: Step, index: number): Env
     for (const { name } of way.makes) own.set(name, valueIn(inside, name) ?? valueOf({ id: step.id, how: "input", name, step, part, at: step.text.from }, false));
     return { up: null, own };
   }
-  if (step.kind === "ask") give({ name: ANSWER, path: "", span: step.text }, "step");
   if (isLoop(step)) {
     for (const [name, value] of flow.lists.get(way.list.id) ?? NOTHING) {
       const old = valueIn(env, name);
@@ -724,7 +721,8 @@ function madeKind(flow: Flow, def: Def, deep: number): string {
   }
   if (step.kind === "approve") return FLAG;
   if (step.kind === "think") return slotOf(step, "as") && result?.name === name ? "" : TEXT;
-  return step.kind === "ask" || (step.kind === "try" && result?.name !== name) ? TEXT : "";
+  if (step.kind === "ask") return { json: "", number: NUMBER, boolean: FLAG }[textOf(flow.script, slotOf(step, "as")?.span ?? { from: 0, to: 0 })] ?? TEXT;
+  return (step.kind === "try" && result?.name !== name) ? TEXT : "";
 }
 
 /** What the function that a step calls returns, once for each "Return" in it. `by`: who made the name that is returned. */

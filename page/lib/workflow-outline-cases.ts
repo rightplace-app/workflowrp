@@ -35,7 +35,7 @@ catch $e|catch|catch $e log 1|catch 5|endcatch|together|together now|endtogether
 array.each $list with $x|array.map($list) with $x, $y|array.map $list with $x $i into $out|array.map $list with $x as|$out = array.map $list with $x|set $out as array.map($list) with $x|set $out array.map $list with
 set $a [0] f with $x|$a = 5 with $x|log a b, with $x|log a, b with $x|http.get url="u" with $r|$r = http.get url="u" with $r|return f with $x|not f with $x|key.x with $a|key $a with $b|f into $x with $y|f(1 2, $n=3) into $r["a b"] with
 f ($a > 1) + 2 with $x|f $a[$b + 1].c with $x|f $a[] with $x|f {a: 1, [$k]: 2} with $x|f {a 1} with $x|f [1, 2][0] with $x|f a.b.c with $x|f g(1).name with $x|f $=5 with $x|f - with $x|f 1e5 -3 with $x|f(1 +) with $x|f not $a with $x
-ask "Which?"|ask "Which?" ["a", "b"] "a" into $answer|ask "Which?" 1 2|ask|ask 5 into $a into $b|endask|approve "Send?"|approve "Send?" "3 invoices"|approve "Send?" 1 2|endapprove
+ask "Which?"|ask "Which?" from "Kai" as json like {a: 1} into $answer|ask "Which?" 1 2|ask|ask 5 into $a into $b|approve "Send?"|approve "Send?" "3 invoices"|approve "Send?" 1 2|endapprove
 def greet $name|def greet $name as|define greet|def|def 5|def greet name|def @a/b|def a.b|def $x|enddef|enddef # end|on "order.paid"|on 'user/signed up'|on saved|on user.login|on "a" $b|on ""|on "say \\"hi\\"\\n"|on if|on|endon
 think|think into $x|think "Be short"|think.now 5|think = 1|endthink|  Write a def for me, don't (|remember "key"|endremember|unremember "key"|endunremember
 $a = 1; $b = 2|$a = 1|$a.b[0] = f 1|set $x 5|var $x|const $c = 3|log "a" \\|log "a|log 'it|log (1 +|log [1,|)|]|$list = [|{|}|$( log 1 )|$(|log \`a\`
@@ -57,7 +57,7 @@ export function byChance(seed: number, count: number, samples: readonly string[]
       text += `${indent}${line}\n`;
       const word = /^\s*(\w+)/.exec(line)?.[1].toLowerCase() ?? "";
       const opens = / with\b/.test(line) ? "with" : word === "define" ? "def" : word;
-      if (depth > 5 || !["if", "for", "while", "repeat", "do", "together", "def", "on", "with", "catch", "ask", "approve", "think"].includes(opens) || pick(8) === 0) continue;
+      if (depth > 5 || !["if", "for", "while", "repeat", "do", "together", "def", "on", "with", "catch", "approve", "think"].includes(opens) || pick(8) === 0) continue;
       text += block(depth + 1);
       if (opens === "if" && pick(2) === 0) text += `${indent}${one(["else", "elseif $b", "elseif $b then log 2", "else log 3", "else if $c"])}\n${pick(2) === 0 ? block(depth + 1) : ""}`;
       if (opens === "do" && pick(2) === 0) text += `${indent}${one(["catch $e", "catch"])}\n${block(depth + 1)}`;
@@ -87,7 +87,7 @@ function deepOnes(): string[] {
     ...[98, 99, 100, 101, 102].flatMap((count) => [["if $a", "endif"], ["together", "endtogether"], ["do", "enddo"], ["def f", "enddef"], ["else if $a then", ""]].map(([open, end]) => `${many(`${open}\n`, count)}log 1\n${many(`${end}\n`, count)}log 2\n`)),
     ...[99, 100, 101].map((count) => `${many("if $a then ", count)}log 1`),
     ...[...Array(8).keys()].flatMap((more) => [...values(114 + more), ...values(296 + more)]).map((value) => `f ${value} with $x\n  log $x\nendwith\nlog 2\n`),
-    ...[18, 19, 20, 21].map((count) => `ask "a"\n${many('  ask "b"\n', count)}endask\nlog 1\n`),
+    ...[18, 19, 20, 21].map((count) => `approve "a"\n${many('  approve "b"\n', count)}endapprove\nlog 1\n`),
   ];
 }
 

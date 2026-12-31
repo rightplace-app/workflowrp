@@ -60,7 +60,7 @@ export interface Asker {
   /** Sends a question, once, however often it is called. */
   ask(id: string, workflow: string, text: string, to: Asking): Promise<Reached>;
   /** The answers that are there. */
-  answers(ids: string[]): Promise<Record<string, string>>;
+  answers(ids: string[]): Promise<Record<string, unknown>>;
   drop(id: string): Promise<unknown>;
 }
 
@@ -91,8 +91,6 @@ export const TIMEOUT_MS = 60_000;
 const LOOK_MS = 3_000;
 /** So often it is looked whether an agent has answered. */
 const TEND_MS = 2_000;
-/** After so long the answer counts that the step has for this. */
-export const FALLBACK_MS = 5 * 60_000;
 /** One that is just ending is gone after three seconds. */
 const AGAIN_MS = 300;
 const AGAIN_TIMES = 20;
@@ -258,9 +256,9 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
     } else if (frame.t === "call" && frame.name === "approve" && frame.mark !== null && keeper) {
       const [text, detail] = frame.args;
       void ask(live, { mark: frame.mark, clock: frame.clock }, { text: String(text ?? ""), detail: String(detail ?? "") });
-    } else if (frame.t === "call" && frame.name === "ask" && frame.mark !== null && keeper && asker && typeof frame.args[3] === "string") {
-      const [text, fallback, choices, agent] = frame.args;
-      void ask(live, { mark: frame.mark, clock: frame.clock }, { text: String(text ?? ""), detail: "", to: { agent: agent as string, choices: Array.isArray(choices) && choices.length > 0 ? choices : null, fallback: fallback ?? null } });
+    } else if (frame.t === "call" && frame.name === "ask" && frame.mark !== null && keeper && asker && typeof frame.args[1] === "string") {
+      const [text, agent, format, like] = frame.args;
+      void ask(live, { mark: frame.mark, clock: frame.clock }, { text: String(text ?? ""), detail: "", to: { agent: agent as string, format: format as Asking["format"], like: like ?? null } });
     } else if (frame.t === "call") {
       const message = frame.name === "ask" && asker && frame.mark !== null ? NO_AGENT : notAvailable(frame.name);
       if (frame.mark !== null) live.past.push({ mark: frame.mark, clock: frame.clock, err: { code: "not_available", message } });
@@ -317,14 +315,13 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
       await Promise.all(lives.map((live) => tendOne(live).catch(() => undefined)));
       if (isClosed) break;
       const waiting = lives.filter((live) => live.now.state === "waiting" && live.reached === "sent");
-      const found = waiting.length === 0 ? {} : await asker.answers(waiting.map((live) => questionOf(live.now.id, live.now.question!))).catch((): Record<string, string> => ({}));
+      const found = waiting.length === 0 ? {} : await asker.answers(waiting.map((live) => questionOf(live.now.id, live.now.question!))).catch((): Record<string, unknown> => ({}));
       for (const live of lives) {
         const { question } = live.now;
         if (!question?.to) continue;
         const id = questionOf(live.now.id, question);
         const asked = { run: live.now.id, askedAt: question.askedAt, turn: question.to.turn };
-        if (Object.hasOwn(found, id)) await answer(live.now.workflow, asked, typed(found[id], question.to.choices));
-        else if (question.to.fallback !== null && clock.now() - question.askedAt >= FALLBACK_MS) await answer(live.now.workflow, asked, question.to.fallback);
+        if (Object.hasOwn(found, id)) await answer(live.now.workflow, asked, found[id]);
       }
       await wait(TEND_MS);
     }
@@ -714,8 +711,5 @@ const recordOf = ({ now, seed, past, open, log }: Live): Waiting => {
   const { id, workflow, script, leftOut, startedAt } = now;
   return { id, workflow, script, leftOut, startedAt, seed, past, open: open!, question: now.question!, lines: all.slice(from), hidden: log.hidden() + from };
 };
-
-/** An answer comes as text. Where the step has a list to choose from, it is what stands there: 3 and not "3". */
-const typed = (answer: string, choices: unknown[] | null): unknown => choices?.find((choice) => (typeof choice === "string" ? choice : JSON.stringify(choice)) === answer) ?? answer;
 
 const pictureOf = ({ now, log, reached }: Live): Run => ({ ...now, ...(now.question?.to ? { reached } : {}), lines: log.lines(), hidden: log.hidden() });
