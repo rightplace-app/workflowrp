@@ -110,8 +110,9 @@ function rightplace() {
   const program = spawn(HOST!, ["--interface", "rp-script-host:1"]);
   programs.add(program);
   program.stdout.setEncoding("utf8").on("data", (chunk: string) => [...heard].forEach((hear) => hear({ key: "host", stream: "stdout", chunk })));
-  const page = (keeper: ReturnType<typeof createKeeper>, asker?: Asker): Runner => createRunner({
+  const page = (keeper: ReturnType<typeof createKeeper>, asker?: Asker, confirmPerson?: () => Promise<unknown>): Runner => createRunner({
     keeper,
+    confirmPerson,
     asker,
     call: async (verb, params) => {
       if (verb === "sendToRunner") program.stdin.write(params.text as string);
@@ -379,5 +380,24 @@ test("nobody is there: another one is asked, or what the step has for it counts"
   page.start("w", { text: 'ask "Ok?"\nendask' });
   await until("it ends", () => stateOf(page) === "failed");
   assert.match(linesOf(page)[0], /Nobody is chosen/);
+  app.quit();
+});
+
+test("an agent that presses the buttons of the page approves nothing", real, async () => {
+  const kept = disk();
+  const app = rightplace();
+  let isPerson = false;
+  const page = app.page(kept.keeper(), undefined, async () => {
+    if (!isPerson) throw new Error("PERSON_ONLY");
+  });
+  page.start("w", { text: 'approve "Go?"\n  log "went"\nendapprove' });
+  await until("it asks", () => stateOf(page) === "waiting" && kept.rows() === 1);
+  assert.equal(await answer(page, true), false);
+  assert.equal(stateOf(page), "waiting");
+  assert.match(linesOf(page)[0], /Only a person/);
+  isPerson = true;
+  assert.equal(await answer(page, true), true);
+  await until("it ends", () => stateOf(page) === "done");
+  assert.equal(linesOf(page).at(-1), "went");
   app.quit();
 });

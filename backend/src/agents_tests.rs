@@ -125,22 +125,30 @@ fn an_agent_offers_itself_and_a_person_takes_it() {
 #[test]
 fn only_a_person_at_the_page_and_only_a_connected_agent() {
     world();
-    let everything_of_the_page: [fn(&Ctx, Value) -> R; 6] = [list_agents, change_agent, remove_agent, ask_agent, answers, drop_question];
-    for who in [None, Some("cli"), Some("ui")] {
+    let of_the_person: [fn(&Ctx, Value) -> R; 3] = [change_agent, remove_agent, confirm_person];
+    let of_the_page: [fn(&Ctx, Value) -> R; 4] = [list_agents, ask_agent, answers, drop_question];
+    let refuses = |methods: &[fn(&Ctx, Value) -> R], why: &str| methods.iter().for_each(|method| assert_eq!(code(method(&ctx(), json!({}))), why));
+    for who in [None, Some("cli")] {
         match who {
             None => set_caller(None),
             Some(via) => user(via),
         }
-        for method in everything_of_the_page {
-            assert_eq!(code(method(&ctx(), json!({}))), "PERSON_ONLY");
-        }
+        refuses(&of_the_person, "PERSON_ONLY");
+        refuses(&of_the_page, "PAGE_ONLY");
         assert_eq!(code(connect_agent(&ctx(), json!({}))), "AGENT_ONLY");
         assert_eq!(code(answer_question(&ctx(), json!({ "id": "q", "answer": "a" }))), "AGENT_ONLY");
     }
     agent(Some("c1"), "Kai");
-    for method in everything_of_the_page {
-        assert_eq!(code(method(&ctx(), json!({}))), "PERSON_ONLY");
+    refuses(&of_the_person, "PERSON_ONLY");
+    refuses(&of_the_page, "PAGE_ONLY");
+    // An agent that presses the buttons of the page sees it, and lets nobody in and approves nothing.
+    for kind in ["agent", "user"] {
+        set_caller(Some(Caller { kind: kind.into(), name: "Kai".into(), via: "ui".into(), ..Default::default() }));
+        assert!(list_agents(&ctx(), json!({})).is_ok());
+        refuses(&of_the_person, "PERSON_ONLY");
     }
+    user("page");
+    assert_eq!(confirm_person(&ctx(), json!({})).unwrap(), json!({ "isPerson": true }));
     agent(None, "Kai");
     assert_eq!(code(connect_agent(&ctx(), json!({}))), "AGENT_ONLY");
 }

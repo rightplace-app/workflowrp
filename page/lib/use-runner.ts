@@ -54,6 +54,7 @@ function makeRunner(ctx: () => AppletCtx, nameOf: (workflow: string) => string):
   return createRunner({
     keeper: keeperOf(ctx, nameOf),
     asker: askerOf(ctx, nameOf),
+    confirmPerson: () => api(ctx()).confirmPerson(),
     call: (verb: Verb, params) => {
       const method = (ctx().methods as unknown as Record<string, Method | undefined>)[`@rightplace/workflow.${verb}`];
       if (!method) return Promise.reject(new Error(`${verb} is not available`));

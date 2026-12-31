@@ -26,7 +26,7 @@ mod run_tests;
 #[cfg(test)]
 mod tests;
 
-use agents::{answer_question, answers, ask_agent, change_agent, connect_agent, drop_question, get_question, list_agents, remove_agent};
+use agents::{answer_question, answers, ask_agent, change_agent, confirm_person, connect_agent, drop_question, get_question, list_agents, remove_agent};
 use model::{check_script, clean_description, clean_name, copy_name, fail, icon_param, limit_param, object, opt_str, opt_time, req_str, sort_newest_first, Icon, Meta};
 use rp_applet_guest::{Ctx, MethodError};
 use run::{runner_status, send_to_runner, start_runner, stop_runner};
@@ -47,6 +47,7 @@ rp_applet_guest::methods! {
     sendToRunner => send_to_runner,
     runnerStatus => runner_status,
     stopRunner => stop_runner,
+    confirmPerson => confirm_person,
     connectAgent => connect_agent,
     getQuestion => get_question,
     answerQuestion => answer_question,

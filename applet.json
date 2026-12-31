@@ -1189,11 +1189,46 @@
       ]
     },
     {
+      "name": "@rightplace/workflow.confirmPerson",
+      "category": "agents",
+      "permission": "workflow:run",
+      "defaultEnabled": true,
+      "description": "For the page: whether a person, and not an agent, pressed the button that answers an approval.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "isPerson": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "isPerson"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
       "name": "@rightplace/workflow.listAgents",
       "category": "agents",
       "permission": "workflow:run",
       "defaultEnabled": true,
-      "description": "For the page: the agents that answer questions here, how they can be reached now, and the last questions. Only a person.",
+      "description": "For the page: the agents that answer questions here, how they can be reached now, and the last questions.",
       "handler": "backend",
       "paramsSchema": {
         "type": "object",
@@ -1321,7 +1356,7 @@
       "category": "agents",
       "permission": "workflow:run",
       "defaultEnabled": true,
-      "description": "For the page: send the question of a run to its agent, once. Only a person.",
+      "description": "For the page: send the question of a run to its agent, once.",
       "handler": "backend",
       "paramsSchema": {
         "type": "object",
@@ -1388,7 +1423,7 @@
       "category": "agents",
       "permission": "workflow:run",
       "defaultEnabled": true,
-      "description": "For the page: the answers to these questions, as far as they are there. Only a person.",
+      "description": "For the page: the answers to these questions, as far as they are there.",
       "handler": "backend",
       "paramsSchema": {
         "type": "object",
@@ -1432,7 +1467,7 @@
       "category": "agents",
       "permission": "workflow:run",
       "defaultEnabled": true,
-      "description": "For the page: take a question back that nobody waits for any more. Only a person.",
+      "description": "For the page: take a question back that nobody waits for any more.",
       "handler": "backend",
       "paramsSchema": {
         "type": "object",

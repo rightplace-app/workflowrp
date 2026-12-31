@@ -53,6 +53,21 @@ fn person_only() -> Result<(), MethodError> {
     }
 }
 
+/// The page, whoever drives it: a person, or an agent that presses its buttons for them (`via: "ui"`). It sees who is
+/// there and can run a workflow, whose question then has to go out. Whom to let in stays the person's.
+fn page_only() -> Result<(), MethodError> {
+    match caller() {
+        Some(caller) if caller.via == "ui" || (caller.kind == "user" && caller.via == "page") => Ok(()),
+        _ => Err(fail("PAGE_ONLY", "only the page of the workflows does this")),
+    }
+}
+
+/// For the page, before it takes the person's answer to an `approve`: RightPlace knows whose press it was.
+pub fn confirm_person(_ctx: &Ctx, _params: Value) -> R {
+    person_only()?;
+    Ok(json!({ "isPerson": true }))
+}
+
 struct Agent {
     connection: String,
     title: String,
@@ -122,7 +137,7 @@ fn state(status: &Value) -> &'static str {
 
 /// For the page: all agents with how they can be reached now, and the last questions.
 pub fn list_agents(ctx: &Ctx, _params: Value) -> R {
-    person_only()?;
+    page_only()?;
     open(ctx)?;
     let rows = query(ctx, "SELECT connection, name, title, program, allowed, at FROM agent ORDER BY allowed DESC, at", json!([]))?;
     let ids: Vec<&str> = rows.iter().filter_map(|row| row["connection"].as_str()).collect();
@@ -205,7 +220,7 @@ fn question_id(params: &Map<String, Value>) -> Result<String, MethodError> {
 /// `{ id, agent, workflow, text, choices? }` → `{ state: "sent" | "unknown_agent" | "not_allowed" | "off" }`.
 /// Called again and again until it is sent: it is sent once, also when two windows ask for it.
 pub fn ask_agent(ctx: &Ctx, params: Value) -> R {
-    person_only()?;
+    page_only()?;
     let params = object(&params)?;
     let (id, name, workflow, text) = (question_id(&params)?, req_str(&params, "agent")?, req_str(&params, "workflow")?, req_str(&params, "text")?);
     let choices = params.get("choices").filter(|choices| choices.is_array()).cloned().unwrap_or(Value::Null);
@@ -316,7 +331,7 @@ pub fn answer_question(ctx: &Ctx, params: Value) -> R {
 
 /// For the page: `{ ids }` → `{ answers: { <id>: text } }`, of those that were answered.
 pub fn answers(ctx: &Ctx, params: Value) -> R {
-    person_only()?;
+    page_only()?;
     open(ctx)?;
     let ids = params["ids"].as_array().cloned().unwrap_or_default();
     let rows = query(ctx, "SELECT id, answer FROM question WHERE answered_at IS NOT NULL AND id IN (SELECT value FROM json_each(?))", json!([Value::Array(ids).to_string()]))?;
@@ -326,7 +341,7 @@ pub fn answers(ctx: &Ctx, params: Value) -> R {
 
 /// For the page: nobody waits for the answer any more. One that was given stays in the list of the last questions.
 pub fn drop_question(ctx: &Ctx, params: Value) -> R {
-    person_only()?;
+    page_only()?;
     let id = question_id(&object(&params)?)?;
     open(ctx)?;
     if let Some(row) = query(ctx, "SELECT id, connection, seq FROM question WHERE id = ? AND answered_at IS NULL", json!([id]))?.first() {

@@ -27,7 +27,7 @@ import type { Keeper, Waiting } from "./keeper.ts";
 import { isOver, refusalOf } from "./types.ts";
 import type { Asking, LeftOut, Problem, Question, Reached, Run, RunState } from "./types.ts";
 import { stepAt } from "./where.ts";
-import { NO_AGENT, NOT_ANSWERED, NOT_KEPT, notAvailable } from "./words.ts";
+import { NO_AGENT, NOT_A_PERSON, NOT_ANSWERED, NOT_KEPT, notAvailable } from "./words.ts";
 import { createWriter } from "./writer.ts";
 
 export type Verb = "startRunner" | "sendToRunner" | "runnerStatus" | "stopRunner";
@@ -42,6 +42,8 @@ export interface RunnerOptions {
   listen(heard: (payload: unknown) => void): Promise<() => void>;
   /** Keeps the runs that wait for a person. Without it no step can ask one. */
   keeper?: Keeper;
+  /** Whether it is a person who answers an approval now. Rejects when it is an agent that presses the buttons of the page. */
+  confirmPerson?(): Promise<unknown>;
   /** Brings questions to agents. It needs the keeper, too. */
   asker?: Asker;
   /** How long a workflow may run. */
@@ -155,7 +157,7 @@ const screen = (tell: () => void): void => {
 };
 const time: Clock = { now: () => Date.now(), after: (ms, run) => void setTimeout(run, ms) };
 
-export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_MS, draw = screen, clock = time }: RunnerOptions): Runner {
+export function createRunner({ call, listen, keeper, asker, confirmPerson, timeoutMs = TIMEOUT_MS, draw = screen, clock = time }: RunnerOptions): Runner {
   const listeners = new Set<() => void>();
   const byWorkflow = new Map<string, Live>();
   const byId = new Map<string, Live>();
@@ -569,6 +571,16 @@ export function createRunner({ call, listen, keeper, asker, timeoutMs = TIMEOUT_
       // Without this it would go on here, and be written as one that waits a moment later.
       await live.saving;
       if (!isIt()) return false;
+      if (!live.now.question!.to && confirmPerson) {
+        try {
+          await confirmPerson();
+        } catch {
+          live.log.add("warning", NOT_A_PERSON);
+          change(live);
+          return false;
+        }
+        if (!isIt()) return false;
+      }
       if (live.isKept) {
         let isOurs: boolean;
         try {

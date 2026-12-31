@@ -39,6 +39,8 @@ export function api(ctx: AppletCtx) {
     /** `ifUpdatedAt`: only when the version that was read is still the one that is there, else the answer is `isChangedSince`. */
     update: (id: string, patch: WorkflowPatch, ifUpdatedAt?: number) => call<Workflow>("update", { id, ...patch, ...(ifUpdatedAt === undefined ? {} : { ifUpdatedAt }) }),
     duplicate: (id: string) => call<Workflow>("duplicate", { id }),
+    /** Refused when an agent pressed the button. */
+    confirmPerson: () => call("confirmPerson"),
     agents: () => call<AgentsNow>("listAgents"),
     changeAgent: (connectionId: string, change: { isAllowed?: true; name?: string; takeOver?: true }) => call("changeAgent", { connectionId, ...change }),
     removeAgent: (connectionId: string) => call("removeAgent", { connectionId }),

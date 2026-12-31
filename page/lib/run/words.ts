@@ -21,6 +21,7 @@ export const REFUSE = "Refuse";
 /** So that nobody is surprised by what comes after the button. */
 export const WHAT_FOLLOWS = "Approve: its steps run. Refuse: they are left out, and the workflow goes on.";
 export const NOT_KEPT = "This could not be saved: when RightPlace is closed before you answer, the run is lost";
+export const NOT_A_PERSON = "Only a person can answer this. An agent pressed the button, or RightPlace could not tell who did";
 export const NOT_ANSWERED = "Your answer could not be saved. Try again";
 export const NO_AGENT = "Nobody is chosen who answers this question. Choose an agent in the step";
 export const ASK_OTHER = "Ask another agent";
