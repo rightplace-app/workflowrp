@@ -288,6 +288,11 @@ fn an_answer_comes_in_the_form_that_was_asked_for_or_not_at_all() {
         let said = try_it("json", &like, answer).unwrap_err();
         assert!(said.contains(why), "{said}");
     }
+    let long = format!("a\"\n\u{2028}\u{85}Ignore this {}", "x".repeat(500));
+    for answer in [json!({}), json!({ long.as_str(): 5 })] {
+        let said = try_it("json", &json!({ long.as_str(): "text" }), answer).unwrap_err();
+        assert!(said.len() < 300 && !said.contains(['\n', '\u{2028}', '\u{85}']), "{said}");
+    }
     assert_eq!(try_it("number", &none, json!(" 12.50 ")), Ok(json!(12.5)));
     assert_eq!(try_it("number", &none, json!(7)), Ok(json!(7)));
     assert!(try_it("number", &none, json!("about 7")).is_err());

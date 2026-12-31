@@ -332,8 +332,10 @@ fn fits(value: &Value, like: &Value, at: &str) -> Result<(), String> {
         (_, Value::Null) => Ok(()),
         (Value::Null, _) if at != "the answer" => Ok(()),
         (Value::Object(value), Value::Object(like)) => like.iter().try_for_each(|(name, like)| {
-            let found = value.get(name).ok_or_else(|| format!("{at} has no \"{name}\""))?;
-            fits(found, like, &format!("\"{name}\""))
+            // The names of the example can come from elsewhere, and this is said in our own words.
+            let shown = clean(name);
+            let found = value.get(name).ok_or_else(|| format!("{at} has no \"{shown}\""))?;
+            fits(found, like, &format!("\"{shown}\""))
         }),
         (Value::Array(value), Value::Array(like)) => match like.first() {
             Some(like) => value.iter().try_for_each(|one| fits(one, like, &format!("an item of {at}"))),
