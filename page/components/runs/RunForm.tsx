@@ -11,13 +11,11 @@ import { ValueFields } from "./ValueFields.js";
 const NOTHING: ReadonlySet<string> = new Set();
 
 /** A new saved run, or one to change. `onDone`: it is saved, and with `isRun` it should begin. */
-export function RunForm({ methods, rows, resources, run, isGoing = false, workflow: first, onDone, onClose }: {
+export function RunForm({ methods, rows, resources, run, workflow: first, onDone, onClose }: {
   methods: Api;
   rows: readonly WorkflowRow[];
   resources: Resources;
   run?: SavedRun;
-  /** It runs or waits now: until then it stays one of this workflow. */
-  isGoing?: boolean;
   /** For a new one: the workflow it is made from. */
   workflow?: string | null;
   onDone(run: SavedRun, isRun: boolean): Promise<void>;
@@ -56,7 +54,7 @@ export function RunForm({ methods, rows, resources, run, isGoing = false, workfl
     setBusy(true);
     setError("");
     try {
-      const saved = await methods.saveRun({ ...(run ? { id: run.id } : {}), name: name.trim() || title, workflow, values: values.map(valueOf) });
+      const saved = await methods.saveRun({ ...(run ? { id: run.id } : {}), name: name.trim() || title, ...(run ? {} : { workflow }), values: values.map(valueOf) });
       await onDone(saved, isRun);
     } catch (failed) {
       setError(messageOf(failed));
@@ -76,11 +74,10 @@ export function RunForm({ methods, rows, resources, run, isGoing = false, workfl
         <div className="comp-workflow-run-form">
           <label className="comp-workflow-run-form__field">
             <span>Workflow</span>
-            <Select value={workflow} onValueChange={setWorkflow} disabled={isGoing}>
+            <Select value={workflow} onValueChange={setWorkflow} disabled={run !== undefined}>
               <SelectTrigger aria-label="Workflow"><SelectValue placeholder="Choose a workflow" /></SelectTrigger>
               <SelectContent>{rows.map((row) => <SelectItem key={row.id} value={row.id}>{row.name}</SelectItem>)}</SelectContent>
             </Select>
-            {isGoing && <p className="comp-workflow-run-form__none">It runs now. Another workflow can be chosen when that is over.</p>}
           </label>
           <label className="comp-workflow-run-form__field">
             <span>Name</span>

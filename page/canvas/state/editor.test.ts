@@ -897,7 +897,9 @@ test("what is being typed when it begins to run is kept as not saved", () => {
   editor.leave();
   assert.equal(text(), lines('log "a"', 'log "b"'));
   assert.deepEqual(editor.get().unsaved.map((one) => one.text), ["hello world"]);
+  assert.match(editor.get().unsaved[0].why, /is running/);
   editor.setRunning(false);
+  assert.match(editor.get().unsaved[0].why, /was running/);
   assert.equal(editor.startTyping({ step: b, key }), true);
   assert.equal(editor.get().typing!.text, "hello world");
   editor.take();

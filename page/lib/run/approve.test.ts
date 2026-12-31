@@ -31,7 +31,12 @@ function disk() {
       for (const { id, sql } of migrations) if (!applied.has(id)) applied.add(id), db.exec(sql);
     },
   };
-  const bell = { put: async ({ id, question }: Waiting) => void rung.set(id, question.text), resolve: async (id: string) => void rung.delete(id) };
+  /** As RightPlace has it: a call that is over is not made again. */
+  const over = new Set<string>();
+  const bell = {
+    put: async ({ id, question }: Waiting) => void (over.has(`${id}-${question.askedAt}`) || rung.set(`${id}-${question.askedAt}`, question.text)),
+    resolve: async (id: string, askedAt: number) => void (over.add(`${id}-${askedAt}`), rung.delete(`${id}-${askedAt}`)),
+  };
   const time = { ahead: 0 };
   const keeper = () => createKeeper({ store, bell, now: () => Date.now() + time.ahead });
   const rows = () => (applied.size === 0 ? 0 : db.prepare("SELECT id, answer, answered_at FROM waiting").all().length);
@@ -46,7 +51,7 @@ test("one question is answered once, by whoever is first", async () => {
   const { keeper, rung, rows } = disk();
   const [one, two] = [keeper(), keeper()];
   await one.save(record());
-  assert.deepEqual([...rung], [["r1", "Go?"]]);
+  assert.deepEqual([...rung], [["r1-5", "Go?"]]);
   assert.deepEqual((await two.load()).open, [record()]);
   assert.deepEqual([await two.take("r1", { askedAt: 5 }, false), await one.take("r1", { askedAt: 5 }, true)], [true, false]);
   assert.equal(rung.size, 0);
@@ -661,4 +666,59 @@ test("the place is found again in the same text, whatever ids it has, and a note
   assert.deepEqual(linesOf(next), ["b"]);
   next.stop("w");
   quit();
+});
+
+test("the next question of a run calls the person, too, whoever else has the page open", real, async () => {
+  const kept = disk();
+  const app = rightplace();
+  const [page, widget] = [app.page(kept.keeper()), app.page(kept.keeper())];
+  page.start("w", { text: 'approve "One?"\nendapprove\napprove "Two?"\nendapprove' });
+  await until("the first", () => kept.rows() === 1);
+  await widget.recall();
+  assert.equal(widget.waiting().length, 1);
+  await answer(page, true);
+  await until("the second", () => page.get("w")!.question?.text === "Two?" && [...kept.rung.values()].includes("Two?"));
+  await widget.recall();
+  await widget.recall();
+  assert.deepEqual([[...kept.rung.values()], widget.get("w")!.question!.text], [["Two?"], "Two?"]);
+  await answer(widget, true);
+  await until("it is done", () => stateOf(widget) === "done" && kept.rung.size === 0);
+  await page.recall();
+  assert.equal(page.get("w"), null);
+  app.quit();
+});
+
+test("nobody goes on from an answered question when the next one could not be written, nor the old one taken away", real, async () => {
+  const kept = disk();
+  const app = rightplace();
+  const page = app.page(kept.keeper());
+  page.start("w", { text: 'approve "One?"\n  log "one"\nendapprove\napprove "Two?"\nendapprove' });
+  await until("the first", () => kept.rows() === 1);
+  const keeper = page.answer("w", shownOf(page), true);
+  await keeper;
+  kept.fails.write = true;
+  await until("the second", () => page.get("w")!.question?.text === "Two?");
+  await until("it says so", () => linesOf(page).some((line) => line.startsWith("This could not be saved")));
+  assert.equal(kept.rows(), 1);
+  kept.fails.write = false;
+  await answer(page, true);
+  await until("it is done", () => stateOf(page) === "done");
+  for (let look = 0; look <= LEFT_LOOKS; look++) await page.recall();
+  assert.deepEqual([stateOf(page), kept.rows()], ["done", 0]);
+  app.quit();
+});
+
+test("a run that asks while it is looked for unknown ones stays in its page", real, async () => {
+  const kept = disk();
+  const app = rightplace();
+  await kept.keeper().save(record({ id: "elsewhere", workflow: "other" }));
+  const page = app.page(kept.keeper());
+  page.start("w", { text: 'wait 100\napprove "Go?"\nendapprove' });
+  await page.recall(async () => {
+    await until("it asks meanwhile", () => kept.rows() === 2);
+    return "later";
+  });
+  assert.equal(stateOf(page), "waiting");
+  page.stop("w");
+  app.quit();
 });

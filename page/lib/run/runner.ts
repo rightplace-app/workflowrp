@@ -149,6 +149,8 @@ interface Live {
   open: Pick<PastCall, "mark" | "key" | "isPersons" | "clock"> | null;
   /** The keeper has it. */
   isKept: boolean;
+  /** The keeper may still have the question before this one, with its answer: nobody may go on from there. */
+  isStale: boolean;
   /** Ends when the question is written, or could not be. */
   saving: Promise<void> | null;
   /** When it asked for the last time. */
@@ -243,11 +245,11 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
   /** What came to its end here, and may still be in the keeper: it is never gone on with. */
   const ended = new Set<string>();
   const letGo = (live: Live) => {
-    if (!live.isKept) return;
-    live.isKept = false;
+    if (!live.isKept && !live.isStale) return;
+    live.isKept = live.isStale = false;
     ended.add(live.now.id);
     // When this fails, the next look at what is kept does it.
-    void keeper?.drop(live.now.id).catch(() => undefined);
+    void keeper?.drop(live.now.id, undefined, live.askedAt).catch(() => undefined);
   };
   const problem = (code: string, message = ""): { problem: Problem } => ({ problem: { code, message, line: 0, column: 0, step: null } });
   /** The program told nothing, and nothing will come. */
@@ -312,6 +314,9 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
     else if (!isOver(live.now)) giveUp(live, "program_ended");
   };
 
+  /** When this fails, too, it is tried again with each look, and at its end. */
+  const dropStale = (live: Live): Promise<void> => keeper!.drop(live.now.id).then(() => void (live.isStale = false), () => undefined);
+
   /** The run ends in the program, and is there again when the person has answered. */
   const ask = async (live: Live, open: Pick<PastCall, "mark" | "key" | "isPersons" | "clock">, question: Omit<Question, "askedAt">): Promise<void> => {
     if (live.now.state === "stopping" || live.isLate) return;
@@ -322,6 +327,9 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
     live.askedAt = askedAt;
     let isWritten = (): void => undefined;
     live.saving = new Promise<void>((done) => (isWritten = done));
+    // Until this question is written, what is kept is the one before.
+    live.isStale ||= live.isKept;
+    live.isKept = false;
     end(live, "waiting", { endedAt: null, question: { ...question, askedAt } });
     try {
       await keeper!.save(recordOf(live));
@@ -331,10 +339,9 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
         return void keeper!.drop(live.now.id, askedAt).catch(() => undefined);
       }
       live.isKept = true;
+      live.isStale = false;
     } catch {
-      // What is still kept is its question before this one, with its answer: nobody may go on from there once more.
-      if (live.isKept) void keeper!.drop(live.now.id).catch(() => undefined);
-      live.isKept = false;
+      if (live.isStale) await dropStale(live);
       if (live.now.state !== "waiting") return;
       live.log.add("warning", NOT_KEPT);
       change(live);
@@ -579,7 +586,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
   };
 
   const freshOf = (now: Live["now"], read: Live["read"], log: Log, seed: string, past: PastCall[]): Live => {
-    const live: Live = { now, read, log, seed, past, isTraced: false, person: null, from: null, leg: now.id, open: null, isKept: false, saving: null, askedAt: 0, reached: "asking", program: null, isSent: false, isGuessed: false, isUnknown: false, isLate: false, shown: { ...now, lines: [], hidden: 0 } };
+    const live: Live = { now, read, log, seed, past, isTraced: false, person: null, from: null, leg: now.id, open: null, isKept: false, isStale: false, saving: null, askedAt: 0, reached: "asking", program: null, isSent: false, isGuessed: false, isUnknown: false, isLate: false, shown: { ...now, lines: [], hidden: 0 } };
     live.shown = pictureOf(live);
     return live;
   };
@@ -595,6 +602,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
     const next = freshOf({ ...live.now, state: "starting", question: null, endedAt: null }, live.read, live.log, live.seed, [...live.past, { ...live.open!, ok: answer }]);
     next.leg = `${page}-${++count}`;
     next.isKept = live.isKept;
+    next.isStale = live.isStale;
     next.isTraced = live.isTraced;
     next.askedAt = live.askedAt;
     go(next);
@@ -680,7 +688,9 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
     },
     async recall(judge = async () => "here") {
       if (!keeper || isClosed) return;
-      const before = new Set(byWorkflow.values());
+      for (const live of byWorkflow.values()) if (live.isStale && live.now.state === "waiting") void live.saving?.then(() => (live.isStale && live.now.state === "waiting" ? dropStale(live) : undefined));
+      // Those that waited then already. One that asks meanwhile is not in what is read now.
+      const before = new Set([...byWorkflow.values()].filter((live) => live.isKept && live.now.state === "waiting"));
       const kept = await keeper.load();
       if (isClosed) return;
       // One that came to its end, or whose workflow was deleted while no page was open.
@@ -691,7 +701,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
       const isOurs = (one: Waiting) => !isDead(one) && verdicts.get(one.workflow) === "here";
       const dead = [...kept.open, ...kept.left.map((one) => one.record)].filter(isDead);
       for (const one of dead) {
-        void keeper.drop(one.id).catch(() => undefined);
+        void keeper.drop(one.id, undefined, one.question.askedAt).catch(() => undefined);
         if (one.question.to) takeBack(one.id, one.question);
       }
       const open = kept.open.filter(isOurs);
@@ -712,7 +722,9 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
           here.reached = "asking";
           change(here);
         }
-        if (!isFree(one.workflow)) continue;
+        // It was answered in another window and has asked once more since: here is still the question before.
+        const isBehind = here !== undefined && here.isKept && here.now.id === one.id && here.now.state === "waiting" && here.now.question!.askedAt < one.question.askedAt;
+        if (!isBehind && !isFree(one.workflow)) continue;
         const live = liveOf(one);
         const last = byWorkflow.get(one.workflow);
         if (last) drop(last);
@@ -772,7 +784,9 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
       for (const live of [...byId.values()]) {
         stopLive(live);
         // Nobody hears its end here any more. One that is kept goes on elsewhere.
-        if (live.now.state === "stopping" && !live.isKept) end(live, "stopped");
+        if (live.now.state !== "stopping" || live.isKept) continue;
+        if (live.isStale) void dropStale(live);
+        end(live, "stopped");
       }
       void listening?.then((unlisten) => unlisten(), () => undefined);
       listeners.clear();

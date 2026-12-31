@@ -82,7 +82,8 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
 
   const leaveAndSave = useCallback(() => {
     editor.leave();
-    return flush().then(isSaved);
+    // What could not be written stands in the editor alone.
+    return flush().then(() => isSaved() && editor.get().unsaved.length === 0 && !editor.get().typing?.outside);
   }, [editor, flush, isSaved]);
   useEffect(() => {
     flushRef.current = leaveAndSave;

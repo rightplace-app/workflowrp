@@ -13,7 +13,7 @@
  */
 import { flushSync } from "react-dom";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode, Ref } from "react";
+import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode, Ref, RefObject } from "react";
 import type { CanvasView } from "../../lib/canvas-views.ts";
 import type { RunDesk } from "../../lib/run/desk.ts";
 import type { RunMarks } from "../../lib/run/marks.ts";
@@ -56,6 +56,7 @@ import type { MenuState } from "./canvas/Menu.tsx";
 import { canvasMenu, nameMenu, putMenu, stepMenu, wayMenu } from "./canvas/menu.ts";
 import type { MenuDesk, Offers } from "./canvas/menu.ts";
 import { Over, Under } from "./canvas/Over.tsx";
+import type { Walk } from "./canvas/Running.tsx";
 import { Running } from "./canvas/Running.tsx";
 import { areaOf, firstValue, placeBeside } from "./canvas/places.ts";
 import { isField, isOwn, stepAt, valueAt, wayAt } from "./canvas/press.ts";
@@ -95,6 +96,8 @@ export interface CanvasProps {
   runMarks?: RunMarks | null;
   /** The runs of this workflow: the canvas shows where one is. */
   run?: RunDesk;
+  /** How the person and the runs went over this canvas, kept while another part is shown. */
+  walk?: RefObject<Walk>;
   /** Lets the rest of the editor do what needs the canvas. */
   controls?: Ref<CanvasControls>;
   /** What was done here and is no change of the editor, in words for those who do not see it. */
@@ -115,7 +118,7 @@ const NOTE = 64;
 /** The window of the canvas on the page. */
 interface Window extends Size { left: number }
 
-export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMarks = null, run: runDesk, controls, onTold, offers, hits: found }: CanvasProps) {
+export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMarks = null, run: runDesk, walk: givenWalk, controls, onTold, offers, hits: found }: CanvasProps) {
   const script = useEditorValue(editor, (state) => state.script);
   const partId = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
@@ -179,11 +182,12 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   const pressed = useRef<readonly string[] | null>(null);
   /** The person has moved the canvas. From then on the kept view does not matter any more. */
   const moved = useRef(false);
-  /** How often. The canvas goes along with a run only until somebody looks elsewhere. */
-  const went = useRef(0);
+  // The canvas goes along with a run only until somebody looks elsewhere.
+  const ownWalk = useRef<Walk>({ went: 0, run: "", began: 0 });
+  const walk = givenWalk ?? ownWalk;
   const wentOn = () => {
     moved.current = true;
-    went.current++;
+    walk.current.went++;
   };
   const later = useRef<{ timer: number; tell(): void } | null>(null);
   const tellView = useRef(onView);
@@ -352,6 +356,8 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
       // On a short card nobody can type.
       if (typingAt && typingAt !== before.typingAt) next = readable(next, size, area);
       if (area && (seen.current !== chosen || next.zoom !== camera.get().zoom)) next = bringIn(next, chosen.length > 1 ? { ...area, h: area.h + underBar(size.w) / next.zoom } : area, size, paperOf(layout));
+      // Whoever chooses a step that is elsewhere looks there from now on.
+      if (chosen !== before.chosen && !isSameView(next, camera.get())) walk.current.went++;
     }
     look(next, before.layout !== layout || next !== camera.get());
   }, [layout, size, part.id, chosen, cursor, back, adding, typingAt, wrong, view, camera, look, far]);
@@ -822,7 +828,7 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
             </div>
             {runDesk && (
               <div className="wf-canvas__pan">
-                <Running run={runDesk} layout={layout} script={script} went={went} seenAt={seenAt} onSight={(area) => !isWriting && !dragging && size && look(bringIn(camera.get(), area, size, paperOf(layout)))} />
+                <Running run={runDesk} layout={layout} script={script} walk={walk} seenAt={seenAt} onSight={(area) => !isWriting && !dragging && size && look(bringIn(camera.get(), area, size, paperOf(layout)))} />
               </div>
             )}
             {isShort && wrongPlace && <div className="wf-canvas__flat"><ShortWrong {...wrongPlace} camera={camera} /></div>}

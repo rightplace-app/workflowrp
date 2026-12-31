@@ -1759,7 +1759,7 @@
             "minLength": 1,
             "maxLength": 64,
             "pattern": "^[A-Za-z0-9_-]+$",
-            "description": "The id of the workflow. Required for a new one."
+            "description": "The id of the workflow. Required for a new one; a saved run stays one of its workflow."
           },
           "values": {
             "type": "array",
@@ -1998,7 +1998,8 @@
           }
         },
         "required": [
-          "id"
+          "id",
+          "at"
         ],
         "additionalProperties": false
       },

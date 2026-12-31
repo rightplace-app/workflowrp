@@ -21,6 +21,7 @@ import { Begin } from "./Begin.tsx";
 import type { BeginProps } from "./Begin.tsx";
 import { Canvas } from "./Canvas.tsx";
 import { commandOf, runKeyOf } from "./canvas/keys.ts";
+import type { Walk } from "./canvas/Running.tsx";
 import { canBeginWith } from "./canvas/menu.ts";
 import { isWorking, useRun } from "./use-run.ts";
 import type { CommandId } from "./canvas/keys.ts";
@@ -281,6 +282,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
     if (!theRun.isOn || chosen.length > 0) editor.setPanel(false);
     if (!fits(room, { list: true, panel: false, both }).list) onMode("edit");
   };
+  const walk = useRef<Walk>({ went: 0, run: "", began: 0 });
   const ofCanvas = useRef<CanvasControls>(null);
   const [also, setAlso] = useState<{ text: string } | null>(null);
   const tell = useCallback((text: string) => setAlso({ text }), []);
@@ -386,7 +388,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
         </div>}
         {isCanvas && (
           <div key="canvas" ref={setCanvas} className="wf-work__canvas" inert={isFull}>
-            <Canvas key={part.id} editor={editor} ctx={ctx} view={places.of(part)} onView={onView} onCode={openInCode} controls={ofCanvas} onTold={tell} offers={offers} runMarks={theRun.marks} run={run} hits={hits} under={isEmpty && begin && <Begin {...begin} onCopyContext={copyWhole} />} />
+            <Canvas key={part.id} walk={walk} editor={editor} ctx={ctx} view={places.of(part)} onView={onView} onCode={openInCode} controls={ofCanvas} onTold={tell} offers={offers} runMarks={theRun.marks} run={run} hits={hits} under={isEmpty && begin && <Begin {...begin} onCopyContext={copyWhole} />} />
             {about.back && !lock && <BackTo script={script} to={about.back} onGo={about.back.go} />}
             {lock && <ProblemNote since={editor.brokenSince()} onOpenCode={fit.panel && !(run && theRun.isOn) ? undefined : () => openInCode(lock.line)} />}
           </div>

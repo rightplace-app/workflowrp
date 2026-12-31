@@ -281,11 +281,12 @@ function RunningLine({ run, view, script }: { run: RunDesk; view: FullCodeView; 
   useEffect(() => {
     const node = view.getContainerDomNode();
     const leave = () => void (isAway.current = true);
-    node.addEventListener("wheel", leave, { passive: true });
-    node.addEventListener("pointerdown", leave);
+    // Before the code editor, which keeps the wheel to itself.
+    node.addEventListener("wheel", leave, { passive: true, capture: true });
+    node.addEventListener("pointerdown", leave, true);
     return () => {
-      node.removeEventListener("wheel", leave);
-      node.removeEventListener("pointerdown", leave);
+      node.removeEventListener("wheel", leave, true);
+      node.removeEventListener("pointerdown", leave, true);
     };
   }, [view]);
   useEffect(() => {

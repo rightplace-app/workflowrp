@@ -112,7 +112,7 @@ function Bound({ plain, row: { id: chosen, projectId }, choices, onChoose, onBus
   const resources = useResources(ctx);
   const names = useCallback((_workflow: string, saved: string | null) => runs.all?.find((run) => run.id === saved)?.name, [runs.all]);
   const runner = useRunner(ctx, { nameOf: names, isOnlySaved: true, look: () => lookAnew(methods, runs), isReady: runs.all !== undefined, onEnd: runs.onEnd });
-  const isBusy = useSyncExternalStore(runner.subscribe, () => runs.all?.some((run) => isWorking(runner.get(runKey(run.workflow, run.id)))) === true);
+  const isBusy = useSyncExternalStore(runner.subscribe, () => runs.all?.some((run) => goesOnAlone(runner.get(runKey(run.workflow, run.id)))) === true);
   useEffect(() => onBusy(chosen, isBusy), [onBusy, chosen, isBusy]);
   const agents = useAgents(methods);
   const [openId, setOpenId] = useState<string | null>(null);
@@ -163,6 +163,8 @@ function Bound({ plain, row: { id: chosen, projectId }, choices, onChoose, onBus
   );
 }
 
+/** It works, or an agent has its question: the answer comes in only while this view is there. For the person it can wait anywhere. */
+const goesOnAlone = (run: Run | null) => isWorking(run) || Boolean(run?.question?.to);
 const NONE: readonly RunValue[] = [];
 const valuesOf = (run: Run | null) => run?.values;
 

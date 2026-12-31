@@ -94,12 +94,14 @@ pub fn call_person(ctx: &Ctx, params: Value) -> R {
     let id = req_str(&params, "id")?;
     check_id(&id)?;
     let resource = require_resource(ctx, &params)?;
-    let key = format!("approve:{id}");
+    // Each question of a run has a call of its own: one that is over does not end the next.
+    let at = params.get("at").and_then(Value::as_u64).ok_or_else(|| fail("INVALID_PARAMS", "at is required: when it was asked"))?;
+    let key = format!("approve:{id}-{at}");
     let cut = |text: String, max: usize| text.chars().take(max).collect::<String>();
     match opt_str(&params, "title")? {
         None => ctx.op("notifications.resolve", json!({ "key": key }))?,
         Some(title) => ctx.op("notifications.put", json!({
-            "key": key, "at": params.get("at"), "kind": "action", "title": cut(title, 200), "body": cut(opt_str(&params, "body")?.unwrap_or_default(), 2_000),
+            "key": key, "at": at, "kind": "action", "title": cut(title, 200), "body": cut(opt_str(&params, "body")?.unwrap_or_default(), 2_000),
             "openUrl": format!("rightplace://app/resource/{resource}?approve={id}"),
         }))?,
     };
@@ -167,6 +169,10 @@ pub fn save_run(ctx: &Ctx, params: Value) -> R {
     }
     if let Some(workflow) = workflow {
         check_id(&workflow)?;
+        // Its values and its history are of this workflow.
+        if run["workflow"].as_str().is_some_and(|one| one != workflow) {
+            return Err(fail("OTHER_WORKFLOW", "a saved run stays one of its workflow: save a new one for another"));
+        }
         // One that was deleted can not be run.
         run["name"] = match run["name"].take() {
             Value::Null => json!(store::read_meta(ctx, &folder, &workflow)?.name),

@@ -39,7 +39,8 @@ export interface Keeper {
   /** Writes the answer to this question. False when somebody else did, or when the run is gone. */
   take(id: string, asked: { askedAt: number; turn?: number }, answer: unknown): Promise<boolean>;
   /** With `askedAt` only while exactly this question waits. */
-  drop(id: string, askedAt?: number): Promise<void>;
+  /** `asked`: when it asked for the last time, so that this call to the person ends with it. */
+  drop(id: string, askedAt?: number, asked?: number): Promise<void>;
   /** Calls the person to those that wait for one: once for each question, however often it is told. */
   ring(records: readonly Waiting[]): void;
   /** `open`: they wait. `left`: they were answered and never came to an end; whoever claims one goes on with it. */
@@ -56,7 +57,8 @@ export interface Store {
 /** RightPlace's list of what a person must answer. */
 export interface Bell {
   put(record: Waiting): Promise<unknown>;
-  resolve(id: string): Promise<unknown>;
+  /** `askedAt`: which question of the run. */
+  resolve(id: string, askedAt: number): Promise<unknown>;
 }
 
 const TABLE = "CREATE TABLE waiting (id TEXT PRIMARY KEY, workflow TEXT NOT NULL, asked_at INTEGER NOT NULL, record TEXT NOT NULL, answer TEXT, answered_at INTEGER)";
@@ -87,12 +89,13 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
     const { askedAt, to } = record.question;
     // Only what the person has to answer.
     if (!bell || to || rung.get(record.id) === askedAt) return;
+    hush(record.id);
     rung.set(record.id, askedAt);
     void bell.put(record).catch(() => void (rung.get(record.id) === askedAt && rung.delete(record.id)));
   };
-  const hush = (id: string) => {
-    rung.delete(id);
-    void bell?.resolve(id).catch(() => undefined);
+  const hush = (id: string, askedAt = rung.get(id)) => {
+    if (rung.get(id) === askedAt) rung.delete(id);
+    if (askedAt !== undefined) void bell?.resolve(id, askedAt).catch(() => undefined);
   };
   return {
     async save(record) {
@@ -108,14 +111,14 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
     async take(id, { askedAt, turn = 0 }, answer) {
       await open();
       const changed = await store.execute(`UPDATE waiting SET answer = ?, answered_at = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL AND ${TURN} = ?`, [JSON.stringify(answer), now(), id, askedAt, turn]);
-      hush(id);
+      hush(id, askedAt);
       return changed === 1;
     },
-    async drop(id, askedAt) {
-      if (askedAt === undefined) hush(id);
+    async drop(id, askedAt, asked) {
+      if (askedAt === undefined) hush(id, asked);
       await open();
       if (askedAt === undefined) await store.execute("DELETE FROM waiting WHERE id = ?", [id]);
-      else if ((await store.execute("DELETE FROM waiting WHERE id = ? AND asked_at = ? AND answered_at IS NULL", [id, askedAt])) === 1) hush(id);
+      else if ((await store.execute("DELETE FROM waiting WHERE id = ? AND asked_at = ? AND answered_at IS NULL", [id, askedAt])) === 1) hush(id, askedAt);
     },
     ring: (records) => records.forEach(ring),
     async load() {

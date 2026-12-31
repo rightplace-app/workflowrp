@@ -24,7 +24,7 @@ function keeperOf(ctx: () => AppletCtx, nameOf: (workflow: string) => string): K
   if (!ctx().resourceId) return undefined;
   const bell: Bell = {
     put: ({ id, workflow, question }) => api(ctx()).callPerson(id, { at: question.askedAt, title: `Approve? ${question.text}`, body: [nameOf(workflow), question.detail].filter(Boolean).join("\n") }),
-    resolve: (id) => api(ctx()).callPerson(id),
+    resolve: (id, askedAt) => api(ctx()).callPerson(id, { at: askedAt }),
   };
   // The backend asks the database: the widget, which has no Resource of its own, can not do it itself.
   return createKeeper({ store: api(ctx()).kept(), bell });
@@ -87,10 +87,12 @@ export function useRunner(ctx: AppletCtx, page: RunnerPage): Runner {
       await runner.recall(async (key) => {
         const { workflow, saved } = readKey(key);
         if (saved === null && latest.current.isOnlySaved) return "later";
-        if (nameOf(key) !== undefined) return "here";
+        const isKnown = nameOf(key) !== undefined;
+        // The widget knows its saved runs, and not whether their workflows are still there.
+        if (isKnown && !latest.current.isOnlySaved) return "here";
         // Only what is in no fresh list either was deleted. The next look finds the others in the list of the page.
         try {
-          return (await (fresh ??= latest.current.look()))(workflow, saved) ? "later" : "gone";
+          return (await (fresh ??= latest.current.look()))(workflow, saved) ? (isKnown ? "here" : "later") : "gone";
         } catch {
           return "later";
         }

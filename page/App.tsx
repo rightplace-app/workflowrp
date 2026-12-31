@@ -29,7 +29,6 @@ import type { Shown } from "./lib/rows-left.js";
 import { draftKey } from "./lib/use-workflow-draft.js";
 import { readScript } from "./canvas/model/read.ts";
 import type { RunState } from "./lib/run/types.ts";
-import { isGoing } from "./canvas/view/run-press.ts";
 import { AGENTS_ROW, APPROVALS_BLOCK, buildWorkflowSidebarModel, LIST_BLOCK, NEW_RUN, NEW_WORKFLOW, readRowId, RUNS_BLOCK } from "./lib/workflow-host-sidebar.js";
 import { MAIN, partsOf, type Part } from "./lib/workflow-parts.js";
 
@@ -67,6 +66,8 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
     if (next) setShown(next);
   }, [address]);
   const shownRun = shown?.startsWith("run:") ? shown.slice(4) : null;
+  /** Goes up when the form for a new run is asked for with another workflow. */
+  const [form, setForm] = useState(0);
   /** The saved run that is being changed. */
   const [editing, setEditing] = useState<string | null>(null);
   const isApprovals = shown === "approvals";
@@ -264,7 +265,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
     { label: "New function", icon: SquareFunction, onAction: () => begin(row, "function") },
     { label: "New event", icon: Zap, onAction: () => begin(row, "event") },
     { separator: true },
-    { label: "New run with values", icon: ListStart, onAction: () => (setOpenId(row.id), setShown("run:new")) },
+    { label: "New run with values", icon: ListStart, onAction: () => (setOpenId(row.id), setShown("run:new"), setForm((count) => count + 1)) },
     { label: "Name and description", icon: Pencil, onAction: () => setNaming(row) },
     { label: "Duplicate", icon: Copy, onAction: () => void duplicate(row) },
     { separator: true },
@@ -352,7 +353,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
         ) : shownRun !== null && rows && runs.all && (shownRun === "new" || run) ? (
           shownRun === "new" || editing === shownRun ? (
             <RunForm
-              key={shownRun === "new" ? `new ${openId}` : shownRun} methods={methods} rows={rows} resources={resources} run={run} isGoing={run !== undefined && isGoing(runner.get(runKey(run.workflow, run.id)))} workflow={openId}
+              key={shownRun === "new" ? `new ${form}` : shownRun} methods={methods} rows={rows} resources={resources} run={run} workflow={openId}
               onDone={async (saved, isRun) => {
                 await runs.again();
                 setEditing(null);

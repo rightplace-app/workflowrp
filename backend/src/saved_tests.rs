@@ -26,6 +26,7 @@ fn a_run_is_kept_changed_and_deleted_and_is_no_workflow() {
 
     let changed = save_run(&ctx(), json!({ "id": "r1", "name": "Daily doc" })).unwrap();
     assert_eq!((changed["name"].as_str(), changed["values"].as_array().unwrap().len(), changed["createdAt"].as_u64(), changed["updatedAt"].as_u64()), (Some("Daily doc"), 5, Some(1_000), Some(2_000)));
+    assert_eq!(code(save_run(&ctx(), json!({ "id": "r1", "workflow": "w9" }))), "OTHER_WORKFLOW");
     assert_eq!(delete_run(&ctx(), json!({ "id": "r1" })).unwrap()["deleted"], true);
     assert_eq!(code(delete_run(&ctx(), json!({ "id": "r1" }))), "NOT_FOUND");
     assert_eq!(list_runs(&ctx(), json!({})).unwrap()["runs"].as_array().unwrap().len(), 1);
@@ -190,11 +191,11 @@ fn one_call_to_the_person_whichever_page_makes_it() {
     });
     set_caller(Some(Caller { kind: "user".into(), via: "page".into(), ..Default::default() }));
     call_person(&ctx(), json!({ "id": "a-1", "at": 5, "title": "x".repeat(300), "body": "b" })).unwrap();
-    call_person(&ctx(), json!({ "id": "a-1" })).unwrap();
+    call_person(&ctx(), json!({ "id": "a-1", "at": 5 })).unwrap();
     let seen = seen.borrow();
     assert_eq!((seen[0].0.as_str(), seen[1].0.as_str()), ("notifications.put", "notifications.resolve"));
-    assert_eq!((seen[0].1["key"].as_str(), seen[0].1["openUrl"].as_str(), seen[0].1["title"].as_str().unwrap().len()), (Some("approve:a-1"), Some("rightplace://app/resource/R1?approve=a-1"), 200));
-    assert_eq!(seen[1].1, json!({ "key": "approve:a-1" }));
+    assert_eq!((seen[0].1["key"].as_str(), seen[0].1["openUrl"].as_str(), seen[0].1["title"].as_str().unwrap().len()), (Some("approve:a-1-5"), Some("rightplace://app/resource/R1?approve=a-1"), 200));
+    assert_eq!(seen[1].1, json!({ "key": "approve:a-1-5" }));
     set_caller(Some(Caller { kind: "agent".into(), via: "cli".into(), ..Default::default() }));
     assert_eq!(code(call_person(&ctx(), json!({ "id": "a-1", "title": "x" }))), "PAGE_ONLY");
 }

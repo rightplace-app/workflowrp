@@ -23,7 +23,7 @@ import { findStep } from "../model/read.ts";
 import type { Place, Script } from "../model/types.ts";
 import { addingActions, newId } from "./adding.ts";
 import type { AddingActions } from "./adding.ts";
-import { createCore } from "./core.ts";
+import { createCore, IS_RUNNING } from "./core.ts";
 import type { CoreOptions, From, LastGood } from "./core.ts";
 import { chosenIn, keep, unpack } from "./kept.ts";
 import type { Kept } from "./kept.ts";
@@ -36,7 +36,7 @@ import type { EditorState, Unsaved, ValueAt } from "./types.ts";
 import { typingActions } from "./typing.ts";
 import type { Then, TypingActions } from "./typing.ts";
 import { isSame } from "./values.ts";
-import { CHANGED, GONE, movedTo, nameOf, NOT_YET, putBefore, takenOut } from "./waiting.ts";
+import { CHANGED, GONE, movedTo, nameOf, NOT_YET, putBefore, RAN_THEN, takenOut } from "./waiting.ts";
 import type { Moves } from "./waiting.ts";
 
 export type { Clipboard, How } from "./steps.ts";
@@ -364,7 +364,12 @@ export function createEditor(options: EditorOptions): CanvasEditor {
       if (!open) typing.depart();
       core.setPanel(open);
     }),
-    setRunning: one((running: boolean) => void (core.state().running !== running && core.set({ running }))),
+    setRunning: one((running: boolean) => {
+      const { running: was, unsaved } = core.state();
+      if (was === running) return;
+      // What was typed when it began was not written. Now it can be.
+      core.set({ running, ...(running ? {} : { unsaved: unsaved.map((one) => (one.why === IS_RUNNING ? { ...one, why: RAN_THEN } : one)) }) });
+    }),
     setList: one((open: boolean) => core.set({ list: open })),
     find: one((name: string | null) => core.set({ finding: name })),
     say: one((text: string) => core.say(text)),

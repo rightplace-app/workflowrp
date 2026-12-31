@@ -28,6 +28,7 @@ export const UNSURE = "The values of this step have changed. If this belongs her
 export const NOT_YET = "It was not written yet.";
 /** True only as long as it is so: afterwards the text says that it can be written. */
 export const LOCKED = "The script cannot be read right now. When it is repaired, press Enter here again.";
+export const RAN_THEN = "It was not written while the workflow was running. Press Enter to write it.";
 const CAN_NOW = "It was not written while the script could not be read. Press Enter to write it.";
 
 /* ---------------------------------------------------- what an action moves */
