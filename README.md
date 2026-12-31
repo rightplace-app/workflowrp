@@ -64,15 +64,13 @@ RightPlace and that a person has let in (`backend/src/agents.rs`, in a database 
 after it got a line from "Connect an agent", gets a question as a message, and answers with a tool. Only the one that was
 asked can answer, and only the person at the page lets one in.
 
-This needs the program from version 0.2.0 on; with the older one in `sidecars/host/` such a step still says "is not
-available".
+This needs the program from version 0.2.0 on, which `sidecars/host/` has since Workflow 0.2.0.
 
 Before a release:
 
-- A release with `approve` needs the program 0.2.0 in `sidecars/host/`, and a person then allows the new permissions
-  (`resourceDb:*`, `notifications:send`). The last commit without them is `324c64e`.
+- From 0.2.0 on a person allows new permissions (`resourceDb:*`, `notifications:send` and more), and switches the changed program on again.
 - `minHostVersion` has to name the first version of which every RightPlace can start such a program. 1.0.0-rc.21 is not
-  that one: those built before 2026-12-28 refuse the Applet with a technical message, or install it and Run does nothing.
+  that one, and 0.2.0 went out with it: those built before 2026-12-28 refuse the Applet with a technical message, or install it and Run does nothing.
 - A browser that is paired with RightPlace can not open an Applet that asks for a `sidecars:` permission. So whoever uses
   Workflow there loses all of it with this version, not only Run. That is for the owner to decide, and to be told.
 - What a run writes is on that event, so another page that RightPlace itself has signed can read it, too.
