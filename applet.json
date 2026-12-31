@@ -23,10 +23,19 @@
   "color": "#f59e0b",
   "category": "Operations",
   "description": "Keep RobinPath workflows in a project: create, read, find, change, copy, delete and run them.",
-  "agent_instruction": "A Workflow Applet holds workflows. Each workflow is one RobinPath script plus a name, a description and an icon. Use list to see them, search to find one by words in its name, description or script, outline to see its parts, and get to read it with its script. Use create, update and duplicate to write one, and delete to remove one for good. Every call names the Workflow Resource with resourceId. A person runs a workflow with the Run button in its editor; an agent can not run one. A workflow can ask an agent: offer yourself with connectAgent, and answer a question that comes to you with answerQuestion.",
+  "agent_instruction": "A Workflow Applet holds workflows. Each workflow is one RobinPath script plus a name, a description and an icon. Use list to see them, search to find one by words in its name, description or script, outline to see its parts, and get to read it with its script. Use create, update and duplicate to write one, and delete to remove one for good. Every call names the Workflow Resource with resourceId. A person runs a workflow with the Run button in its editor; an agent can not run one. A workflow can ask an agent: offer yourself with connectAgent, and answer a question that comes to you with answerQuestion. A saved run names a workflow and the values it begins with (listRuns, saveRun, deleteRun); a person starts it on the page or in the widget.",
   "maturity": "stable",
   "resourceTypes": [
     "rightplace.workflow.collection"
+  ],
+  "widgetPanels": [
+    {
+      "id": "workflow-runs",
+      "label": "Workflow runs",
+      "iconName": "Workflow",
+      "global": true,
+      "order": 46
+    }
   ],
   "scopes": [
     "workflow:read",
@@ -37,6 +46,7 @@
     "fs:project",
     "fs:project:write",
     "resources:read",
+    "projects:read",
     "applet:state",
     "places:write",
     "context_ids:create",
@@ -83,6 +93,10 @@
     {
       "id": "workflows",
       "label": "Workflows"
+    },
+    {
+      "id": "runs",
+      "label": "Runs"
     },
     {
       "id": "agents",
@@ -1616,6 +1630,339 @@
         "kind:action",
         "safety:write"
       ]
+    },
+    {
+      "name": "@rightplace/workflow.listRuns",
+      "category": "runs",
+      "permission": "workflow:read",
+      "defaultEnabled": true,
+      "description": "See the saved runs: each names a workflow and the values it begins with.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "runs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "workflow": {
+                  "type": "string",
+                  "description": "The id of the workflow it runs."
+                },
+                "values": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "name": {
+                        "type": "string",
+                        "description": "The name in the script, without \"$\"."
+                      },
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "text",
+                          "number",
+                          "yesno",
+                          "resource",
+                          "other"
+                        ],
+                        "description": "resource: value is the id of a Resource. other: any JSON, such as a list."
+                      },
+                      "value": {
+                        "description": "Fits the kind."
+                      }
+                    },
+                    "required": [
+                      "name",
+                      "kind",
+                      "value"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "createdAt": {
+                  "type": "integer"
+                },
+                "updatedAt": {
+                  "type": "integer"
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "workflow",
+                "values",
+                "createdAt",
+                "updatedAt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "runs"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.saveRun",
+      "category": "runs",
+      "permission": "workflow:write",
+      "defaultEnabled": true,
+      "description": "Save a run: a workflow with the values that are set when it begins, under a name. The workflow itself stays as it is. With an id that saved run is changed. A person starts it on the page or in the widget.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The saved run to change. Left out, a new one is made."
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "workflow": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$",
+            "description": "The id of the workflow. Required for a new one."
+          },
+          "values": {
+            "type": "array",
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "The name in the script, without \"$\"."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "number",
+                    "yesno",
+                    "resource",
+                    "other"
+                  ],
+                  "description": "resource: value is the id of a Resource. other: any JSON, such as a list."
+                },
+                "value": {
+                  "description": "Fits the kind."
+                }
+              },
+              "required": [
+                "name",
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            },
+            "description": "All values of the run; they take the place of those it had."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "workflow": {
+            "type": "string",
+            "description": "The id of the workflow it runs."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "The name in the script, without \"$\"."
+                },
+                "kind": {
+                  "type": "string",
+                  "enum": [
+                    "text",
+                    "number",
+                    "yesno",
+                    "resource",
+                    "other"
+                  ],
+                  "description": "resource: value is the id of a Resource. other: any JSON, such as a list."
+                },
+                "value": {
+                  "description": "Fits the kind."
+                }
+              },
+              "required": [
+                "name",
+                "kind",
+                "value"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "createdAt": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "workflow",
+          "values",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.deleteRun",
+      "category": "runs",
+      "permission": "workflow:delete",
+      "defaultEnabled": true,
+      "description": "Delete a saved run. Its workflow stays. This cannot be undone.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "const": true
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "deleted",
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:destructive"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.keptRuns",
+      "category": "runs",
+      "permission": "workflow:run",
+      "defaultEnabled": true,
+      "description": "For the page: the runs that wait for an answer and the history of the saved runs, in a database of this computer. Only the page can ask, and only what it is known to ask.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "sql": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "params": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {}
+          }
+        },
+        "required": [
+          "sql"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "changed": {
+            "type": "integer"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
     }
   ],
   "tools": [
@@ -1630,7 +1977,10 @@
     "@rightplace/workflow.outline",
     "@rightplace/workflow.connectAgent",
     "@rightplace/workflow.getQuestion",
-    "@rightplace/workflow.answerQuestion"
+    "@rightplace/workflow.answerQuestion",
+    "@rightplace/workflow.listRuns",
+    "@rightplace/workflow.saveRun",
+    "@rightplace/workflow.deleteRun"
   ],
   "events": {
     "publishes": [

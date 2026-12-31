@@ -16,6 +16,7 @@ mod model;
 mod parts;
 mod pieces;
 mod run;
+mod saved;
 mod store;
 mod values;
 
@@ -24,11 +25,14 @@ mod agents_tests;
 #[cfg(test)]
 mod run_tests;
 #[cfg(test)]
+mod saved_tests;
+#[cfg(test)]
 mod tests;
 
 use agents::{answer_question, answers, ask_agent, change_agent, take_agent, confirm_person, connect_agent, drop_question, get_question, list_agents, remove_agent};
 use model::{check_script, clean_description, clean_name, copy_name, fail, icon_param, limit_param, object, opt_str, opt_time, req_str, sort_newest_first, Icon, Meta};
 use rp_applet_guest::{Ctx, MethodError};
+use saved::{delete_run, kept_runs, list_runs, save_run};
 use run::{runner_program, runner_status, send_to_runner, start_runner, stop_runner};
 use serde_json::{json, Map, Value};
 use store::Folder;
@@ -59,6 +63,10 @@ rp_applet_guest::methods! {
     askAgent => ask_agent,
     listAnswers => answers,
     dropQuestion => drop_question,
+    listRuns => list_runs,
+    saveRun => save_run,
+    deleteRun => delete_run,
+    keptRuns => kept_runs,
 }
 
 type R = Result<Value, MethodError>;

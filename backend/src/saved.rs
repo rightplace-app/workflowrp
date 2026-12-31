@@ -1,0 +1,172 @@
+//! Saved runs: a workflow with the values it begins with. Each is a file of its own in the folder of the Resource
+//! (`runs/<id>.json`), so it goes wherever the workflows go. What came of a run, and one that waits for an answer, is in
+//! a database of this computer only; the page asks for it with [`kept_runs`].
+
+use crate::agents::{execute_in, page_only, person_only, query_in, require_resource};
+use crate::model::{check_id, clean_name, fail, object, opt_str, req_str};
+use crate::{folder_of, new_id, now, store, R};
+use rp_applet_guest::{Ctx, MethodError};
+use serde_json::{json, Map, Value};
+
+const DATABASE: &str = "runs";
+const VALUES_MAX: usize = 50;
+const VALUES_MAX_BYTES: usize = 64 * 1024;
+
+const MIGRATIONS: &[(&str, &str)] = &[
+    ("001", "CREATE TABLE waiting (id TEXT PRIMARY KEY, workflow TEXT NOT NULL, asked_at INTEGER NOT NULL, record TEXT NOT NULL, answer TEXT, answered_at INTEGER)"),
+    ("002", "CREATE TABLE history (id TEXT PRIMARY KEY, saved TEXT NOT NULL, ended_at INTEGER NOT NULL, record TEXT NOT NULL)"),
+    ("003", "CREATE INDEX history_saved ON history (saved, ended_at)"),
+];
+
+/// All that the page asks of the database (`page/lib/run/keeper.ts`, `history.ts`), word for word. Nothing else is done.
+const STATEMENTS: &[&str] = &[
+    "INSERT OR REPLACE INTO waiting (id, workflow, asked_at, record, answer, answered_at) VALUES (?, ?, ?, ?, NULL, NULL)",
+    "UPDATE waiting SET record = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL AND COALESCE(json_extract(record, '$.question.to.turn'), 0) = ?",
+    "UPDATE waiting SET answer = ?, answered_at = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL AND COALESCE(json_extract(record, '$.question.to.turn'), 0) = ?",
+    "DELETE FROM waiting WHERE id = ?",
+    "DELETE FROM waiting WHERE id = ? AND asked_at = ? AND answered_at IS NULL",
+    "SELECT id, record, answer, answered_at FROM waiting ORDER BY asked_at",
+    "UPDATE waiting SET answered_at = ? WHERE id = ? AND answered_at = ?",
+    "INSERT OR REPLACE INTO history (id, saved, ended_at, record) VALUES (?, ?, ?, ?)",
+    "DELETE FROM history WHERE saved = ? AND id NOT IN (SELECT id FROM history WHERE saved = ? ORDER BY ended_at DESC LIMIT 100)",
+    "DELETE FROM history WHERE saved = ?",
+    "SELECT json_remove(record, '$.lines') AS record FROM history WHERE saved = ? ORDER BY ended_at DESC",
+    "SELECT json_remove(record, '$.lines') AS record FROM history AS one WHERE ended_at = (SELECT MAX(ended_at) FROM history WHERE saved = one.saved)",
+    "SELECT record FROM history WHERE id = ?",
+];
+
+/// The one of them that writes an answer.
+const ANSWERS: usize = 2;
+
+/// `{ sql, params }`: one of [`STATEMENTS`], for the page. `rows` for one that reads, else `changed`.
+pub fn kept_runs(ctx: &Ctx, params: Value) -> R {
+    page_only()?;
+    let params = object(&params)?;
+    let sql = req_str(&params, "sql")?;
+    if !STATEMENTS.contains(&sql.as_str()) {
+        return Err(fail("NOT_KNOWN", "the page does not ask for this"));
+    }
+    let bound = params.get("params").cloned().unwrap_or_else(|| json!([]));
+    require_resource(ctx, &params)?;
+    let steps: Vec<Value> = MIGRATIONS.iter().map(|(id, sql)| json!({ "id": id, "sql": sql })).collect();
+    ctx.op("resourceDb.migrate", json!({ "database": DATABASE, "migrations": steps }))?;
+    // An answer in the place of a person is given by a person. What an agent answered comes in by itself.
+    if sql == STATEMENTS[ANSWERS] {
+        let row = bound[2].clone();
+        let to = query_in(ctx, DATABASE, "SELECT json_extract(record, '$.question.to.agent') AS agent FROM waiting WHERE id = ?", json!([row]))?;
+        if to.first().is_some_and(|row| row["agent"].is_null()) {
+            person_only()?;
+        }
+    }
+    if sql.starts_with("SELECT") {
+        return Ok(json!({ "rows": query_in(ctx, DATABASE, &sql, bound)? }));
+    }
+    Ok(json!({ "changed": execute_in(ctx, DATABASE, &sql, bound)? }))
+}
+
+/// `{ runs: [{ id, name, workflow, values, createdAt, updatedAt }] }`, newest first.
+pub fn list_runs(ctx: &Ctx, params: Value) -> R {
+    let folder = folder_of(ctx, &object(&params)?)?;
+    let mut runs = store::list_runs(ctx, &folder)?;
+    runs.sort_by_key(|run| (std::cmp::Reverse(run["createdAt"].as_u64().unwrap_or(0)), run["id"].as_str().unwrap_or_default().to_owned()));
+    Ok(json!({ "runs": runs }))
+}
+
+/// Without `id` a new one. With it only what is given is changed.
+pub fn save_run(ctx: &Ctx, params: Value) -> R {
+    let params = object(&params)?;
+    let id = opt_str(&params, "id")?;
+    let name = opt_str(&params, "name")?.map(|name| clean_name(&name)).transpose()?;
+    let workflow = opt_str(&params, "workflow")?;
+    let values = params.get("values").map(clean_values).transpose()?;
+    let folder = folder_of(ctx, &params)?;
+    let mut run = match &id {
+        Some(id) => store::read_run(ctx, &folder, id)?,
+        None => json!({ "id": new_id(), "values": [], "createdAt": now() }),
+    };
+    if let Some(name) = name {
+        run["name"] = json!(name);
+    }
+    if let Some(workflow) = workflow {
+        check_id(&workflow)?;
+        // One that was deleted can not be run.
+        run["name"] = match run["name"].take() {
+            Value::Null => json!(store::read_meta(ctx, &folder, &workflow)?.name),
+            name => {
+                store::read_meta(ctx, &folder, &workflow)?;
+                name
+            }
+        };
+        run["workflow"] = json!(workflow);
+    }
+    if !run["workflow"].is_string() {
+        return Err(fail("INVALID_PARAMS", "workflow is required: the id of the workflow to run"));
+    }
+    if let Some(values) = values {
+        run["values"] = values;
+    }
+    run["updatedAt"] = json!(now().max(run["updatedAt"].as_u64().unwrap_or(0) + 1));
+    store::write_run(ctx, &folder, run["id"].as_str().unwrap_or_default(), &run)?;
+    Ok(run)
+}
+
+pub fn delete_run(ctx: &Ctx, params: Value) -> R {
+    let params = object(&params)?;
+    let id = req_str(&params, "id")?;
+    let folder = folder_of(ctx, &params)?;
+    store::read_run(ctx, &folder, &id)?;
+    store::remove_run(ctx, &folder, &id)?;
+    Ok(json!({ "deleted": true, "id": id }))
+}
+
+fn is_name(name: &str) -> bool {
+    name.len() <= 64 && name.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_') && name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+}
+
+/// `[{ name, kind, value }]`. A name has no "$" and stands there once.
+fn clean_values(given: &Value) -> Result<Value, MethodError> {
+    let wrong = |why: String| fail("INVALID_VALUES", why);
+    let all = given.as_array().ok_or_else(|| wrong("values must be a list of { name, kind, value }".into()))?;
+    if all.len() > VALUES_MAX || given.to_string().len() > VALUES_MAX_BYTES {
+        return Err(wrong(format!("at most {VALUES_MAX} values, and 64 KiB in all")));
+    }
+    let mut clean: Vec<Value> = Vec::new();
+    for one in all {
+        let name = one["name"].as_str().unwrap_or_default().trim_start_matches('$');
+        if !is_name(name) {
+            return Err(wrong(format!("“{name}” is no name: letters, digits and _, and no digit first")));
+        }
+        if clean.iter().any(|other| other["name"] == name) {
+            return Err(wrong(format!("${name} is there twice")));
+        }
+        let value = &one["value"];
+        let kind = one["kind"].as_str().unwrap_or_default();
+        let fits = match kind {
+            "text" | "resource" => value.is_string(),
+            "number" => value.is_number(),
+            "yesno" => value.is_boolean(),
+            "other" => !value.is_null(),
+            _ => return Err(wrong(format!("the kind of ${name} must be text, number, yesno, resource or other"))),
+        };
+        if !fits {
+            return Err(wrong(format!("the value of ${name} does not fit its kind “{kind}”")));
+        }
+        clean.push(json!({ "name": name, "kind": kind, "value": value }));
+    }
+    Ok(Value::Array(clean))
+}
+
+/// What a stored file says, as far as it is a saved run. Its name is the id, whatever the file says.
+pub fn parse_run(id: &str, text: &str) -> Option<Value> {
+    let Value::Object(map) = serde_json::from_str::<Value>(text).ok()? else { return None };
+    let time = |map: &Map<String, Value>, key: &str| map.get(key).and_then(Value::as_u64).unwrap_or(0);
+    Some(json!({
+        "id": id,
+        "name": map.get("name")?.as_str()?,
+        "workflow": map.get("workflow")?.as_str()?,
+        // One that was written by a later version may have a kind that is not known here.
+        "values": map.get("values").and_then(|values| clean_values(values).ok()).unwrap_or_else(|| json!([])),
+        "createdAt": time(&map, "createdAt"),
+        "updatedAt": time(&map, "updatedAt"),
+    }))
+}

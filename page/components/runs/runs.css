@@ -1,0 +1,88 @@
+/* The saved runs, on their page and in the widget. */
+.comp-workflow-runs, .comp-workflow-run-widget {
+  --wf-line-soft: color-mix(in oklab, var(--foreground) 46%, var(--background));
+  --wf-hover: color-mix(in oklab, var(--foreground) 7%, transparent);
+  --wf-chip: color-mix(in oklab, var(--foreground) 10%, transparent);
+  flex: 1; min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; background: var(--background); color: var(--foreground);
+}
+.comp-workflow-runs__head { flex: none; display: flex; align-items: center; gap: 8px; min-width: 0; height: 40px; padding: 0 12px 0 16px; border-bottom: 0.5px solid var(--border); }
+.comp-workflow-runs__head > b { font-weight: 600; }
+.comp-workflow-runs__space { flex: 1; }
+.comp-workflow-runs__of { display: inline-flex; align-items: center; gap: 4px; min-width: 0; color: var(--muted-foreground); }
+.comp-workflow-runs__of:hover { color: var(--foreground); }
+.comp-workflow-runs__scroll { flex: 1; min-height: 0; overflow-y: auto; }
+.comp-workflow-runs__two { flex: 1; min-height: 0; display: flex; }
+.comp-workflow-runs__left { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 16px; }
+.comp-workflow-runs__right { flex: none; width: 42%; min-width: 280px; max-width: 520px; display: flex; flex-direction: column; border-left: 0.5px solid var(--border); }
+.comp-workflow-runs__title { margin: 18px 0 6px; font-size: inherit; font-weight: 600; }
+.comp-workflow-runs__again { margin-top: 10px; }
+.comp-workflow-run-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comp-workflow-run-quiet { flex: none; color: var(--muted-foreground); }
+.comp-workflow-run-button { flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 6px; color: inherit; }
+.comp-workflow-run-button:hover { background: var(--wf-hover); }
+
+.comp-workflow-run-form { width: min(640px, 100%); margin: 0 auto; padding: 14px 20px 28px; }
+.comp-workflow-run-form__field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+.comp-workflow-run-form__field > span { font-weight: 600; }
+.comp-workflow-run-form__values { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 22px 0 8px; }
+.comp-workflow-run-form__values > b { font-weight: 600; }
+.comp-workflow-run-form__values > span, .comp-workflow-run-form__none { color: var(--muted-foreground); }
+.comp-workflow-run-form__none { margin: 6px 0; }
+.comp-workflow-run-form__add { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 5px 8px 5px 6px; border-radius: 6px; }
+.comp-workflow-run-form__add:hover { background: var(--wf-hover); }
+.comp-workflow-run-form__error { margin-top: 12px; color: var(--destructive); }
+
+.comp-workflow-run-value { display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; }
+.comp-workflow-run-value__name { flex: none; width: 252px; display: flex; align-items: center; gap: 8px; min-height: 36px; }
+.comp-workflow-run-value__name > input { flex: 1; min-width: 0; }
+.comp-workflow-run-value__chip { min-width: 0; padding: 1px 6px; border-radius: 4px; background: var(--wf-chip); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.comp-workflow-run-value__kind { flex: none; width: 136px; margin-left: auto; }
+.comp-workflow-run-value__field { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.comp-workflow-run-value__wrong { color: var(--destructive); }
+.comp-workflow-run-value__note { color: var(--muted-foreground); }
+/* RightPlace draws it as the title of a page. Among the values it is a field like the others. */
+:is(.comp-workflow-run-value__field, .comp-workflow-run-widget__field) .comp-workflow-run-resource { width: 100%; max-width: none; height: 36px; justify-content: space-between; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: transparent; font-weight: 400; }
+:is(.comp-workflow-run-value__field, .comp-workflow-run-widget__field) .comp-workflow-run-resource:hover { background: var(--wf-hover); }
+
+.comp-workflow-run-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.comp-workflow-run-chips > li { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 9px 3px 4px; border: 1px solid var(--border); border-radius: 6px; }
+
+.comp-workflow-run-history { margin: 0; padding: 0; list-style: none; }
+.comp-workflow-run-history > li + li { border-top: 0.5px solid var(--border); }
+.comp-workflow-run-history__one { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 4px 9px; border-radius: 6px; text-align: left; }
+.comp-workflow-run-history__one:hover { background: var(--wf-hover); }
+.comp-workflow-run-history__one--on, .comp-workflow-run-history__one--on:hover { background: var(--accent); color: var(--accent-foreground); }
+.comp-workflow-run-history__when { flex: none; min-width: 108px; }
+
+.comp-workflow-run-state { flex: none; display: inline-grid; color: var(--muted-foreground); }
+.comp-workflow-run-state--done { color: var(--chart-2); }
+.comp-workflow-run-state--failed, .comp-workflow-run-state--refused { color: var(--destructive); }
+.comp-workflow-run-state--waiting { color: var(--chart-3); }
+.comp-workflow-run-state--starting, .comp-workflow-run-state--running, .comp-workflow-run-state--stopping { color: var(--primary); }
+:is(.comp-workflow-run-state--starting, .comp-workflow-run-state--running, .comp-workflow-run-state--stopping) > svg { animation: comp-workflow-run-turn 1s linear infinite; }
+@keyframes comp-workflow-run-turn { to { transform: rotate(1turn); } }
+@media (prefers-reduced-motion: reduce) { .comp-workflow-run-state > svg { animation-duration: 4s; } }
+
+.comp-workflow-run-outcome { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.comp-workflow-run-outcome__head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border-bottom: 1px solid var(--border); }
+.comp-workflow-run-outcome__head > b { font-weight: 600; }
+
+.comp-workflow-run-widget__bar { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; height: var(--toolbar-height); padding: 0 6px 0 8px; border-bottom: 0.5px solid var(--border); }
+.comp-workflow-run-widget__bar > b { font-weight: 600; }
+.comp-workflow-run-widget__find { flex: none; padding: 8px; }
+.comp-workflow-run-widget__items { flex: 1; min-height: 0; margin: 0; padding: 4px 6px; overflow-y: auto; list-style: none; }
+.comp-workflow-run-widget__item { display: flex; align-items: center; border-radius: 7px; }
+.comp-workflow-run-widget__item + .comp-workflow-run-widget__item { border-top: 0.5px solid var(--border); }
+.comp-workflow-run-widget__item:hover { background: var(--wf-hover); }
+.comp-workflow-run-widget__item--waits, .comp-workflow-run-widget__item--waits:hover { background: color-mix(in oklab, var(--chart-3) 18%, transparent); }
+.comp-workflow-run-widget__open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 9px; padding: 7px 4px 7px 8px; text-align: left; }
+.comp-workflow-run-widget__words { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.comp-workflow-run-widget__words > b { font-weight: 600; }
+.comp-workflow-run-widget__words > span { color: var(--muted-foreground); }
+.comp-workflow-run-widget__body { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow-y: auto; }
+.comp-workflow-run-widget__fields { flex: none; display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+.comp-workflow-run-widget__field { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.comp-workflow-run-widget__field > .comp-workflow-run-value__chip { align-self: flex-start; max-width: 100%; }
+.comp-workflow-run-widget__history { flex: none; padding: 0 12px 14px; }
+.comp-workflow-run-widget__body > .comp-workflow-run-outcome { flex: none; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+.comp-workflow-run-widget__note { padding: 14px; color: var(--muted-foreground); }

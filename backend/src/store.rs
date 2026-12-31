@@ -6,9 +6,10 @@
 //! <resource folder>/<workflowId>/index.rp    the RobinPath script
 //! ```
 //!
-//! The same two files the retired Applet kept.
+//! The same two files the retired Applet kept. `<resource folder>/runs/<id>.json` is a saved run (`saved.rs`).
 
 use crate::model::{check_id, clean_folder, fail, is_safe_id, Meta, META_FILE, SCRIPT_FILE};
+use crate::saved::parse_run;
 use rp_applet_guest::{Ctx, MethodError};
 use serde_json::{json, Value};
 
@@ -114,5 +115,45 @@ pub fn write_script(ctx: &Ctx, folder: &Folder, id: &str, script: &str) -> Resul
 pub fn remove(ctx: &Ctx, folder: &Folder, id: &str) -> Result<(), MethodError> {
     check_id(id)?;
     ctx.op("project.delete", json!({ "path": folder.workflow_dir(id) }))?;
+    Ok(())
+}
+
+/* ------------------------------------------------------------- saved runs */
+
+const RUNS_DIR: &str = "runs";
+
+fn run_path(folder: &Folder, id: &str) -> Result<String, MethodError> {
+    check_id(id)?;
+    Ok(format!("{}/{RUNS_DIR}/{id}.json", folder.dir))
+}
+
+/// Files that are none, such as one that is still on its way, are skipped.
+pub fn list_runs(ctx: &Ctx, folder: &Folder) -> Result<Vec<Value>, MethodError> {
+    let dir = format!("{}/{RUNS_DIR}", folder.dir);
+    if !exists(ctx, &dir)? {
+        return Ok(Vec::new());
+    }
+    let entries = ctx.op("project.readDir", json!({ "path": dir }))?;
+    let mut runs = Vec::new();
+    for entry in entries.as_array().into_iter().flatten() {
+        let Some(id) = entry["name"].as_str().and_then(|name| name.strip_suffix(".json")).filter(|id| is_safe_id(id)) else { continue };
+        if let Some(run) = read_text(ctx, &run_path(folder, id)?)?.and_then(|text| parse_run(id, &text)) {
+            runs.push(run);
+        }
+    }
+    Ok(runs)
+}
+
+pub fn read_run(ctx: &Ctx, folder: &Folder, id: &str) -> Result<Value, MethodError> {
+    read_text(ctx, &run_path(folder, id)?)?.and_then(|text| parse_run(id, &text)).ok_or_else(|| fail("NOT_FOUND", "no saved run with this id"))
+}
+
+pub fn write_run(ctx: &Ctx, folder: &Folder, id: &str, run: &Value) -> Result<(), MethodError> {
+    ctx.op("project.writeJsonAtomic", json!({ "path": run_path(folder, id)?, "data": run, "overwrite": true }))?;
+    Ok(())
+}
+
+pub fn remove_run(ctx: &Ctx, folder: &Folder, id: &str) -> Result<(), MethodError> {
+    ctx.op("project.delete", json!({ "path": run_path(folder, id)? }))?;
     Ok(())
 }

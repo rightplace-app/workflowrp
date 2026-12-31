@@ -5,22 +5,25 @@ import { api } from "../api.js";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { EVENT } from "./run/frames.ts";
 import { createKeeper, type Bell, type Keeper } from "./run/keeper.ts";
+import type { Run } from "./run/types.ts";
+import { readKey } from "./saved-runs.ts";
 import { createRunner, type Asker, type Runner, type Verb } from "./run/runner.ts";
 
 type Method = (params: Record<string, unknown>, options: { errorPresentation: "caller" }) => Promise<unknown>;
 
-/** In `applet.json`, for this computer only. */
-const DATABASE = "runs";
 /** Another window may have asked or answered. */
 const RECALL_MS = 5_000;
 
 /** The place of an approval in this page, and what a notification opens. */
 export const approvalOf = (address: string | undefined): string | null => new URLSearchParams((address ?? "").split("?")[1] ?? "").get("approve");
 
+/** The saved run a link leads to: its id, or "new". */
+export const runOf = (address: string | undefined): string | null => /^run:([\w-]+)$/.exec(new URLSearchParams((address ?? "").split("?")[1] ?? "").get("item") ?? "")?.[1] ?? null;
+
 function keeperOf(ctx: () => AppletCtx, nameOf: (workflow: string) => string): Keeper | undefined {
-  const { resourceDb: db, notifications } = ctx().sdk;
+  const { notifications } = ctx().sdk;
   const { resourceId } = ctx();
-  if (!db || !resourceId) return undefined;
+  if (!resourceId) return undefined;
   const key = (id: string) => `approve:${id}`;
   const bell: Bell | null = notifications?.put && notifications.resolve ? {
     put: ({ id, workflow, question }) => notifications.put!({
@@ -33,14 +36,8 @@ function keeperOf(ctx: () => AppletCtx, nameOf: (workflow: string) => string): K
     }),
     resolve: (id) => notifications.resolve!({ key: key(id) }),
   } : null;
-  return createKeeper({
-    store: {
-      query: (sql, params) => db.query(DATABASE, sql, params),
-      execute: (sql, params) => db.execute(DATABASE, sql, params),
-      migrate: (migrations) => db.migrate(DATABASE, migrations),
-    },
-    bell,
-  });
+  // The backend asks the database: the widget, which has no Resource of its own, can not do it itself.
+  return createKeeper({ store: api(ctx()).kept(), bell });
 }
 
 /** Questions go through the backend, which knows the agents. */
@@ -50,11 +47,12 @@ const askerOf = (ctx: () => AppletCtx, nameOf: (workflow: string) => string): As
   drop: (id) => api(ctx()).dropQuestion(id),
 });
 
-function makeRunner(ctx: () => AppletCtx, nameOf: (workflow: string) => string): Runner {
+function makeRunner(ctx: () => AppletCtx, nameOf: (workflow: string) => string, onEnd: (run: Run) => void): Runner {
   return createRunner({
     keeper: keeperOf(ctx, nameOf),
     asker: askerOf(ctx, nameOf),
     confirmPerson: () => api(ctx()).confirmPerson(),
+    onEnd,
     call: (verb: Verb, params) => {
       const method = (ctx().methods as unknown as Record<string, Method | undefined>)[`@rightplace/workflow.${verb}`];
       if (!method) return Promise.reject(new Error(`${verb} is not available`));
@@ -65,35 +63,33 @@ function makeRunner(ctx: () => AppletCtx, nameOf: (workflow: string) => string):
   });
 }
 
-/**
- * `rows`: all workflows of the page. The run of one that is deleted ends, wherever it was deleted. While it is
- * still open (`openId`) one sees the run and can stop it, so there it stays until another one is opened.
- */
-export function useRunner(ctx: AppletCtx, rows: readonly { id: string; name: string }[] | undefined, openId: string | null): Runner {
+export interface RunnerPage {
+  /** What a run is called, of a workflow or of a saved run. `undefined`: there is none any more. */
+  nameOf(workflow: string, saved: string | null): string | undefined;
+  /** The names are known. */
+  isReady: boolean;
+  onEnd?(run: Run): void;
+}
+
+/** The runs of a workflow or a saved run that is not there any more are let go; see `useForgetGone`. */
+export function useRunner(ctx: AppletCtx, page: RunnerPage): Runner {
   const now = useRef(ctx);
   now.current = ctx;
-  const names = useRef(rows);
-  names.current = rows;
-  const [runner] = useState(() => makeRunner(() => now.current, (id) => names.current?.find((row) => row.id === id)?.name ?? "Workflow"));
-
-  const known = useRef<ReadonlySet<string>>(new Set());
-  useEffect(() => {
-    if (!rows) return;
-    const ids = new Set(rows.map((row) => row.id));
-    if (openId !== null && known.current.has(openId)) ids.add(openId);
-    for (const id of known.current) if (!ids.has(id)) runner.forget(id);
-    known.current = ids;
-    // It was deleted while no page was open.
-    for (const run of runner.waiting()) if (!ids.has(run.workflow)) runner.forget(run.workflow);
-  }, [runner, rows, openId]);
+  const latest = useRef(page);
+  latest.current = page;
+  const nameOf = (key: string) => {
+    const { workflow, saved } = readKey(key);
+    return latest.current.nameOf(workflow, saved);
+  };
+  const [runner] = useState(() => makeRunner(() => now.current, (key) => nameOf(key) ?? "Workflow", (run) => latest.current.onEnd?.(run)));
 
   // The names of the workflows are there by then, for what is said of them.
-  const hasRows = rows !== undefined;
+  const hasRows = page.isReady;
   useEffect(() => {
     if (!hasRows) return;
     const recall = async () => {
       if (document.visibilityState === "hidden") return;
-      await runner.recall((workflow) => names.current?.some((row) => row.id === workflow) ?? true);
+      await runner.recall((key) => nameOf(key) !== undefined);
     };
     const look = () => void recall().catch((error: unknown) => console.warn("[workflow] the waiting runs could not be read:", error));
     look();
@@ -114,4 +110,21 @@ export function useRunner(ctx: AppletCtx, rows: readonly { id: string; name: str
     };
   }, [runner]);
   return runner;
+}
+
+/**
+ * The run of a workflow that is deleted ends, wherever it was deleted. While it is still open (`openId`) one sees the
+ * run and can stop it, so there it stays until another one is opened.
+ */
+export function useForgetGone(runner: Runner, rows: readonly { id: string }[] | undefined, openId: string | null): void {
+  const known = useRef<ReadonlySet<string>>(new Set());
+  useEffect(() => {
+    if (!rows) return;
+    const ids = new Set(rows.map((row) => row.id));
+    if (openId !== null && known.current.has(openId)) ids.add(openId);
+    for (const id of known.current) if (!ids.has(id)) runner.forget(id);
+    known.current = ids;
+    // It was deleted while no page was open.
+    for (const run of runner.waiting()) if (!ids.has(readKey(run.workflow).workflow)) runner.forget(run.workflow);
+  }, [runner, rows, openId]);
 }

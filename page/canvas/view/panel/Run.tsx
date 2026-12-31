@@ -93,14 +93,26 @@ export function RunPanel({ editor, desk, onStep, onLine, onClose, isFull, onFull
         <button type="button" className="wf-head__button" title="Close the run" aria-label="Close the run" onClick={onClose}><Icon name="X" /></button>
       </div>
       <div className="wf-panel__body wf-panel__body--run">
-        {run.question?.to && <AgentAsked key={`${run.id} ${run.question.askedAt}`} run={run} desk={desk} agents={agents} />}
-        {run.question && !run.question.to && <Asked key={`${run.id} ${run.question.askedAt}`} question={run.question} onAnswer={(yes, askedAt) => desk.answer({ run: run.id, askedAt }, yes)} />}
-        {isBad && <Wrong run={run} script={script} part={part} isOwn={desk.isOwn(run)} onStep={onStep} onLine={onLine} get={program && onReady && isToGet(run.problem!) && <Get key={run.id} ways={program} isComing={run.problem!.code === "downloading"} endedAt={run.endedAt} onReady={onReady} />} />}
-        {about.length > 0 && <Section>{about.map((text) => <div key={text} className="wf-run-said">{text}</div>)}</Section>}
-        {run.result && <LastValue key={run.id} result={run.result} />}
-        {run.state !== "refused" && <Log key={`log ${run.id}`} run={run} />}
+        <RunBody run={run} desk={desk} agents={agents}>
+          {isBad && <Wrong run={run} script={script} part={part} isOwn={desk.isOwn(run)} onStep={onStep} onLine={onLine} get={program && onReady && isToGet(run.problem!) && <Get key={run.id} ways={program} isComing={run.problem!.code === "downloading"} endedAt={run.endedAt} onReady={onReady} />} />}
+          {about.length > 0 && <Section>{about.map((text) => <div key={text} className="wf-run-said">{text}</div>)}</Section>}
+        </RunBody>
       </div>
     </aside>
+  );
+}
+
+/** What a run asks, what came out of it and its log. `children` stand between: what else there is to say of it. */
+export function RunBody({ run, desk, agents = [], children }: { run: Run; /** For one that can still be answered. */ desk?: RunDesk; agents?: readonly string[]; children?: ReactNode }) {
+  const { question } = run;
+  return (
+    <>
+      {desk && question?.to && <AgentAsked key={`${run.id} ${question.askedAt}`} run={run} desk={desk} agents={agents} />}
+      {desk && question && !question.to && <Asked key={`${run.id} ${question.askedAt}`} question={question} onAnswer={(yes, askedAt) => desk.answer({ run: run.id, askedAt }, yes)} />}
+      {children}
+      {run.result && <LastValue key={run.id} result={run.result} />}
+      {run.state !== "refused" && <Log key={`log ${run.id}`} run={run} />}
+    </>
   );
 }
 

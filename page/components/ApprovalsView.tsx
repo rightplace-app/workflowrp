@@ -1,13 +1,13 @@
 import { Button } from "@rightplace/ui";
-import type { WorkflowRow } from "../api.js";
 import { Asked } from "../canvas/view/panel/Run.tsx";
 import type { Run } from "../lib/run/types.ts";
 import { APPROVALS, clockWords, NOTHING_WAITS, STOP } from "../lib/run/words.ts";
 
 /** Everything that waits for the person, from all workflows of this Applet: the oldest question first. */
-export function ApprovalsView({ waiting, rows, resourceId, onAnswer, onOpen, onStop }: {
+export function ApprovalsView({ waiting, nameOf, resourceId, onAnswer, onOpen, onStop }: {
   waiting: readonly Run[];
-  rows: readonly WorkflowRow[];
+  /** What the run is called. */
+  nameOf(workflow: string): string;
   resourceId?: string;
   onAnswer(workflow: string, asked: { run: string; askedAt: number }, yes: boolean): Promise<boolean>;
   /** Shows the workflow with its run. */
@@ -20,7 +20,7 @@ export function ApprovalsView({ waiting, rows, resourceId, onAnswer, onOpen, onS
       <h2 className="comp-workflow-approvals__title">{APPROVALS}</h2>
       {waiting.length === 0 && <p className="comp-workflow-approvals__none">{NOTHING_WAITS}</p>}
       {waiting.map((run) => {
-        const name = rows.find((row) => row.id === run.workflow)?.name ?? "Workflow";
+        const name = nameOf(run.workflow);
         return (
           <article key={run.id} className="comp-workflow-approvals__card" data-rp-id={run.id} data-rp-type="workflow.approval" data-rp-label={run.question!.text} data-rp-source={resourceId}>
             <div className="comp-workflow-approvals__head">

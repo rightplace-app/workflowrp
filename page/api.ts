@@ -1,3 +1,5 @@
+import type { Store } from "./lib/run/keeper.ts";
+import type { RunValue, SavedRun } from "./lib/saved-runs.ts";
 import type { ProgramState } from "./lib/run/program.ts";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 
@@ -51,6 +53,15 @@ export function api(ctx: AppletCtx) {
     askAgent: async (question: { id: string; agent: string; workflow: string; text: string; format: string; like?: unknown }) => (await call<{ state: "sent" | "unknown_agent" | "not_allowed" | "off" }>("askAgent", question)).state,
     answers: async (ids: string[]) => (await call<{ answers: Record<string, unknown> }>("listAnswers", { ids })).answers,
     dropQuestion: (id: string) => call("dropQuestion", { id }),
+    runs: async () => (await call<{ runs: SavedRun[] }>("listRuns")).runs,
+    saveRun: (run: { id?: string; name?: string; workflow?: string; values?: readonly RunValue[] }) => call<SavedRun>("saveRun", run),
+    deleteRun: (id: string) => call("deleteRun", { id }),
+    /** The database of this computer: the runs that wait, and what came of the saved ones. The backend knows each question it may be asked. */
+    kept: (): Store => ({
+      query: async <T>(sql: string, params: unknown[] = []) => (await call<{ rows: T[] }>("keptRuns", { sql, params })).rows,
+      execute: async (sql, params = []) => (await call<{ changed: number }>("keptRuns", { sql, params })).changed,
+      migrate: async () => undefined, // it does that itself
+    }),
     remove: (id: string) => call<{ deleted: true; id: string }>("delete", { id }),
   };
 }

@@ -2,7 +2,9 @@
 import { createElement } from "react";
 import { defineApplet } from "@rightplace/applet-sdk/v2";
 import App from "./App.js";
+import { RunWidget, WIDGET_PATH } from "./components/runs/RunWidget.js";
 import "./workflow.css";
+import "./components/runs/runs.css";
 
 export const { mount } = defineApplet({
   id: "@rightplace/workflow",
@@ -12,5 +14,5 @@ export const { mount } = defineApplet({
   events: [],
   resourceTypes: ["rightplace.workflow.collection"],
   render: ({ ctx, tabPath }) =>
-    tabPath === "settings" || tabPath === "agent" || tabPath === "automate" ? null : createElement(App, { ctx, address: tabPath }),
+    tabPath === "settings" || tabPath === "agent" || tabPath === "automate" ? null : createElement(tabPath?.split("?")[0] === WIDGET_PATH ? RunWidget : App, { ctx, address: tabPath }),
 });

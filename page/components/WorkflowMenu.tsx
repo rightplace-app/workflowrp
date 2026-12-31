@@ -6,13 +6,15 @@ import type { WorkflowRow } from "../api.js";
 import { Menu, type MenuState } from "../canvas/view/canvas/Menu.tsx";
 import type { MenuItem } from "../canvas/view/canvas/menu.ts";
 import { APPROVALS } from "../lib/run/words.ts";
+import type { RunRow } from "../lib/workflow-host-sidebar.js";
+import { StateIcon } from "./runs/RunOutcome.js";
 import { CANNOT_BE_READ, NOT_SAVED } from "../lib/workflow-host-sidebar.js";
 import type { Part } from "../lib/workflow-parts.js";
 
 const ICONS: Record<Part["kind"], LucideIcon> = { main: House, function: SquareFunction, event: Zap };
 
 /** The same menu inside the page, only where RightPlace has no left sidebar for it. The open workflow shows its parts. */
-export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, resourceId, approvals, onApprovals, isAgents, onAgents, onOpen, onNew, menuOf }: {
+export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, resourceId, approvals, onApprovals, runs, openRun, onRun, onNewRun, runMenuOf, isAgents, onAgents, onOpen, onNew, menuOf }: {
   rows: WorkflowRow[];
   openId: string | null;
   openPart: string;
@@ -24,6 +26,11 @@ export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, r
   resourceId?: string;
   approvals: { count: number; isOpen: boolean };
   onApprovals: () => void;
+  runs: readonly RunRow[];
+  openRun: string | null;
+  onRun: (id: string) => void;
+  onNewRun: () => void;
+  runMenuOf: (id: string) => SidebarHostMenuItem[];
   isAgents: boolean;
   onAgents: () => void;
   onOpen: (id: string, part?: string) => void;
@@ -33,9 +40,10 @@ export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, r
 }) {
   const [menu, setMenu] = useState<MenuState | null>(null);
   const [from, setFrom] = useState<HTMLElement | null>(null);
-  const openAt = (row: WorkflowRow, x: number, y: number, button: HTMLElement) => {
+  const openAt = (row: WorkflowRow, x: number, y: number, button: HTMLElement) => openItems(menuOf(row), x, y, button);
+  const openItems = (items: SidebarHostMenuItem[], x: number, y: number, button: HTMLElement) => {
     setFrom(button);
-    setMenu({ x, y, items: menuOf(row).map((item) => ({ ...item, label: item.label ?? "", onAction: item.onAction ?? (() => undefined) }) as MenuItem) });
+    setMenu({ x, y, items: items.map((item) => ({ ...item, label: item.label ?? "", onAction: item.onAction ?? (() => undefined) }) as MenuItem) });
   };
   const underPointer = (row: WorkflowRow) => (event: MouseEvent<HTMLElement>) => {
     event.preventDefault();
@@ -43,6 +51,18 @@ export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, r
   };
   return (
     <nav className="comp-workflow-menu" aria-label="Workflows">
+      <div className="comp-workflow-menu__head" style={{ height: "var(--toolbar-height)" }}>
+        <span>Runs</span>
+        <Button variant="ghost" size="icon" title="New run" aria-label="New run" onClick={onNewRun}><Plus /></Button>
+      </div>
+      {runs.map((run) => (
+        <div
+          key={run.id} className={`comp-workflow-menu__row${run.id === openRun ? " comp-workflow-menu__row--active" : ""}`} data-rp-id={run.id} data-rp-type="workflow.savedRun" data-rp-label={run.name} data-rp-source={resourceId}
+          onContextMenu={(event) => (event.preventDefault(), openItems(runMenuOf(run.id), event.clientX, event.clientY, event.currentTarget))}
+        >
+          <button type="button" className="comp-workflow-menu__open" aria-current={run.id === openRun} onClick={() => onRun(run.id)}><StateIcon state={run.state} /><span className="comp-workflow-menu__label">{run.name}</span></button>
+        </div>
+      ))}
       <div className="comp-workflow-menu__head" style={{ height: "var(--toolbar-height)" }}>
         <span>Workflows</span>
         <Button variant="ghost" size="icon" title="New workflow" aria-label="New workflow" onClick={onNew}><Plus /></Button>

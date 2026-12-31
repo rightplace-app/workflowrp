@@ -9,6 +9,7 @@
  *
  * Only the page can answer. There is no method for it, so that no agent can approve in the person's name.
  */
+import type { RunValue } from "../saved-runs.ts";
 import type { PastCall } from "./frames.ts";
 import type { LogLine } from "./log.ts";
 import type { LeftOut, Question } from "./types.ts";
@@ -23,7 +24,8 @@ export interface Waiting {
   past: PastCall[];
   open: Pick<PastCall, "mark" | "key" | "isPersons" | "clock">;
   /** What it began with, and the place it waits at. */
-  vars?: Record<string, unknown>;
+  values?: readonly RunValue[];
+  by?: "page" | "widget";
   at?: { line: number; step: string | null };
   question: Question;
   lines: readonly LogLine[];

@@ -20,6 +20,8 @@
 import type { Script } from "../../canvas/model/types.ts";
 import { bytesOf, lineOf, lineReader, pastLines, pieceOf, readFrame, runLine, TEXT_MAX_BYTES } from "./frames.ts";
 import type { Frame, PastCall, Place } from "./frames.ts";
+import { varsOf, withTitles } from "../saved-runs.ts";
+import type { RunValue } from "../saved-runs.ts";
 import { onceEach } from "./hearing.ts";
 import { createLog } from "./log.ts";
 import type { Log } from "./log.ts";
@@ -44,6 +46,8 @@ export interface RunnerOptions {
   keeper?: Keeper;
   /** Whether it is a person who answers an approval now. Rejects when it is an agent that presses the buttons of the page. */
   confirmPerson?(): Promise<unknown>;
+  /** Told once more for one that was given up and then heard of after all. */
+  onEnd?(run: Run): void;
   /** Brings questions to agents. It needs the keeper, too. */
   asker?: Asker;
   /** How long a workflow may run. */
@@ -93,7 +97,8 @@ export interface StartHow {
   /** The step to begin with, with what the last run had come to before it. */
   from?: string;
   /** What the script begins with. Left out, a run from the middle has the values of the last one. */
-  vars?: Record<string, unknown>;
+  values?: readonly RunValue[];
+  by?: "page" | "widget";
 }
 
 export const TIMEOUT_MS = 60_000;
@@ -170,7 +175,7 @@ const screen = (tell: () => void): void => {
 };
 const time: Clock = { now: () => Date.now(), after: (ms, run) => void setTimeout(run, ms) };
 
-export function createRunner({ call, listen, keeper, asker, confirmPerson, timeoutMs = TIMEOUT_MS, draw = screen, clock = time }: RunnerOptions): Runner {
+export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd, timeoutMs = TIMEOUT_MS, draw = screen, clock = time }: RunnerOptions): Runner {
   const listeners = new Set<() => void>();
   const byWorkflow = new Map<string, Live>();
   const byId = new Map<string, Live>();
@@ -224,6 +229,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
     if (state !== "waiting" && !isClosed) letGo(live);
     if (state !== "waiting" && asked?.to && !isClosed) takeBack(live.now.id, asked);
     change(live);
+    if (state !== "waiting") onEnd?.(live.shown);
   };
   /** The name of one question. It is no other one's, whatever is asked later. */
   const questionOf = (run: string, { askedAt, to }: Question): string => `${run}-${askedAt}${to?.turn ? `-${to.turn}` : ""}`;
@@ -280,7 +286,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
       change(live, false);
     } else if (frame.t === "call" && frame.name === "approve" && frame.mark !== null && keeper) {
       const [text, detail] = frame.args;
-      void ask(live, { mark: frame.mark, key: frame.key, isPersons: true, clock: frame.clock }, { text: String(text ?? ""), detail: String(detail ?? "") });
+      void ask(live, { mark: frame.mark, key: frame.key, isPersons: true, clock: frame.clock }, { text: withTitles(String(text ?? ""), live.now.values), detail: withTitles(String(detail ?? ""), live.now.values) });
     } else if (frame.t === "call" && frame.name === "ask" && frame.mark !== null && keeper && asker && typeof frame.args[1] === "string") {
       const [text, agent, format, like] = frame.args;
       void ask(live, { mark: frame.mark, key: frame.key, clock: frame.clock }, { text: String(text ?? ""), detail: "", to: { agent: agent as string, format: format as Asking["format"], like: like ?? null } });
@@ -427,7 +433,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
       if (live.now.state === "stopping") end(live, "stopped", {}, live.isSent);
       else end(live, "refused", problem(code, message), live.isSent);
     };
-    const line = runLine(live.leg, live.read.text, timeoutMs, live.seed, live.past.length, { vars: live.now.vars, ...(live.from ? { from: live.from } : {}) });
+    const line = runLine(live.leg, live.read.text, timeoutMs, live.seed, live.past.length, { ...(live.now.values ? { vars: varsOf(live.now.values) } : {}), ...(live.from ? { from: live.from } : {}) });
     const before = pastLines(live.leg, live.past);
     if ([line, ...before].some((one) => bytesOf(one) > TEXT_MAX_BYTES)) return refuse("too_long");
     if (live.person) {
@@ -590,8 +596,8 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
     lookWho();
     for (const listener of [...listeners]) listener();
   };
-  const liveOf = ({ id, workflow, script, leftOut, seed, past, open, question, startedAt, lines, hidden, vars, at }: Waiting): Live => {
-    const now: Live["now"] = { id, workflow, state: "waiting", script, leftOut, startedAt, endedAt: null, result: null, problem: null, question, at: at ?? null, ...(vars ? { vars } : {}) };
+  const liveOf = ({ id, workflow, script, leftOut, seed, past, open, question, startedAt, lines, hidden, values, by, at }: Waiting): Live => {
+    const now: Live["now"] = { id, workflow, state: "waiting", script, leftOut, startedAt, endedAt: null, result: null, problem: null, question, at: at ?? null, ...(values ? { values, by } : {}) };
     return { ...freshOf(now, { text: script }, createLog({ lines, hidden }), seed, past), open, isKept: true, askedAt: question.askedAt };
   };
 
@@ -705,14 +711,14 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
       const live = byWorkflow.get(workflow);
       return live !== undefined && isOver(live.now) && live.now.state !== "waiting" && live.isTraced && live.past.every((call) => call.key);
     },
-    start(workflow, script, leftOut = NOTHING_LEFT_OUT, { from, vars } = {}) {
+    start(workflow, script, leftOut = NOTHING_LEFT_OUT, { from, values: given, by } = {}) {
       const before = byWorkflow.get(workflow);
       if (isClosed || (before && (!isOver(before.now) || before.now.state === "waiting"))) return false;
       const place = from === undefined || !script.parts ? null : placeOf(script as Script, from);
       if (from !== undefined && (!place || !this.hasLast(workflow))) return false;
       if (before) drop(before);
-      const values = vars ?? (place ? before!.now.vars : undefined);
-      const now: Live["now"] = { id: `${page}-${++count}`, workflow, state: "starting", script: script.text, leftOut, startedAt: clock.now(), endedAt: null, result: null, problem: null, question: null, at: null, from: from ?? null, ...(values ? { vars: values } : {}) };
+      const values = given ?? (place ? before!.now.values : undefined);
+      const now: Live["now"] = { id: `${page}-${++count}`, workflow, state: "starting", script: script.text, leftOut, startedAt: clock.now(), endedAt: null, result: null, problem: null, question: null, at: null, from: from ?? null, ...(values ? { values, by } : {}) };
       const next = freshOf(now, script, createLog(), place ? before!.seed : randomHex(), place ? before!.past : []);
       next.from = place;
       // The steps may be others since the person approved. Whether a person begins it is asked at once, as for an answer.
@@ -758,8 +764,8 @@ const recordOf = ({ now, seed, past, open, log }: Live): Waiting => {
   const all = log.lines();
   let from = all.length;
   for (let length = 0; from > 0 && all.length - from < KEPT_LINES && (length += all[from - 1].text.length) <= KEPT_TEXT; ) from--;
-  const { id, workflow, script, leftOut, startedAt, vars, at } = now;
-  return { ...(vars ? { vars } : {}), ...(at ? { at } : {}), id, workflow, script, leftOut, startedAt, seed, past, open: open!, question: now.question!, lines: all.slice(from), hidden: log.hidden() + from };
+  const { id, workflow, script, leftOut, startedAt, values, by, at } = now;
+  return { ...(values ? { values, by } : {}), ...(at ? { at } : {}), id, workflow, script, leftOut, startedAt, seed, past, open: open!, question: now.question!, lines: all.slice(from), hidden: log.hidden() + from };
 };
 
 const pictureOf = ({ now, log, reached }: Live): Run => ({ ...now, ...(now.question?.to ? { reached } : {}), lines: log.lines(), hidden: log.hidden() });

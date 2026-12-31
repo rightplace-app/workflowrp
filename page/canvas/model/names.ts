@@ -130,6 +130,9 @@ export function missing(script: Script): Map<string, string[]> {
   return gone;
 }
 
+/** The names in what a step asks that nobody gives a value, as far as one can tell. They may be meant as they stand, so `missing` says nothing of them. */
+export const askedWithout = (script: Script, stepId: string): string[] => (flowOf(script).found.get(stepId) ?? []).filter((one) => one.by.length === 0).map((one) => one.read.name);
+
 /** The amber line: "$rate has no value here yet." */
 export function missingText(names: readonly string[]): string {
   const sent = names.filter((name) => SENT.test(name));

@@ -1,4 +1,5 @@
 /** What the page knows of a run. */
+import type { RunValue } from "../saved-runs.ts";
 import type { RunError } from "./frames.ts";
 import type { LogLine } from "./log.ts";
 import type { Result } from "./result.ts";
@@ -60,8 +61,9 @@ export interface Run {
   at?: { line: number; step: string | null } | null;
   /** It began with this step, and the steps before it kept what they had given. */
   from?: string | null;
-  /** The values it began with. */
-  vars?: Record<string, unknown>;
+  /** The values it began with, and where it was begun: only for a saved run. */
+  values?: readonly RunValue[];
+  by?: "page" | "widget";
   /** While it waits. */
   question?: Question | null;
   /** While it waits for an agent. */

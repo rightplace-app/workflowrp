@@ -30,16 +30,26 @@ const TEST_MS: u64 = 10 * 60_000;
 /// Of those that were answered, for the list on the page.
 const KEPT_QUESTIONS: u64 = 50;
 
-fn db(ctx: &Ctx, op: &str, sql: &str, params: Value) -> Result<Value, MethodError> {
-    Ok(ctx.op(op, json!({ "database": DATABASE, "sql": sql, "params": params }))?)
-}
-fn query(ctx: &Ctx, sql: &str, params: Value) -> Result<Vec<Value>, MethodError> {
-    Ok(db(ctx, "resourceDb.query", sql, params)?.as_array().cloned().unwrap_or_default())
+pub fn query_in(ctx: &Ctx, database: &str, sql: &str, params: Value) -> Result<Vec<Value>, MethodError> {
+    Ok(ctx.op("resourceDb.query", json!({ "database": database, "sql": sql, "params": params }))?.as_array().cloned().unwrap_or_default())
 }
 /// How many rows it changed.
-fn execute(ctx: &Ctx, sql: &str, params: Value) -> Result<u64, MethodError> {
-    let done = db(ctx, "resourceDb.execute", sql, params)?;
+pub fn execute_in(ctx: &Ctx, database: &str, sql: &str, params: Value) -> Result<u64, MethodError> {
+    let done = ctx.op("resourceDb.execute", json!({ "database": database, "sql": sql, "params": params }))?;
     Ok(done.as_u64().or_else(|| done["changes"].as_u64()).or_else(|| done["rowsAffected"].as_u64()).unwrap_or(0))
+}
+fn query(ctx: &Ctx, sql: &str, params: Value) -> Result<Vec<Value>, MethodError> {
+    query_in(ctx, DATABASE, sql, params)
+}
+fn execute(ctx: &Ctx, sql: &str, params: Value) -> Result<u64, MethodError> {
+    execute_in(ctx, DATABASE, sql, params)
+}
+/// The databases are those of the Resource the call names.
+pub fn require_resource(ctx: &Ctx, params: &Map<String, Value>) -> Result<(), MethodError> {
+    match ctx.resource_id.as_deref().or_else(|| params.get("resourceId").and_then(Value::as_str)).unwrap_or_default() {
+        "" => Err(fail("RESOURCE_REQUIRED", "name the Workflow Resource: --resource <id>")),
+        _ => Ok(()),
+    }
 }
 fn open(ctx: &Ctx) -> Result<(), MethodError> {
     if ctx.resource_id.as_deref().unwrap_or_default().is_empty() {
@@ -51,7 +61,7 @@ fn open(ctx: &Ctx) -> Result<(), MethodError> {
 }
 
 /// A person at the page. An agent that drives the page (`via: "ui"`) is none, and neither is a command line.
-fn person_only() -> Result<(), MethodError> {
+pub fn person_only() -> Result<(), MethodError> {
     match caller() {
         Some(caller) if caller.kind == "user" && caller.via == "page" => Ok(()),
         _ => Err(fail("PERSON_ONLY", "only a person does this, on the page of the workflows")),
@@ -60,7 +70,7 @@ fn person_only() -> Result<(), MethodError> {
 
 /// The page, whoever drives it: a person, or an agent that presses its buttons for them (`via: "ui"`). It sees who is
 /// there and can run a workflow, whose question then has to go out. Whom to let in stays the person's.
-fn page_only() -> Result<(), MethodError> {
+pub fn page_only() -> Result<(), MethodError> {
     match caller() {
         Some(caller) if caller.via == "ui" || (caller.kind == "user" && caller.via == "page") => Ok(()),
         _ => Err(fail("PAGE_ONLY", "only the page of the workflows does this")),

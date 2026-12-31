@@ -51,6 +51,8 @@ An example to try: `docs/examples/ask-then-approve.rp` asks an agent and shows i
 |---|---|
 | `backend/src/run.rs` | Five methods for the page: whether the program is here, start it, write to it, ask for it, end it. They are no tools for agents |
 | `page/lib/run/` | The runs of this page, without a screen: what is sent, what comes back, and every word about it (`words.ts`) |
+| `page/components/runs/` | The saved runs: the form, the page of one with its history, and the widget in the right panel (`RunWidget.tsx`) |
+| `page/lib/saved-runs.ts`, `page/lib/run/history.ts`, `backend/src/saved.rs` | What a saved run is, what came of it on this computer, and where both are kept |
 | `page/canvas/view/panel/Run.tsx` | The run in the place of the panel: its state, the error, the last value, the log |
 
 The page hears the program over an event that every page of the Applet gets. RightPlace never takes a listener away, so a
@@ -67,6 +69,11 @@ yet". The program knows no `@disabled` either: such a step runs, and its card sa
 script that the editor can not read does not run at all, for the program would leave out what it can not read and call
 the rest done. A run may take 60 seconds, a script about 60,000 bytes. The last run of each workflow is kept until the page is
 closed, and is written nowhere, except for one that waits.
+
+A saved run is a workflow with values that are set at the top when it begins; the workflow stays as it is. Each is a file
+(`runs/<id>.json` in the folder of the Resource), so it is on every computer the workflows are on. Its history (the last 100
+runs with their logs) is only on the computer it ran on. The widget "Workflow runs" shows the saved runs of one Workflow Resource, starts
+them and takes the answers to their questions.
 
 A step that asks a person (`approve`) ends the run in the program. What it had so far goes into a database of this computer
 that is never synchronized (`page/lib/run/keeper.ts`), and the question stands in Approvals, in the panel of the run and in

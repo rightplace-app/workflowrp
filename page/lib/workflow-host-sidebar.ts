@@ -3,6 +3,7 @@
 // Pure builder: the page owns the state, RightPlace draws the rows.
 import type { SidebarItem, SidebarModel } from "@rightplace/applet-sdk/v2";
 import type { WorkflowRow } from "../api.js";
+import type { RunState } from "./run/types.ts";
 import { APPROVALS } from "./run/words.ts";
 import { workflowContext, type Place } from "./copy-context.js";
 import type { Part } from "./workflow-parts.js";
@@ -11,8 +12,13 @@ export const LIST_BLOCK = "workflows";
 export const NEW_WORKFLOW = "newWorkflow";
 export const APPROVALS_BLOCK = "approvals";
 export const APPROVALS_ROW = "approvals";
+export const RUNS_BLOCK = "runs";
+export const NEW_RUN = "newRun";
 export const AGENTS_ROW = "agents";
 const LOADING_ROWS = 4;
+
+/** A saved run as its row shows it. */
+export interface RunRow { id: string; name: string; state: RunState | null; isMissing: boolean }
 
 export interface SidebarInput {
   /** `undefined` until the first read has ended. */
@@ -30,6 +36,8 @@ export interface SidebarInput {
   place: Place;
   /** How many runs wait for the person, and whether their list is shown. */
   approvals: { count: number; isOpen: boolean };
+  /** The saved runs, and which one is shown. `undefined` until they are read. */
+  runs: { all: readonly RunRow[] | undefined; openId: string | null; isOpen: boolean };
   /** Agents that wait to be connected, and whether their list is shown. */
   agents: { waiting: number; isOpen: boolean };
   /** `capabilities.sidebarFeatures` of the host. */
@@ -57,9 +65,18 @@ const signOf = (id: string, broken: ReadonlySet<string>, unsaved: ReadonlySet<st
   return badges.length > 0 ? { badges } : {};
 };
 
+/** Only what one has to look at: that it went well needs no sign. */
+const signOfRun = (state: RunState | null, isMissing: boolean): Pick<SidebarItem, "badges"> => {
+  const sign = isMissing ? { icon: "TriangleAlert", tone: "amber" as const, title: "Its workflow was deleted" }
+    : state === "failed" || state === "refused" ? { icon: "CircleX", tone: "red" as const, title: "The last run failed" }
+    : state === "waiting" ? { icon: "UserCheck", tone: "amber" as const, title: "Waiting for an answer" }
+    : state === "running" || state === "starting" || state === "stopping" ? { icon: "LoaderCircle", tone: "blue" as const, title: "Running" } : null;
+  return sign ? { badges: [sign] } : {};
+};
+
 const PART_ICONS: Record<Part["kind"], string> = { main: "House", function: "SquareFunction", event: "Zap" };
 
-export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, parts, broken, unsaved, expanded, place, approvals, agents, features }: SidebarInput): SidebarModel {
+export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, parts, broken, unsaved, expanded, place, approvals, agents, runs, features }: SidebarInput): SidebarModel {
   const toolbar: SidebarModel["toolbar"] = { items: [{ type: "button", id: NEW_WORKFLOW, icon: "Plus", label: "New workflow" }] };
   if (!rows) {
     if (failed) return { toolbar, body: [{ type: "empty", id: "failed", text: "The workflows could not be read." }] };
@@ -77,6 +94,15 @@ export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, part
     toolbar,
     body: [
       {
+        type: "section" as const, id: "runsSection", label: "Runs", emptyText: runs.all ? "A workflow with its values, ready to run" : "", ...(!runs.all && features.includes("sectionLoading") ? { loading: true } : {}),
+        actions: [{ type: "button" as const, id: NEW_RUN, icon: "Plus", label: "New run" }],
+        content: {
+          type: "list" as const, id: RUNS_BLOCK, selected: runs.isOpen && runs.openId ? [runs.openId] : [],
+          items: (runs.all ?? []).map(({ id, name, state, isMissing }) => ({ id, label: name, icon: "Play", ...signOfRun(state, isMissing) })),
+        },
+      },
+      ...(features.includes("blockDivider") ? [{ type: "divider" as const, id: "afterRuns" }] : []),
+      {
         type: "list" as const,
         id: APPROVALS_BLOCK,
         selected: approvals.isOpen ? [APPROVALS_ROW] : agents.isOpen ? [AGENTS_ROW] : [],
@@ -88,7 +114,7 @@ export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, part
         type: "tree",
         id: LIST_BLOCK,
         multiSelect: false,
-        selected: openId && !approvals.isOpen && !agents.isOpen ? [expanded.has(openId) && parts[openId] ? rowId(openId, openPart) : openId] : [],
+        selected: openId && !approvals.isOpen && !agents.isOpen && !runs.isOpen ? [expanded.has(openId) && parts[openId] ? rowId(openId, openPart) : openId] : [],
         expanded: rows.filter((row) => expanded.has(row.id)).map((row) => row.id),
         items: rows.map((row) => ({
           id: row.id,

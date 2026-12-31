@@ -1,0 +1,79 @@
+// The saved runs of a Resource, what came of each last, and how one is started. The page and the widget use it alike.
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { Api } from "../../api.js";
+import { readScript } from "../../canvas/model/read.ts";
+import type { Script } from "../../canvas/model/types.ts";
+import { createHistory, type History, type Past } from "../../lib/run/history.ts";
+import type { Runner } from "../../lib/run/runner.ts";
+import type { Run } from "../../lib/run/types.ts";
+import type { Resources } from "./use-resources.js";
+import { runKey, titled, type RunValue, type SavedRun } from "../../lib/saved-runs.ts";
+
+/** Another window, an agent or another computer may have written since. */
+const LOOK_MS = 15_000;
+
+export interface Runs {
+  /** `undefined` until they are read, the newest first. */
+  all: readonly SavedRun[] | undefined;
+  last: ReadonlyMap<string, Past>;
+  history: History;
+  /** Goes up when a run came to its end here. */
+  ended: number;
+  error: unknown;
+  again(): Promise<void>;
+  /** For the runner: a run is over. */
+  onEnd(run: Run): void;
+}
+
+export function useRuns(methods: Api): Runs {
+  const history = useMemo(() => createHistory(methods.kept()), [methods]);
+  const [all, setAll] = useState<readonly SavedRun[] | undefined>(undefined);
+  const [last, setLast] = useState<ReadonlyMap<string, Past>>(new Map());
+  const [ended, setEnded] = useState(0);
+  const [error, setError] = useState<unknown>(null);
+  const was = useRef("");
+  const again = useCallback(async () => {
+    try {
+      const [runs, newest] = await Promise.all([methods.runs(), history.last()]);
+      const text = JSON.stringify([runs, [...newest.values()].map((one) => one.id)]);
+      setError(null);
+      if (text === was.current) return;
+      was.current = text;
+      setAll(runs);
+      setLast(newest);
+    } catch (failed) {
+      setError(failed);
+    }
+  }, [methods, history]);
+  useEffect(() => {
+    const look = () => void (document.visibilityState === "hidden" || again());
+    look();
+    const timer = setInterval(look, LOOK_MS);
+    window.addEventListener("focus", look);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", look);
+    };
+  }, [again]);
+  const onEnd = useCallback((run: Run) => {
+    void history.add(run).catch((failed: unknown) => console.warn("[workflow] the run was not kept:", failed)).then(async () => {
+      await again();
+      setEnded((count) => count + 1);
+    });
+  }, [history, again]);
+  return { all, last, history, ended, error, again, onEnd };
+}
+
+export const CANNOT_BE_READ = "The script of the workflow cannot be read. Open the workflow and repair it first.";
+
+export async function readWorkflow(methods: Api, id: string): Promise<Script> {
+  const script = readScript((await methods.get(id)).script);
+  if (script.problems.some((problem) => problem.locks)) throw new Error(CANNOT_BE_READ);
+  return script;
+}
+
+/** Runs it with the script as it is now. */
+export async function startRun(methods: Api, runner: Runner, run: Pick<SavedRun, "id" | "workflow">, values: readonly RunValue[], resources: Resources, by: "page" | "widget"): Promise<void> {
+  const script = await readWorkflow(methods, run.workflow);
+  runner.start(runKey(run.workflow, run.id), script, undefined, { values: titled(values, (id) => (resources.all ? resources.nameOf(id) : null)), by });
+}

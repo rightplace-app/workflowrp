@@ -10,14 +10,14 @@ use std::rc::Rc;
 
 const DIR: &str = "rightplace/workflows/test";
 
-fn ctx() -> Ctx {
+pub fn ctx() -> Ctx {
     Ctx { applet_id: APPLET_ID.to_owned(), resource_id: Some("R1".to_owned()) }
 }
 
-type Files = Rc<RefCell<BTreeMap<String, String>>>;
+pub type Files = Rc<RefCell<BTreeMap<String, String>>>;
 
 /// A project folder in memory. Every path the methods touch is recorded.
-fn project(folder: &str) -> (Files, Rc<RefCell<Vec<String>>>) {
+pub fn project(folder: &str) -> (Files, Rc<RefCell<Vec<String>>>) {
     let files: Files = Rc::new(RefCell::new(BTreeMap::new()));
     let touched = Rc::new(RefCell::new(Vec::new()));
     let (fs, seen, folder) = (files.clone(), touched.clone(), folder.to_owned());
@@ -46,7 +46,7 @@ fn project(folder: &str) -> (Files, Rc<RefCell<Vec<String>>>) {
                 Ok(Value::Array(names.into_iter().map(|name| json!({ "name": name, "type": "directory", "size": 0 })).collect()))
             }
             "project.delete" => {
-                fs.retain(|key, _| !key.starts_with(&under));
+                fs.retain(|key, _| *key != path && !key.starts_with(&under));
                 Ok(Value::Null)
             }
             other => Err(("UNEXPECTED".to_owned(), other.to_owned())),
@@ -55,12 +55,12 @@ fn project(folder: &str) -> (Files, Rc<RefCell<Vec<String>>>) {
     (files, touched)
 }
 
-fn at(now: u64, ids: &[&str]) {
+pub fn at(now: u64, ids: &[&str]) {
     TEST_NOW.with(|n| n.set(now));
     TEST_IDS.with(|list| *list.borrow_mut() = ids.iter().map(|id| (*id).to_owned()).collect());
 }
 
-fn code(result: R) -> String {
+pub fn code(result: R) -> String {
     result.expect_err("expected a failure").code.unwrap_or_default()
 }
 
