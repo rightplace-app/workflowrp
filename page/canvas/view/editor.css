@@ -11,7 +11,8 @@
   display: grid; grid-template-rows: var(--toolbar-height) minmax(0, 1fr); width: 100%; height: 100%; min-width: 0; min-height: 0;
   background: var(--background); color: var(--foreground); line-height: 18px;
 }
-.wf-editor button { cursor: default; color: inherit; font: inherit; }
+/* Not the buttons of RightPlace (`Button`): with this colour their words are as dark as their ground. `:where` keeps the rule as weak as it was. */
+.wf-editor button:where(:not([data-slot="button"])) { cursor: default; color: inherit; font: inherit; }
 .wf-editor :is(.wf-head, .wf-list, .wf-note, .wf-problem, .wf-begin) button:focus-visible { outline: 2px solid var(--ring); outline-offset: -1px; }
 .wf-link { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--wf-line-soft); border-radius: 3px; white-space: nowrap; }
 .wf-link:hover { text-decoration-color: currentColor; }
