@@ -14,7 +14,7 @@ import type { Result } from "../../../lib/run/result.ts";
 import { isOver } from "../../../lib/run/types.ts";
 import type { Question, Run, RunState } from "../../../lib/run/types.ts";
 import {
-  APPROVE, ASK_OTHER, BESIDE, CHANGED, CUT_LINE, CUT_RESULT, FULL, GO_TO_STEP, hiddenWords, isToGet, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, reachedWords, REFUSE, resultWords, RUN, stateWords, WHAT_FOLLOWS,
+  APPROVE, ASK_OTHER, BESIDE, CHANGED, CUT_LINE, CUT_RESULT, fromWords, FULL, GO_TO_STEP, hiddenWords, isToGet, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, reachedWords, REFUSE, resultWords, RUN, stateWords, WHAT_FOLLOWS,
 } from "../../../lib/run/words.ts";
 import { inPart, numbersOf } from "../../model/names.ts";
 import type { Script } from "../../model/types.ts";
@@ -80,7 +80,8 @@ export function RunPanel({ editor, desk, onStep, onLine, onClose, isFull, onFull
     onFull(false);
   };
   const isBad = run.problem !== null;
-  const about = [leftOutWords(run.leftOut), hasChanged(run, script) ? CHANGED : ""].filter(Boolean);
+  const began = run.from && !hasChanged(run, script) ? numbersOf(script).get(run.from) : undefined;
+  const about = [began === undefined ? "" : fromWords(String(began)), leftOutWords(run.leftOut), hasChanged(run, script) ? CHANGED : ""].filter(Boolean);
   return (
     <aside ref={root} className={isFull ? "wf-panel wf-panel--full" : "wf-panel"} aria-label={RUN} tabIndex={-1} onKeyDown={onKeyDown} {...focus}>
       <div className="wf-panel__head">

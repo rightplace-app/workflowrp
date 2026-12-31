@@ -126,7 +126,7 @@ test("a run: listen, start, send, and what comes back", async () => {
   // The first line only asks whether the page hears the program.
   assert.deepEqual(order, ["listening", "startRunner", "sendToRunner", "sendToRunner"]);
   const [run] = w.runs();
-  assert.deepEqual(w.sent, [{ t: "run", run: run.run, script: "log 1\n5", timeoutMs: 60_000 }]);
+  assert.deepEqual(w.sent, [{ t: "run", run: run.run, script: "log 1\n5", timeoutMs: 60_000, trace: true }]);
   assert.equal(page.get("w")!.state, "running");
   w.say(log(run.run, "1"));
   await w.pass(2_100);

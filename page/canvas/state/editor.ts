@@ -132,6 +132,8 @@ export interface CanvasEditor extends
   setSection(id: string, text: string): boolean;
 
   setPanel(open: boolean): void;
+  /** While it runs nothing can be changed here. */
+  setRunning(running: boolean): void;
   setList(open: boolean): void;
   /** Marks every step that makes or reads a name; `null` for none. */
   find(name: string | null): void;
@@ -362,6 +364,7 @@ export function createEditor(options: EditorOptions): CanvasEditor {
       if (!open) typing.depart();
       core.setPanel(open);
     }),
+    setRunning: one((running: boolean) => void (core.state().running !== running && core.set({ running }))),
     setList: one((open: boolean) => core.set({ list: open })),
     find: one((name: string | null) => core.set({ finding: name })),
     say: one((text: string) => core.say(text)),

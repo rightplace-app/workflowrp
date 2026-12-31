@@ -15,6 +15,7 @@ import { flushSync } from "react-dom";
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { FocusEvent, KeyboardEvent, MouseEvent, PointerEvent, ReactNode, Ref } from "react";
 import type { CanvasView } from "../../lib/canvas-views.ts";
+import type { RunDesk } from "../../lib/run/desk.ts";
 import type { RunMarks } from "../../lib/run/marks.ts";
 import { boxesIn, fixesOf, layoutPart, measureInPage, watchFont } from "../layout/layout.ts";
 import { shortArea, shortWords } from "../layout/far-short.ts";
@@ -55,6 +56,7 @@ import type { MenuState } from "./canvas/Menu.tsx";
 import { canvasMenu, nameMenu, putMenu, stepMenu, wayMenu } from "./canvas/menu.ts";
 import type { MenuDesk, Offers } from "./canvas/menu.ts";
 import { Over, Under } from "./canvas/Over.tsx";
+import { Running } from "./canvas/Running.tsx";
 import { areaOf, firstValue, placeBeside } from "./canvas/places.ts";
 import { isField, isOwn, stepAt, valueAt, wayAt } from "./canvas/press.ts";
 import { SetCard } from "./canvas/SetCard.tsx";
@@ -91,6 +93,8 @@ export interface CanvasProps {
   onCode?(line: number): void;
   /** Where the last run went wrong. Not the run itself: that changes with every line of its log. */
   runMarks?: RunMarks | null;
+  /** The runs of this workflow: the canvas shows where one is. */
+  run?: RunDesk;
   /** Lets the rest of the editor do what needs the canvas. */
   controls?: Ref<CanvasControls>;
   /** What was done here and is no change of the editor, in words for those who do not see it. */
@@ -111,7 +115,7 @@ const NOTE = 64;
 /** The window of the canvas on the page. */
 interface Window extends Size { left: number }
 
-export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMarks = null, controls, onTold, offers, hits: found }: CanvasProps) {
+export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMarks = null, run: runDesk, controls, onTold, offers, hits: found }: CanvasProps) {
   const script = useEditorValue(editor, (state) => state.script);
   const partId = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
@@ -710,9 +714,10 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
   }, [isWriting]);
 
   const several = lit.length > 1 && boxed === null;
-  const canAdd = !locked && !several && boxed === null;
+  const isRunning = useEditorValue(editor, (state) => state.running);
+  const canAdd = !locked && !isRunning && !several && boxed === null;
   const isLit = (id: string) => (boxed ?? lit).includes(id);
-  const isOnly = (id: string) => !several && !locked && !dragging && chosen[0] === id;
+  const isOnly = (id: string) => !several && !locked && !isRunning && !dragging && chosen[0] === id;
   const signs = useSigns(editor);
   const lineOf = useMemo(() => new Map(shown?.lines.flatMap((line) => (line.gap === null ? [] : [[layout!.gaps[line.gap], line.arrow] as const]))), [shown, layout]);
   const active = far ? (cursor === null ? undefined : itemId(cursor)) : cursor !== null && shown?.boxes.some((box) => box.id === cursor || (box.kind === "set" && box.rows.some((row) => row.id === cursor))) ? itemId(cursor) : undefined;
@@ -809,6 +814,11 @@ export function Canvas({ editor, ctx: given, view, onView, under, onCode, runMar
             <div className="wf-canvas__pan">
               {dragging && <DropBar drag={drag} ctx={ctx} camera={camera} />}
             </div>
+            {runDesk && (
+              <div className="wf-canvas__pan">
+                <Running run={runDesk} layout={layout} script={script} camera={camera} seenAt={seenAt} onSight={(area) => !isWriting && !dragging && size && look(bringIn(camera.get(), area, size, paperOf(layout)))} />
+              </div>
+            )}
             {isShort && wrongPlace && <div className="wf-canvas__flat"><ShortWrong {...wrongPlace} camera={camera} /></div>}
           </DeskContext>
         )}

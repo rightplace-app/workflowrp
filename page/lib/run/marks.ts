@@ -4,6 +4,7 @@
  */
 import { findStep, placeOfStep } from "../../canvas/model/read.ts";
 import type { Script } from "../../canvas/model/types.ts";
+import { isOver } from "./types.ts";
 import type { Run } from "./types.ts";
 import { stepAt } from "./where.ts";
 import { problemWords } from "./words.ts";
@@ -40,10 +41,31 @@ export function failedStep(run: Run, script: Script, isOwn: boolean): string | n
 export function marksOf(run: Run | null, script: Script): RunMarks | null {
   if (!run?.problem || run.problem.line < 1 || hasChanged(run, script)) return null;
   const step = failedStep(run, script, false);
+  return { step, around: aroundOf(script, step), line: run.problem.line, words: problemWords(run.problem).text };
+}
+
+/** Where the run is now. */
+export interface RunPlace {
+  step: string | null;
+  around: ReadonlySet<string>;
+  line: number;
+  /** It waits there for an answer, and does not work. */
+  isWaiting: boolean;
+}
+
+/** `null` when nothing runs, and when the script is another one by now: nobody can say where in it the run is. */
+export function placeIn(run: Run | null, script: Script): RunPlace | null {
+  if (!run?.at || hasChanged(run, script) || (isOver(run) && run.state !== "waiting")) return null;
+  const { line, step } = run.at;
+  const known = step !== null && findStep(script, step) ? step : stepAt(script, line, 0);
+  return { step: known, around: aroundOf(script, known), line, isWaiting: run.state === "waiting" };
+}
+
+function aroundOf(script: Script, step: string | null): ReadonlySet<string> {
   const around = new Set<string>();
   for (let place = step === null ? null : placeOfStep(script, step); place?.up; place = placeOfStep(script, place.up.id)) {
     around.add(place.list.id);
     around.add(place.up.id);
   }
-  return { step, around, line: run.problem.line, words: problemWords(run.problem).text };
+  return around;
 }

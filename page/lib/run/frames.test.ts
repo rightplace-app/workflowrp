@@ -65,8 +65,10 @@ test("a return in the main steps is the end of the workflow and no error, unless
 });
 
 test("calls, errors and refused lines", () => {
-  assert.deepEqual(readFrame('{"t":"call","run":"a-1","call":7,"name":"file.read","args":["a.txt"]}', mine), { t: "call", run: "a-1", call: 7, name: "file.read", args: ["a.txt"], mark: null, clock: [] });
-  assert.deepEqual(readFrame('{"t":"call","run":"a-1","call":8,"name":"approve","args":["Go?",null],"mark":"00ff","clock":[5]}', mine), { t: "call", run: "a-1", call: 8, name: "approve", args: ["Go?", null], mark: "00ff", clock: [5] });
+  assert.deepEqual(readFrame('{"t":"call","run":"a-1","call":7,"name":"file.read","args":["a.txt"]}', mine), { t: "call", run: "a-1", call: 7, name: "file.read", args: ["a.txt"], mark: null, key: "", clock: [] });
+  assert.deepEqual(readFrame('{"t":"call","run":"a-1","call":8,"name":"approve","args":["Go?",null],"mark":"00ff","key":"0aff","clock":[5]}', mine), { t: "call", run: "a-1", call: 8, name: "approve", args: ["Go?", null], mark: "00ff", key: "0aff", clock: [5] });
+  assert.deepEqual(readFrame('{"t":"at","run":"a-1","line":7,"column":3}', mine), { t: "at", run: "a-1", line: 7, column: 3 });
+  assert.deepEqual(readFrame('{"t":"from","run":"a-1","calls":[{"mark":"00ff","clock":[5]}]}', mine), { t: "from", run: "a-1", calls: [{ mark: "00ff", clock: [5] }] });
   assert.deepEqual(readFrame('{"t":"done","run":"a-1","err":{"code":"script_error","message":"Division by zero","line":2,"column":3}}', mine), {
     t: "done", run: "a-1", error: { code: "script_error", message: "Division by zero", line: 2, column: 3 },
   });
@@ -76,7 +78,7 @@ test("calls, errors and refused lines", () => {
 
 test("the line of a run: line feeds stay in it, and half a character does not", () => {
   const line = runLine("a-1", 'log "é"\nlog 2\r\n', 60_000, "00");
-  assert.equal(line, '{"t":"run","run":"a-1","script":"log \\"é\\"\\nlog 2\\r\\n","timeoutMs":60000,"seed":"00"}\n');
+  assert.equal(line, '{"t":"run","run":"a-1","script":"log \\"é\\"\\nlog 2\\r\\n","timeoutMs":60000,"seed":"00","trace":true}\n');
   assert.equal(bytesOf(line), line.length + 1);
   assert.equal(JSON.parse(runLine("a-1", 'log "\ud83d 😀"', 1, "00")).script, 'log "\ufffd 😀"');
 });

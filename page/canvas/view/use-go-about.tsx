@@ -183,7 +183,7 @@ export function useGoAbout(desk: GoAboutDesk) {
     return true;
   };
 
-  const act = (key: Exclude<EditorKeyId, "run" | "stop">, target: Element): void => {
+  const act = (key: Exclude<EditorKeyId, "run" | "runFrom" | "stop">, target: Element): void => {
     switch (key) {
       case "find": return onList(), onSeek();
       case "code": return showCode();
@@ -201,7 +201,7 @@ export function useGoAbout(desk: GoAboutDesk) {
   const onKey = (event: KeyboardEvent): boolean => {
     const key = editorKeyOf(event);
     const target = event.target as Element;
-    if (key === null || key === "run" || key === "stop") return false;
+    if (key === null || key === "run" || key === "runFrom" || key === "stop") return false;
     if ((key === "keys" || key === "out") && isField(target)) return false;
     // In the code these belong to the code: it finds, deletes a line and goes to a definition with them.
     if ((key === "find" || key === "everything" || key === "made" || key === "used") && target.closest(".wf-code")) return false;

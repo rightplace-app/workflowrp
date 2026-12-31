@@ -119,6 +119,9 @@ export interface Core {
 /** A script that could be read. `until`: when it stopped being the one that is there. `others`: somebody else has changed the script since, and that would go, too. */
 export interface LastGood { text: string; until: number; others: boolean }
 
+/** What the footer says to somebody who wants to change something meanwhile. */
+export const IS_RUNNING = "The workflow is running. Stop it to change it";
+
 /** So long after another one took its place a script may still come back from the disk. */
 const LATE = 10_000;
 
@@ -140,7 +143,7 @@ export function createCore(options: CoreOptions): Core {
   const begin = first.parts.find((part) => part.id === options.part) ?? first.parts.find((part) => part.kind !== "main" && part.name === options.part) ?? first.parts[0];
   let state: EditorState = {
     script: first, part: begin.id, chosen: [], cursor: null, boxed: null, back: null, folds: new Set(), typing: null, unsaved: [], unfinished: [], adding: null, begun: [], finding: null, notice: null, elsewhere: null,
-    undo: null, redo: null, panel: options.panel ?? false, list: options.list ?? false,
+    undo: null, redo: null, panel: options.panel ?? false, list: options.list ?? false, running: false,
   };
 
   /* ------------------------------------------------- telling the page */
@@ -330,9 +333,14 @@ export function createCore(options: CoreOptions): Core {
     return lost.length === 0 ? "" : `. ${lostWords(lost.map((one) => one.text))}`;
   };
 
+  const isRunning = (): boolean => {
+    if (state.running) say(IS_RUNNING);
+    return state.running;
+  };
   const lockOf = (script: Script): string | null => script.problems.find((problem) => problem.locks)?.text ?? null;
   const readable = (): Script | null => good?.script ?? (lockOf(state.script) === null ? state.script : null);
   const isLocked = (): boolean => {
+    if (isRunning()) return true;
     const lock = lockOf(state.script);
     if (lock !== null) say(`This has to be repaired in the code first: ${lock}`);
     return lock !== null;
@@ -459,6 +467,7 @@ export function createCore(options: CoreOptions): Core {
   };
 
   const undo = (sure = false): boolean => {
+    if (isRunning()) return false;
     const step = back(history);
     if (!step) return false;
     const { entry } = step;
@@ -476,6 +485,7 @@ export function createCore(options: CoreOptions): Core {
   };
 
   const redo = (): boolean => {
+    if (isRunning()) return false;
     const step = on(history);
     if (!step) return false;
     history = step.history;

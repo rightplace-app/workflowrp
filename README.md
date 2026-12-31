@@ -40,6 +40,11 @@ installed there. A RightPlace without that page asks in a window of its own afte
 The step list and the panel can be pulled wider at their edges, with RightPlace's own handle (`page/canvas/view/Edge.tsx`).
 The run can also fill the whole place of the editor, and Escape brings it back.
 
+While it runs, the step it is at has a blue line around it on the canvas, and is marked in the step list and in the code
+(dashed while it waits for an answer). Nothing can be changed until it is over or waits. "Run from here" (⌘⇧↩, the header, the
+menu of a step) begins with the chosen step: the steps before it are gone through once more in silence, with the answers of
+the last run, so nothing is asked, logged or waited for again. It needs RobinPath 0.3.0 or later; with an older one it stays away.
+
 An example to try: `docs/examples/ask-then-approve.rp` asks an agent and shows its answer in an approval.
 
 | Where | What |

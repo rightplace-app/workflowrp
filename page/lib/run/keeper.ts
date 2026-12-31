@@ -21,7 +21,10 @@ export interface Waiting {
   startedAt: number;
   seed: string;
   past: PastCall[];
-  open: Pick<PastCall, "mark" | "clock">;
+  open: Pick<PastCall, "mark" | "key" | "clock">;
+  /** What it began with, and the place it waits at. */
+  vars?: Record<string, unknown>;
+  at?: { line: number; step: string | null };
   question: Question;
   lines: readonly LogLine[];
   hidden: number;

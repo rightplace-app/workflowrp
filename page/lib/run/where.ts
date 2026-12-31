@@ -1,5 +1,5 @@
-/** Brings the place of an error to its step, with the script as it was read when the run began. */
-import { walk } from "../../canvas/model/read.ts";
+/** Brings a place to its step, and a step to its place, with the script as it was read when the run began. */
+import { findStep, walk } from "../../canvas/model/read.ts";
 import type { Script, Step } from "../../canvas/model/types.ts";
 
 const bytes = (letter: string): number => {
@@ -41,4 +41,13 @@ export function stepAt(script: Script, line: number, column: number): string | n
     if ([step.text, ...step.marks.map((mark) => mark.span)].some(({ from, to }) => from <= at && at <= to)) found = step;
   });
   return (found as Step | null)?.id ?? null;
+}
+
+/** Where the step begins for the program, as it counts: the other way round than `stepAt`. */
+export function placeOf(script: Script, id: string): { line: number; column: number } | null {
+  const step = findStep(script, id);
+  if (!step) return null;
+  const from = Math.min(step.text.from, ...step.marks.map((mark) => mark.span.from));
+  const before = script.text.slice(0, from).split("\n");
+  return { line: before.length, column: 1 + [...before[before.length - 1]].reduce((sum, letter) => sum + bytes(letter), 0) };
 }

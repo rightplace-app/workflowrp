@@ -9,9 +9,13 @@ import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useRef, useSta
 import type { KeyboardEvent } from "react";
 import type { CodeView } from "../../vendor/robinpath-react/entry.js";
 import { codeTheme } from "../../lib/robinpath-theme.js";
+import type { RunDesk } from "../../lib/run/desk.ts";
 import type { RunMarks } from "../../lib/run/marks.ts";
 import type { MissingEnd } from "../model/edit.ts";
 import { findStep } from "../model/read.ts";
+import type { Script } from "../model/types.ts";
+import { IS_RUNNING } from "../state/core.ts";
+import { LASTS_MS, useRunPlace } from "./use-run.ts";
 import type { CanvasEditor } from "../state/editor.ts";
 import { between } from "../state/history.ts";
 import { useEditorValue } from "../state/use-editor.ts";
@@ -34,6 +38,7 @@ export interface CodePaneProps {
   missing: MissingEnd | null;
   /** Where the last run went wrong. */
   runMarks?: RunMarks | null;
+  run?: RunDesk;
   /** Somebody has just changed over to the code: when nothing else has the keys, it gets them. */
   isAsked: boolean;
   /** A line to go to; `onThere` says that the cursor is in it. */
@@ -46,7 +51,7 @@ export interface CodePaneProps {
 const TELL_AFTER_MS = 200;
 const THEME = "wf-code";
 
-export function CodePane({ editor, missing, runMarks = null, isAsked, goTo, onThere, onCursor }: CodePaneProps) {
+export function CodePane({ editor, missing, runMarks = null, run, isAsked, goTo, onThere, onCursor }: CodePaneProps) {
   const script = useEditorValue(editor, (state) => state.script);
   const part = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
@@ -172,6 +177,8 @@ export function CodePane({ editor, missing, runMarks = null, isAsked, goTo, onTh
         const at = view.getPosition();
         const stays = at && spotAfter(shown.current, script, { line: at.lineNumber, column: at.column });
         view.pushUndoStop();
+        // What is changed elsewhere while it runs is shown all the same.
+        view.updateOptions({ readOnly: false });
         view.executeEdits("canvas", [{ range: { startLineNumber: from.lineNumber, startColumn: from.column, endLineNumber: to.lineNumber, endColumn: to.column }, text: text.slice(start, text.length - end) }]);
         view.pushUndoStop();
         if (mine) {
@@ -192,6 +199,8 @@ export function CodePane({ editor, missing, runMarks = null, isAsked, goTo, onTh
     showValue();
   }, [view, script, showValue]);
   useLayoutEffect(showValue, [showValue, script, typing]);
+  const isRunning = useEditorValue(editor, (state) => state.running);
+  useLayoutEffect(() => view?.updateOptions({ readOnly: isRunning, readOnlyMessage: { value: IS_RUNNING } }), [view, isRunning, script]);
 
   useLayoutEffect(() => {
     if (!view) return;
@@ -253,10 +262,28 @@ export function CodePane({ editor, missing, runMarks = null, isAsked, goTo, onTh
       <Suspense fallback={null}>
         <CodeEditor value={flat(script.text)} onChange={changed} onReady={ready} height="100%" />
       </Suspense>
+      {run && view && <RunningLine run={run} view={view} script={script} />}
       {lock ? createPortal(<ProblemTip problem={lock} missing={missing} onAdd={() => here(editor.closeBlock)} />, tip)
         : runMarks && createPortal(<div className="wf-tip wf-tip--bad"><Icon name="CircleX" /><span>{runMarks.words}</span></div>, tip)}
     </div>
   );
+}
+
+/** The lines of the step the run is at. It draws nothing itself, and only this is done again with each step. */
+function RunningLine({ run, view, script }: { run: RunDesk; view: FullCodeView; script: Script }) {
+  const place = useRunPlace(run, script);
+  const [marks] = useState(() => view.createDecorationsCollection());
+  const line = place?.line ?? null;
+  useEffect(() => {
+    // Of a block only its head: what is inside is not all at work.
+    const is = place?.isWaiting ? "waiting" : "running";
+    marks.set(line === null ? [] : [markLines({ from: line, to: line }, `wf-code__${is}`, `wf-code__${is}-edge`)]);
+    if (line === null || view.hasTextFocus()) return;
+    const timer = setTimeout(() => view.revealLinesInCenterIfOutsideViewport(line, line), LASTS_MS);
+    return () => clearTimeout(timer);
+  }, [marks, view, line, place?.isWaiting]);
+  useEffect(() => () => marks.set([]), [marks]);
+  return null;
 }
 
 /** Behind the last letter that was written. A line break at the end belongs to the line before it. */

@@ -11,6 +11,10 @@ import { createKeeper, LEFT_LOOKS } from "./keeper.ts";
 import type { Store, Waiting } from "./keeper.ts";
 import { createRunner } from "./runner.ts";
 import type { Asker, Runner } from "./runner.ts";
+import { readScript, walk } from "../../canvas/model/read.ts";
+import type { Step } from "../../canvas/model/types.ts";
+import { placeIn } from "./marks.ts";
+import { placeOf, stepAt } from "./where.ts";
 
 function disk() {
   const db = new DatabaseSync(":memory:");
@@ -456,4 +460,90 @@ test("who pressed is asked at the press, not when the question is written at las
   assert.equal(await pressed, false);
   assert.equal(stateOf(page), "waiting");
   app.quit();
+});
+
+/* ------------------------------------------------ where it is, and from there on */
+
+const stepsOf = (text: string) => {
+  const script = readScript(text);
+  const steps: Step[] = [];
+  for (const part of script.parts) walk(part, (step) => void steps.push(step));
+  return { script, steps };
+};
+
+const ALL_KINDS = [
+  "# é a note", "$list = [1, 2]", '@title "Ünter"', '@desc "x"', "for $a in $list", '  log "é"', '  log $a', "endfor", "if $list == 5", '  log "no"', "elseif true", '  @title "yes"', '  log "yes"', "else", '  log "never"', "endif",
+  "repeat 2 with", "  $n = 3", "endwith", "do", "  $n = 4", "enddo", "do", "  nothing.like_this", "catch $error", '  log "caught"', "enddo", "def twice $x", "  $y = $x * 2", "  return $y", "enddef", "$six = twice 3", "5",
+].join("\n");
+
+test("the program begins at every kind of step that a run comes to", real, async () => {
+  const { page: open, quit } = rightplace();
+  const page = open(disk().keeper());
+  const { script, steps } = stepsOf(ALL_KINDS);
+  assert.deepEqual(script.problems, []);
+  page.start("w", script);
+  await until("it is done", () => stateOf(page) === "done");
+  const missed: string[] = [];
+  for (const step of steps) {
+    const { line, column } = placeOf(script, step.id)!;
+    assert.equal(stepAt(script, line, column), step.id);
+    assert.equal(page.start("w", script, undefined, { from: step.id }), true);
+    await until(`${step.kind} is over`, () => ["done", "failed", "refused"].includes(stateOf(page)!));
+    if (page.get("w")!.problem) missed.push(`${script.text.slice(step.text.from, step.text.to).split("\n")[0]}: ${page.get("w")!.problem!.code}`);
+  }
+  assert.deepEqual(missed, ['log "no": from_not_reached', 'log "never": from_not_reached']);
+  quit();
+});
+
+test("while it runs one sees where it is, and nothing of it when it is over", real, async () => {
+  const { page: open, quit } = rightplace();
+  const page = open(disk().keeper());
+  const { script, steps } = stepsOf('log "a"\ndo\n  wait 400\nenddo\nlog "b"');
+  page.start("w", script);
+  await until("it waits", () => page.get("w")!.at?.line === 3);
+  const place = placeIn(page.get("w"), script)!;
+  assert.equal(place.step, steps[2].id);
+  assert.equal(place.around.has(steps[1].id), true);
+  assert.equal(placeIn(page.get("w"), readScript(`${script.text}\n`)), null);
+  await until("it is done", () => stateOf(page) === "done");
+  assert.equal(page.get("w")!.at, null);
+  quit();
+});
+
+test("a run from the middle keeps what was answered before it, and asks what comes after", real, async () => {
+  const { page: open, quit } = rightplace();
+  const page = open(disk().keeper());
+  const text = (last: string) => `approve "One?"\n  $one = 7\nendapprove\nlog "between"\napprove "Two?"\n  log \`${last} $one\`\nendapprove\nwait 1`;
+  const first = stepsOf(text("old"));
+  assert.equal(page.hasLast("w"), false);
+  assert.equal(page.start("w", first.script, undefined, { from: first.steps[2].id }), false);
+  page.start("w", first.script);
+  await until("the first question", () => page.get("w")!.question?.text === "One?");
+  assert.equal(placeIn(page.get("w"), first.script)!.isWaiting, true);
+  assert.equal(page.hasLast("w"), false);
+  await answer(page, true);
+  await until("the second question", () => page.get("w")!.question?.text === "Two?");
+  await answer(page, false);
+  await until("it is done", () => stateOf(page) === "done");
+  assert.deepEqual(linesOf(page), ["between"]);
+
+  // The step after it was changed since.
+  const next = stepsOf(text("new"));
+  assert.equal(page.start("w", next.script, undefined, { from: next.steps[3].id }), true);
+  await until("it asks only the second", () => page.get("w")!.question?.text === "Two?");
+  assert.deepEqual(linesOf(page), []);
+  await answer(page, true);
+  await until("it is done again", () => stateOf(page) === "done");
+  assert.deepEqual(linesOf(page), ["new 7"]);
+
+  // And once more from what that one had come to, though a question before it is another one now.
+  const other = stepsOf(text("new").replace("One?", "Another?"));
+  assert.equal(page.start("w", other.script, undefined, { from: other.steps[2].id }), true);
+  await until("it is refused", () => stateOf(page) === "refused");
+  assert.equal(page.get("w")!.problem!.code, "from_not_kept");
+  assert.equal(page.start("w", next.script, undefined, { from: next.steps[2].id }), true);
+  await until("the second question is back", () => page.get("w")!.question?.text === "Two?");
+  assert.deepEqual(linesOf(page), ["between"]);
+  page.stop("w");
+  quit();
 });

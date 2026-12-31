@@ -156,4 +156,6 @@ export interface EditorState {
   redo: string | null;
   panel: boolean;
   list: boolean;
+  /** The workflow runs. Until it is over, or waits for an answer, nothing can be changed. */
+  running: boolean;
 }

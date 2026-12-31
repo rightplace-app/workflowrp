@@ -8,11 +8,12 @@ import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent, Ref, RefOb
 import type { RunDesk } from "../../lib/run/desk.ts";
 import type { Ways } from "../../lib/run/program.ts";
 import { focusWork } from "../../lib/use-focus-back.ts";
-import { SHOW_RUN } from "../../lib/run/words.ts";
+import { NO_RUN_YET, SHOW_RUN } from "../../lib/run/words.ts";
 import type { CanvasEditor } from "../state/editor.ts";
 import { notSaved, whyNotSaved } from "../state/editor.ts";
 import { useEditorValue } from "../state/use-editor.ts";
 import { missingEnd } from "../model/edit.ts";
+import { findStep } from "../model/read.ts";
 import type { Part } from "../model/types.ts";
 import { useAllSteps } from "./AllSteps.tsx";
 import { BackTo } from "./BackTo.tsx";
@@ -20,6 +21,8 @@ import { Begin } from "./Begin.tsx";
 import type { BeginProps } from "./Begin.tsx";
 import { Canvas } from "./Canvas.tsx";
 import { commandOf, runKeyOf } from "./canvas/keys.ts";
+import { canBeginWith } from "./canvas/menu.ts";
+import { isWorking, useRun } from "./use-run.ts";
 import type { CommandId } from "./canvas/keys.ts";
 import type { Offers } from "./canvas/menu.ts";
 import { CodePane } from "./CodePane.tsx";
@@ -117,6 +120,11 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   const ctx = useMemo(() => ({ ...plain, title: name }), [plain, name]);
 
   const lock = lockOf(script);
+  const isRunning = useRun(run, isWorking);
+  useLayoutEffect(() => {
+    editor.setRunning(isRunning);
+    return () => editor.setRunning(false);
+  }, [editor, isRunning]);
   const isCanvas = mode !== "code";
   /** Beside the code a script is unreadable with every half of a block that is typed. */
   const isOnlySteps = useRef(mode === "edit");
@@ -213,11 +221,21 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
     editor.say(NOT_READ);
     return true;
   };
-  const startRun = () => {
+  const whyNotFrom = (): string => (!run || isGoing(run.get()) ? STILL_RUNS : run.canBegin() ? "" : NO_RUN_YET);
+  const startFrom = (id: string | undefined) => {
+    const step = id === undefined ? null : findStep(editor.get().script, id);
+    const why = step && canBeginWith(step) ? whyNotFrom() : NO_STEP;
+    if (why) editor.say(why);
+    else startRun(id);
+  };
+  /** `from`: the step to begin with, with what the last run had come to before it. */
+  const startRun = (from?: string) => {
     // Taken also while it runs: the panel can not show the run in the place of a field that is open. And what is taken can be a whole line.
     if (!run || isUnread() || !takeTyped(editor) || isUnread()) return;
     const state = editor.get();
-    if (!isGoing(run.get())) run.start(state.script, leftOutOf(state));
+    // A value that was taken just now may have given the step another name.
+    const at = from === undefined || findStep(state.script, from) ? from : (state.chosen[0] ?? from);
+    if (!isGoing(run.get())) run.start(state.script, leftOutOf(state), at);
     theRun.show();
     // A field that was closed for it may have had the cursor, and a press on the button gives it to nobody. ⌘. is only heard in here.
     setTimeout(() => {
@@ -231,7 +249,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
     const key = run && root.current?.contains(event.target as Node) ? runKeyOf(event) : null;
     if (key === null || (key === "stop" && !isGoing(run!.get()))) return false;
     // A key that is held down asks once.
-    if (!event.repeat) key === "run" ? startRun() : run!.stop();
+    if (!event.repeat) key === "run" ? startRun() : key === "stop" ? run!.stop() : startFrom(editor.get().chosen[0]);
     return true;
   };
 
@@ -267,7 +285,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   const [also, setAlso] = useState<{ text: string } | null>(null);
   const tell = useCallback((text: string) => setAlso({ text }), []);
   const about = useGoAbout({
-    editor, root, canvas: ofCanvas, mode, onMode, run, onRun: startRun, onShowRun: theRun.show, isPanel: wantsPanel, onPanel: togglePanel,
+    editor, root, canvas: ofCanvas, mode, onMode, run, onRun: () => startRun(), onShowRun: theRun.show, isPanel: wantsPanel, onPanel: togglePanel,
     onStep: goToStep, onLine: openInCode, onList: showList, onSeek: () => setSeek(true), onTold: tell,
   });
 
@@ -281,12 +299,15 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
     },
   });
   // The canvas is not drawn again because these are made anew.
-  const latest = useRef({ showList, onCopyContext, listUses: about.listUses });
-  latest.current = { showList, onCopyContext, listUses: about.listUses };
+  const latest = useRef({ showList, onCopyContext, listUses: about.listUses, whyNotFrom, startFrom });
+  latest.current = { showList, onCopyContext, listUses: about.listUses, whyNotFrom, startFrom };
   const offers = useMemo<Offers>(() => ({
     onUses: (name) => latest.current.listUses(name),
     onFind: () => (latest.current.showList(), setSeek(true)), onAll: all.open, onCopyContext: (steps) => latest.current.onCopyContext(steps),
-  }), [all.open]);
+    ...(run ? { runFrom: { why: () => latest.current.whyNotFrom(), go: (id: string) => latest.current.startFrom(id) } } : {}),
+  }), [all.open, run]);
+  const beginsWith = chosen.length === 1 ? findStep(script, chosen[0]) : null;
+  const runFromHere = beginsWith && canBeginWith(beginsWith) ? () => startFrom(beginsWith.id) : undefined;
   const copyWhole = () => onCopyContext(null);
 
   /** What the footer says about something that could not be done is true until the next key or press. What can be undone stands there longer. */
@@ -345,7 +366,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
         name={name} onName={onName} part={partLabel(part)} saving={said} mode={mode} onMode={onMode}
         list={isListOn} onList={() => editor.setList(!isListOn)} panel={lock ? wantsPanel : isPanelOn || theRun.isOn} onPanel={togglePanel} onCopyContext={copyWhole}
         agents={agents && { isOn: isAgents, onToggle: () => agents.onChange(!isAgents) }}
-        run={run} onRun={startRun} onCommand={() => about.open("command")} onKeys={() => about.open("keys")}
+        run={run} onRun={() => startRun()} runFrom={runFromHere} onCommand={() => about.open("command")} onKeys={() => about.open("keys")}
       />
       <div className="wf-work" style={{ "--wf-panel-width": `${width}px`, "--wf-beside-panel": `${forPanel}px`, "--wf-list-width": `${listWidth}px`, "--wf-beside-list": `${forList}px` } as CSSProperties} onClick={onPress}>
         {/* Aside it is still there, and has what was searched for when it comes back. */}
@@ -355,17 +376,17 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
             // Another window in front is no going away.
             onBlur={({ currentTarget, relatedTarget }) => document.hasFocus() && !currentTarget.contains(relatedTarget as Node | null) && setInList(false)}
           >
-            <StepList editor={editor} ctx={ctx} seek={seek} onSeek={sought} canvas={canvas} runMarks={theRun.marks} hits={hits} onBack={() => ofCanvas.current?.back() ?? false} />
+            <StepList editor={editor} ctx={ctx} seek={seek} onSeek={sought} canvas={canvas} runMarks={theRun.marks} run={run} hits={hits} onBack={() => ofCanvas.current?.back() ?? false} />
           </div>
         )}
         {isListOn && fit.list && !isFull && <Edge of="left" property="--wf-list-width" limits={LIST} beside={forList} onWidth={(now) => (setListWidth(now), onLeft?.({ listWidth: now }))} />}
         {mode !== "edit" && <div key="code" className={`wf-work__code${mode === "both" ? " wf-work__code--beside" : ""}`} inert={isFull}>
           {mode === "code" && <div className="wf-work__back"><button type="button" onClick={() => onMode("edit")}><Icon name="ArrowLeft" />{BACK_TO_STEPS}</button></div>}
-          <CodePane editor={editor} missing={missing} runMarks={theRun.marks} isAsked={began.current !== mode} goTo={goTo} onThere={there} onCursor={onCursor ?? nothing} />
+          <CodePane editor={editor} missing={missing} runMarks={theRun.marks} run={run} isAsked={began.current !== mode} goTo={goTo} onThere={there} onCursor={onCursor ?? nothing} />
         </div>}
         {isCanvas && (
           <div key="canvas" ref={setCanvas} className="wf-work__canvas" inert={isFull}>
-            <Canvas key={part.id} editor={editor} ctx={ctx} view={places.of(part)} onView={onView} onCode={openInCode} controls={ofCanvas} onTold={tell} offers={offers} runMarks={theRun.marks} hits={hits} under={isEmpty && begin && <Begin {...begin} onCopyContext={copyWhole} />} />
+            <Canvas key={part.id} editor={editor} ctx={ctx} view={places.of(part)} onView={onView} onCode={openInCode} controls={ofCanvas} onTold={tell} offers={offers} runMarks={theRun.marks} run={run} hits={hits} under={isEmpty && begin && <Begin {...begin} onCopyContext={copyWhole} />} />
             {about.back && !lock && <BackTo script={script} to={about.back} onGo={about.back.go} />}
             {lock && <ProblemNote since={editor.brokenSince()} onOpenCode={fit.panel && !(run && theRun.isOn) ? undefined : () => openInCode(lock.line)} />}
           </div>
@@ -382,7 +403,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
             </div>
             <div className="wf-panel__body">{agents.list}</div>
           </aside>
-        ) : run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} isFull={isFull} onFull={setFull} program={program} onReady={startRun} agents={agents?.choices.agents.map((agent) => agent.name)} />
+        ) : run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} isFull={isFull} onFull={setFull} program={program} onReady={() => startRun()} agents={agents?.choices.agents.map((agent) => agent.name)} />
           : lock ? <ProblemPanel editor={editor} script={script} missing={missing} onOpenCode={openInCode} onClose={() => (setAside(lock.text), focusWork())} onCopyContext={copyWhole} />
           : <Panel editor={editor} ctx={ctx} onOpenCode={openInCode} above={failedHere} offers={offers} notes={{ open: isNotesOpen, onOpen: keepNotes }} />)}
       </div>
@@ -394,6 +415,8 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   );
 }
 
+const STILL_RUNS = "The workflow is running";
+const NO_STEP = "Choose the step to begin with first";
 const BACK_TO_STEPS = "Back to node edit";
 
 const nothing = (): void => undefined;

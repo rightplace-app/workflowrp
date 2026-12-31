@@ -102,6 +102,8 @@
 .wf-news--high { top: -14px; }
 .wf-news__word { overflow: hidden; text-overflow: ellipsis; }
 .wf-news--small { position: absolute; right: 32px; top: 3px; height: 20px; padding: 0 3px; }
+.wf-running { position: absolute; z-index: 3; box-sizing: border-box; border: 2px solid var(--primary); border-radius: 9px; box-shadow: 0 0 0 4px color-mix(in oklab, var(--primary) 22%, transparent); pointer-events: none; }
+.wf-running--waiting { border-style: dashed; box-shadow: none; }
 .wf-card--failed, .wf-card--failed:hover, .wf-frame--failed, .wf-frame--failed:hover { border-color: var(--destructive); box-shadow: 0 0 0 1px var(--destructive); }
 .wf-card--chosen.wf-card--failed, .wf-frame--chosen.wf-frame--failed { border-color: transparent; box-shadow: none; }
 /* The sign and the menu share one place. Under the pointer it is the menu. */

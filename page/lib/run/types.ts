@@ -56,6 +56,12 @@ export interface Run {
   hidden: number;
   result: Result | null;
   problem: Problem | null;
+  /** Where it is, while it goes on or waits: the line, and the step by the id it has in the editor. */
+  at?: { line: number; step: string | null } | null;
+  /** It began with this step, and the steps before it kept what they had given. */
+  from?: string | null;
+  /** The values it began with. */
+  vars?: Record<string, unknown>;
   /** While it waits. */
   question?: Question | null;
   /** While it waits for an agent. */

@@ -4,6 +4,8 @@ import { CopyContextIcon } from "../../../lib/CopyContextIcon.js";
 import { uses } from "../../model/edit.ts";
 import { fieldsOf, resultField } from "../../model/fields.ts";
 import { makersOf, numbersOf, usersOf } from "../../model/names.ts";
+import { isOff } from "../../model/off.ts";
+import { RUN_FROM } from "../../../lib/run/words.ts";
 import { countSteps, findStep, lineAt } from "../../model/read.ts";
 import { functionOf } from "../../model/sentence.ts";
 import type { Step } from "../../model/types.ts";
@@ -36,10 +38,17 @@ export interface MenuDesk {
   onAll?(): void;
   /** Hands these steps to an agent, or without any the whole workflow. */
   onCopyContext?(steps: readonly string[] | null): void;
+  /** Runs the workflow from this step on, with what the last run had come to before it. */
+  runFrom?: RunFrom;
+}
+export interface RunFrom {
+  /** Why it can not be done now; "" when it can. */
+  why(): string;
+  go(id: string): void;
 }
 
 /** What the menus offer besides the canvas. */
-export type Offers = Pick<MenuDesk, "onUses" | "onFind" | "onAll" | "onCopyContext">;
+export type Offers = Pick<MenuDesk, "onUses" | "onFind" | "onAll" | "onCopyContext" | "runFrom">;
 
 export interface MenuItem extends ContextMenuItem {
   /** Why it can not be done now. It stands below the words, which are dimmed. */
@@ -73,9 +82,12 @@ export function putMenu({ editor }: Pick<MenuDesk, "editor">): MenuItem[] {
   return why ? [heading(why), ...items] : items;
 }
 
+/** A step that is turned off does nothing, so no run comes to it. */
+export const canBeginWith = (step: Step): boolean => step.kind !== "code" && !isOff(step);
+
 /** The menu of what is chosen. Everything in it works on all chosen steps, or it is not there. */
 export function stepMenu(desk: MenuDesk): MenuItem[] {
-  const { editor, run, hold, onCode, onCopyContext } = desk;
+  const { editor, run, hold, onCode, onCopyContext, runFrom } = desk;
   const { chosen, script, folds, part, unfinished } = editor.get();
   const [id] = chosen;
   if (id === undefined) return [];
@@ -90,6 +102,10 @@ export function stepMenu(desk: MenuDesk): MenuItem[] {
   const isBlock = (step?.ways.length ?? 0) > 0;
   const groups: MenuItem[][] = [];
 
+  if (step && runFrom && canBeginWith(step)) {
+    const why = runFrom.why();
+    groups.push([item(RUN_FROM, () => runFrom.go(id), { picture: "Play", shortcut: keysOf("runFrom"), ...(why ? { disabled: true, why } : {}) })]);
+  }
   const own: MenuItem[] = [];
   // A piece of script that nobody understands has no values, only its text in the panel.
   if (chosen.length === 1 && step?.kind !== "code") own.push(item(step && (step.kind === "if" || step.kind === "while") ? "Edit the condition" : "Edit values", () => run("edit"), { picture: "Pencil", shortcut: keysOf("edit") }));

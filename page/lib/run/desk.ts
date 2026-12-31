@@ -8,7 +8,9 @@ export interface RunDesk {
   get(): Run | null;
   subscribe(listener: () => void): () => void;
   /** False while it still runs. */
-  start(script: Script, leftOut: LeftOut): boolean;
+  start(script: Script, leftOut: LeftOut, from?: string): boolean;
+  /** A run can begin with a step in the middle: the last one has what the steps before it gave. */
+  canBegin(): boolean;
   stop(): void;
   /** The person's answer to the question it waits with. */
   answer(asked: Asked, answer: unknown): Promise<boolean>;
@@ -27,8 +29,9 @@ export function deskOf(runner: Runner, workflow: string): RunDesk {
   return {
     get,
     subscribe: runner.subscribe,
-    start(script, leftOut) {
-      if (!runner.start(workflow, script, leftOut)) return false;
+    canBegin: () => runner.hasLast(workflow),
+    start(script, leftOut, from) {
+      if (!runner.start(workflow, script, leftOut, from === undefined ? {} : { from })) return false;
       own.clear();
       own.add(get()!.id);
       return true;

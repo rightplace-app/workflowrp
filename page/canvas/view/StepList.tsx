@@ -5,10 +5,12 @@
  */
 import { useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent, MouseEvent, ReactNode } from "react";
+import type { RunDesk } from "../../lib/run/desk.ts";
 import type { RunMarks } from "../../lib/run/marks.ts";
 import { INSIDE } from "../../lib/run/words.ts";
 import { fixesOf } from "../layout/fixes.ts";
 import type { Ctx } from "../model/sentence.ts";
+import type { Script } from "../model/types.ts";
 import type { CanvasEditor } from "../state/editor.ts";
 import { useEditorValue } from "../state/use-editor.ts";
 import { commandOf } from "./canvas/keys.ts";
@@ -25,6 +27,7 @@ import { cutAt, findRows, heightOf, listRows, rowOf, ROW, wordsOf } from "./list
 import type { Found, ListRow } from "./list-rows.ts";
 import { runHere } from "./panel/commands.ts";
 import { watchSight } from "./sight.ts";
+import { useRunPlace } from "./use-run.ts";
 import { stepKey } from "./step-keys.ts";
 import { Thumb } from "./Thumb.tsx";
 
@@ -51,6 +54,7 @@ export interface StepListProps {
   canvas?: HTMLElement | null;
   /** Where the last run went wrong. */
   runMarks?: RunMarks | null;
+  run?: RunDesk;
   /** Nothing is left to clear here: Escape leads back from the picture of the whole part. False when there is nothing to go back from. */
   onBack?(): boolean;
   /** Gets what was found, for the canvas. */
@@ -60,7 +64,7 @@ export interface StepListProps {
 /** The commands that need a step and no canvas. */
 const OF_STEPS: ReadonlySet<CommandId> = new Set<CommandId>(["edit", "title", "above", "below", "group", "open", "pasteAbove"]);
 
-export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, runMarks = null, onBack, hits }: StepListProps) {
+export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, runMarks = null, run: runDesk, onBack, hits }: StepListProps) {
   const partId = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
   const cursor = useEditorValue(editor, (state) => state.cursor);
@@ -245,6 +249,7 @@ export function StepList({ editor, ctx, seek = false, onSeek, canvas = null, run
         {rows.length === 0 && <p className="wf-list__none">{found ? "No step has this." : "No steps yet."}</p>}
         <div className="wf-list__all" style={{ height: rows.length === 0 ? 0 : tops.end }}>
           {canvas && !found && <Sight canvas={canvas} rows={rows} tops={tops.list} />}
+          {runDesk && <RunningRow run={runDesk} script={ctx.script} rows={rows} tops={tops.list} />}
           {dragging && places && <DropRow drag={drag} places={places} />}
           {rows.map((row, index) => (isNear(index) || index === marked) && (
             <Row
@@ -271,6 +276,16 @@ function Sight({ canvas, rows, tops }: { canvas: HTMLElement; rows: readonly Lis
   if (first < 0) return null;
   const last = rows.findLastIndex(seen);
   return <div className="wf-list__sight" aria-hidden="true" style={{ top: tops[first], height: tops[last] + ROW - tops[first] }} />;
+}
+
+/** The row of the step the run is at, or of the folded block around it. Drawn alone, as it goes from step to step. */
+function RunningRow({ run, script, rows, tops }: { run: RunDesk; script: Script; rows: readonly ListRow[]; tops: readonly number[] }) {
+  const place = useRunPlace(run, script);
+  if (!place?.step) return null;
+  const isAt = (id: string) => rows.findIndex((row) => (row.kind === "step" || row.kind === "way") && row.id === id);
+  const at = [place.step, ...place.around].map(isAt).find((index) => index >= 0);
+  if (at === undefined) return null;
+  return <div className={place.isWaiting ? "wf-list__running wf-list__running--waiting" : "wf-list__running"} aria-hidden="true" style={{ top: tops[at], height: heightOf(rows[at]) }} />;
 }
 
 interface RowProps extends Signs {

@@ -860,3 +860,29 @@ test("a name that was refused does not come back when the others get the new one
   assert.equal(text(), lines("set $total as 1", "set $count as 2", "math.add $total 1 into $sum", "log $sum"), "what the first step made keeps its name");
   assert.deepEqual(editor.get().unsaved, []);
 });
+
+/* ------------------------------------------------------------- while it runs */
+
+test("while it runs nothing can be changed, and one can still look around", () => {
+  const { editor, id, text, chosen } = open(ABC);
+  const [a, b] = [id('log "a"'), id('log "b"')];
+  editor.choose(a);
+  editor.duplicate();
+  const was = text();
+  editor.setRunning(true);
+  editor.choose(b);
+  assert.deepEqual(chosen(), ['log "b"']);
+  editor.remove();
+  editor.cut();
+  editor.nudge(1);
+  editor.wrap("group");
+  assert.equal(editor.undo(), false);
+  assert.equal(editor.redo(), false);
+  assert.equal(editor.openAdd({ list: "main", at: 0 }), false);
+  assert.equal(editor.startTyping({ step: b, key: "0" }), false);
+  assert.equal(text(), was);
+  assert.match(editor.get().notice!.text, /is running/);
+  editor.setRunning(false);
+  assert.equal(editor.undo(), true);
+  assert.equal(text(), lines(...ABC));
+});

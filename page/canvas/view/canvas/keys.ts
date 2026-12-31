@@ -59,11 +59,13 @@ const STEPS = {
 
 /** These two count also in a field. Plain Enter never runs anything. */
 export const RUN_KEYS = "mod+Enter";
+export const RUN_FROM_KEYS = "mod+shift+Enter";
 export const STOP_KEYS = "mod+Period";
 
 /** In the whole editor. `Editor` does them, and leaves some to a field or to the code. */
 const EDITOR = {
   run: [RUN_KEYS],
+  runFrom: [RUN_FROM_KEYS],
   stop: [STOP_KEYS],
   find: ["mod+KeyF"],
   code: ["mod+KeyE"],
@@ -114,9 +116,9 @@ export function editorKeyOf(event: Pressed, mac = isMac): EditorKeyId | null {
   return inEditor(event, mac);
 }
 
-export function runKeyOf(event: Pressed, mac = isMac): "run" | "stop" | null {
+export function runKeyOf(event: Pressed, mac = isMac): "run" | "runFrom" | "stop" | null {
   const id = editorKeyOf(event, mac);
-  return id === "run" || id === "stop" ? id : null;
+  return id === "run" || id === "runFrom" || id === "stop" ? id : null;
 }
 
 /** A letter without other keys: with it the card for a new step opens. */
@@ -210,6 +212,7 @@ export const SHEET: SheetGroup[] = [
   ] },
   { title: "Running", rows: [
     { ids: ["run"], words: "Run, from every field" },
+    { ids: ["runFrom"], words: "Run from the chosen step on" },
     { ids: ["stop"], words: "Stop" },
   ] },
 ];

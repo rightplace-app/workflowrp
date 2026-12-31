@@ -32,7 +32,8 @@ test("⌘↩ runs and ⌘. stops, and nothing that is near to them does", () => 
   assert.equal(runKeyOf(press("Enter", { key: "Enter", ctrlKey: true }), false), "run");
   assert.equal(runKeyOf(press("Period", { key: ".", metaKey: true }), true), "stop");
   assert.equal(runKeyOf(press("KeyV", { key: ".", metaKey: true }), true), "stop", "another keyboard");
-  for (const none of [{}, { shiftKey: true }, { altKey: true }, { ctrlKey: true }, { metaKey: true, shiftKey: true }, { metaKey: true, altKey: true }, { metaKey: true, ctrlKey: true }]) {
+  assert.equal(runKeyOf(press("Enter", { key: "Enter", metaKey: true, shiftKey: true }), true), "runFrom");
+  for (const none of [{}, { shiftKey: true }, { altKey: true }, { ctrlKey: true }, { metaKey: true, altKey: true }, { metaKey: true, ctrlKey: true }]) {
     assert.equal(runKeyOf(press("Enter", { key: "Enter", ...none }), true), null, JSON.stringify(none));
   }
   for (const none of [{}, { shiftKey: true }, { metaKey: true, shiftKey: true }]) assert.equal(runKeyOf(press("Period", { key: ".", ...none }), true), null, JSON.stringify(none));

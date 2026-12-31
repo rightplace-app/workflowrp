@@ -12,6 +12,10 @@ export const LOG = "Log of the run";
 export const LAST_VALUE = "Last value";
 export const GO_TO_STEP = "Go to the step";
 export const SHOW_RUN = "Show the run";
+export const RUN_FROM = "Run from here";
+export const FROM_WHAT = "From the chosen step on. The steps before it keep what they gave in the last run.";
+export const NO_RUN_YET = "Run the workflow once first. Then this step can begin with what the steps before it gave.";
+export const fromWords = (step: string): string => `Began with step ${step}. The steps before it kept what they gave in the last run.`;
 export const FULL = "Show the run in full";
 export const BESIDE = "Back beside the steps";
 export const OPEN_CODE = "Open in Code";
@@ -138,6 +142,8 @@ const WORDS: Record<string, string> = {
   timeout: "It took too long and was ended.",
   past_mismatch: "It did not take the same way as before your answer, so it was ended. Run it again.",
   too_many_clock_reads: "It read the time too often to wait for an answer.",
+  from_not_kept: "A step before this one asks for something it did not ask for in the last run. Run the workflow from its start.",
+  from_not_reached: "The run did not come to this step. Run the workflow from its start.",
   busy: "Too many workflows run at the same time. Try again in a moment.",
   memory_limit_exceeded: "It needed too much memory and was ended.",
   call_depth_exceeded: "A function calls itself again and again.",

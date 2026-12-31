@@ -19,7 +19,11 @@ const LINE_MAX = 16 * 1024 * 1024 + 1024;
 export type Frame =
   | { t: "log"; run: string; text: string }
   /** The script wants something that the language does not do itself, and waits for an answer. */
-  | { t: "call"; run: string; call: number; name: string; args: unknown[]; /** Names the call when the run is continued. A program before 0.2.0 has none: its runs can not be. */ mark: string | null; clock: number[] }
+  | { t: "call"; run: string; call: number; name: string; args: unknown[]; /** Names the call when the run is continued. A program before 0.2.0 has none: its runs can not be. */ mark: string | null; /** Names it whatever the script around it is. */ key: string; clock: number[] }
+  /** The statement it is at. */
+  | { t: "at"; run: string; line: number; column: number }
+  /** It came to the step it began anew with. `calls`: those before it, as they are in this run. */
+  | { t: "from"; run: string; calls: { mark: string; clock: number[] }[] }
   | { t: "done"; run: string; result: Result }
   | { t: "done"; run: string; error: RunError }
   /** A line of ours that was not carried out. */
@@ -29,6 +33,8 @@ export interface RunError { code: string; message: string; /** From 1; 0 when it
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const number = (value: unknown): number => (typeof value === "number" && Number.isFinite(value) ? value : 0);
+
+const clockIn = (value: unknown): number[] => (Array.isArray(value) ? value.map(number) : []);
 
 /** The text in one event; `null` when it is not the program's output. */
 export function pieceOf(payload: unknown): string | null {
@@ -59,7 +65,7 @@ export function lineReader(max = LINE_MAX): (piece: string) => string[] {
 }
 
 /** The program writes `t` and `run` first, and the ids of our runs need no escapes. */
-const HEAD = /^\{"t":"(?:log|call|done)","run":"([^"\\]*)"/;
+const HEAD = /^\{"t":"(?:log|at|from|call|done)","run":"([^"\\]*)"/;
 
 /**
  * A line as a frame. `null` for what this page has nothing to do with: runs that are not `mine`, the
@@ -80,7 +86,9 @@ export function readFrame(line: string, mine: (run: string) => boolean): Frame |
   if (frame.t === "error") return { t: "error", code: String(frame.code), run };
   if (run === null || !mine(run)) return null;
   if (frame.t === "log" && typeof frame.text === "string") return { t: "log", run, text: frame.text };
-  if (frame.t === "call" && Number.isInteger(frame.call)) return { t: "call", run, call: frame.call as number, name: String(frame.name), args: Array.isArray(frame.args) ? frame.args : [], mark: typeof frame.mark === "string" ? frame.mark : null, clock: Array.isArray(frame.clock) ? frame.clock.map(number) : [] };
+  if (frame.t === "call" && Number.isInteger(frame.call)) return { t: "call", run, call: frame.call as number, name: String(frame.name), args: Array.isArray(frame.args) ? frame.args : [], mark: typeof frame.mark === "string" ? frame.mark : null, key: typeof frame.key === "string" ? frame.key : "", clock: clockIn(frame.clock) };
+  if (frame.t === "at") return { t: "at", run, line: number(frame.line), column: number(frame.column) };
+  if (frame.t === "from") return { t: "from", run, calls: (Array.isArray(frame.calls) ? frame.calls : []).map((call: unknown) => (isRecord(call) ? { mark: String(call.mark), clock: clockIn(call.clock) } : { mark: "", clock: [] })) };
   if (frame.t !== "done") return null;
   if (!isRecord(frame.err)) return { t: "done", run, result: resultOf(line, frame.ok, String(frame.type)) };
   const { code, message, line: at, column } = frame.err;
@@ -99,11 +107,19 @@ export const lineOf = (frame: Record<string, unknown>): string => `${JSON.string
  * The line that starts a run. A half character, which an editor can leave behind when an emoji is cut in
  * two, would make the program refuse the line without saying for which run.
  */
-export const runLine = (run: string, script: string, timeoutMs: number, seed: string, past = 0): string =>
-  lineOf({ t: "run", run, script: script.replace(/\p{Surrogate}/gu, "\uFFFD"), timeoutMs, seed, ...(past > 0 ? { past } : {}) });
+export const runLine = (run: string, script: string, timeoutMs: number, seed: string, past = 0, { vars, from }: RunHow = {}): string =>
+  lineOf({ t: "run", run, script: script.replace(/\p{Surrogate}/gu, "\uFFFD"), timeoutMs, seed, trace: true, ...(vars && Object.keys(vars).length > 0 ? { vars } : {}), ...(past > 0 ? { past } : {}), ...(from ? { from } : {}) });
+
+export interface RunHow {
+  /** The values the script begins with, by their names without "$". */
+  vars?: Record<string, unknown>;
+  /** The place of the step to begin with, for a run that goes on from what the last one had come to. */
+  from?: Place;
+}
+export interface Place { line: number; column: number }
 
 /** A call that was answered, as the program takes it back (PROTOCOL.md, section 15). */
-export type PastCall = { mark: string; clock: number[] } & ({ ok: unknown } | { err: { code: string; message: string } });
+export type PastCall = { mark: string; key?: string; clock: number[] } & ({ ok: unknown } | { err: { code: string; message: string } });
 
 /** The lines that go before the one of a run that is continued: its answered calls, as many in each as fit. */
 export function pastLines(run: string, past: readonly PastCall[]): string[] {

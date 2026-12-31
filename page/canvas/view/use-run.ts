@@ -1,5 +1,8 @@
 /** The run in React. */
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { Script } from "../model/types.ts";
+import { placeIn } from "../../lib/run/marks.ts";
+import type { RunPlace } from "../../lib/run/marks.ts";
 import type { RunDesk } from "../../lib/run/desk.ts";
 import { isOver } from "../../lib/run/types.ts";
 import type { Run } from "../../lib/run/types.ts";
@@ -14,6 +17,20 @@ export function useRun<T>(desk: RunDesk | undefined, pick: (run: Run | null) => 
   const read = () => pick(desk?.get() ?? null);
   return useSyncExternalStore(desk?.subscribe ?? never, read, read);
 }
+
+/** What a step takes so long for is worth going there. */
+export const LASTS_MS = 500;
+
+const placeOfRun = (run: Run | null) => run?.at ?? null;
+/** Where the run is in this script; `null` when it does not run. Whoever asks is drawn again with each step. */
+export function useRunPlace(desk: RunDesk | undefined, script: Script): RunPlace | null {
+  const at = useRun(desk, placeOfRun);
+  const told = useRun(desk, stepOfRun);
+  return useMemo(() => (at && desk ? placeIn(desk.get(), script) : null), [at, told, script]);
+}
+
+/** It works: nothing can be changed. One that waits for an answer may take days, and does not hold anybody up. */
+export const isWorking = (run: Run | null): boolean => run !== null && !isOver(run);
 
 /** What changes only when a run begins, goes over into another state, or ends. */
 export const stepOfRun = (run: Run | null): string => (run ? `${run.id} ${run.state}` : "");

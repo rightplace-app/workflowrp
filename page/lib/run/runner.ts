@@ -19,14 +19,14 @@
  */
 import type { Script } from "../../canvas/model/types.ts";
 import { bytesOf, lineOf, lineReader, pastLines, pieceOf, readFrame, runLine, TEXT_MAX_BYTES } from "./frames.ts";
-import type { Frame, PastCall } from "./frames.ts";
+import type { Frame, PastCall, Place } from "./frames.ts";
 import { onceEach } from "./hearing.ts";
 import { createLog } from "./log.ts";
 import type { Log } from "./log.ts";
 import type { Keeper, Waiting } from "./keeper.ts";
 import { isOver, refusalOf } from "./types.ts";
 import type { Asking, LeftOut, Problem, Question, Reached, Run, RunState } from "./types.ts";
-import { stepAt } from "./where.ts";
+import { placeOf, stepAt } from "./where.ts";
 import { NO_AGENT, NOT_A_PERSON, NOT_ANSWERED, NOT_KEPT, notAvailable } from "./words.ts";
 import { createWriter } from "./writer.ts";
 
@@ -72,7 +72,9 @@ export interface Runner {
   get(workflow: string): Run | null;
   subscribe(listener: () => void): () => void;
   /** Runs it with the script as the editor shows it. False while the workflow still runs. */
-  start(workflow: string, script: Pick<Script, "text"> & Partial<Script>, leftOut?: LeftOut): boolean;
+  start(workflow: string, script: Pick<Script, "text"> & Partial<Script>, leftOut?: LeftOut, how?: StartHow): boolean;
+  /** Whether a run can begin in the middle: there is a last run, and it has come to an end. */
+  hasLast(workflow: string): boolean;
   stop(workflow: string): void;
   /** Goes on with a run that waits. False when it does not wait with this question any more, or when another window answered first. */
   answer(workflow: string, asked: Asked, answer: unknown): Promise<boolean>;
@@ -85,6 +87,13 @@ export interface Runner {
   forget(workflow: string): void;
   /** Ends what still runs. For a page that is closed, not for one that is only hidden. */
   close(): void;
+}
+
+export interface StartHow {
+  /** The step to begin with, with what the last run had come to before it. */
+  from?: string;
+  /** What the script begins with. Left out, a run from the middle has the values of the last one. */
+  vars?: Record<string, unknown>;
 }
 
 export const TIMEOUT_MS = 60_000;
@@ -109,7 +118,7 @@ const LATE_MS = 1_000;
 const ROUNDS = 12;
 
 /** With these the program did not begin with the script (PROTOCOL.md, section 9). */
-const NOT_BEGUN = new Set(["syntax_error", "busy", "bad_request"]);
+const NOT_BEGUN = new Set(["syntax_error", "busy", "bad_request", "from_not_kept", "from_not_reached"]);
 
 const NOTHING_LEFT_OUT: LeftOut = { steps: 0, values: 0 };
 
@@ -117,10 +126,14 @@ interface Live {
   /** The name of the run in the program. It has another one each time it is continued. */
   leg: string;
   seed: string;
+  /** The program told where it is. One that does not can not begin in the middle either (before 0.3.0). */
+  isTraced: boolean;
+  /** Where it begins anew, until it has come there. `past` is that of the run before until then. */
+  from: Place | null;
   /** The calls that were answered so far. */
   past: PastCall[];
   /** The call it waits with. */
-  open: Pick<PastCall, "mark" | "clock"> | null;
+  open: Pick<PastCall, "mark" | "key" | "clock"> | null;
   /** The keeper has it. */
   isKept: boolean;
   /** Ends when the question is written, or could not be. */
@@ -203,7 +216,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
 
   const end = (live: Live, state: RunState, more: Partial<Run> = {}, isGuessed = false) => {
     const asked = live.now.question;
-    Object.assign(live.now, { state, endedAt: clock.now(), problem: null, result: null, question: null }, more);
+    Object.assign(live.now, { state, endedAt: clock.now(), problem: null, result: null, question: null, ...(state === "waiting" ? {} : { at: null }) }, more);
     live.isGuessed = isGuessed;
     // One that a closed page leaves behind goes on when it is opened again.
     if (state !== "waiting" && !isClosed) letGo(live);
@@ -250,18 +263,28 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
       live.now.state = "running";
       change(live);
     }
-    if (frame.t === "log") {
+    if (frame.t === "at") {
+      live.isTraced = true;
+      // While it is being ended for a question, it is at the step that asks.
+      if (live.now.state === "waiting") return;
+      live.now.at = { line: frame.line, step: live.read.parts ? stepAt(live.read as Script, frame.line, frame.column) : null };
+      change(live, false);
+    } else if (frame.t === "from") {
+      // Of the run before only what stands before the step is still true, and it has other marks in this one.
+      live.past = frame.calls.flatMap((call, at) => (live.past[at] ? [{ ...live.past[at], ...call }] : []));
+      live.from = null;
+    } else if (frame.t === "log") {
       live.log.add("log", frame.text);
       change(live, false);
     } else if (frame.t === "call" && frame.name === "approve" && frame.mark !== null && keeper) {
       const [text, detail] = frame.args;
-      void ask(live, { mark: frame.mark, clock: frame.clock }, { text: String(text ?? ""), detail: String(detail ?? "") });
+      void ask(live, { mark: frame.mark, key: frame.key, clock: frame.clock }, { text: String(text ?? ""), detail: String(detail ?? "") });
     } else if (frame.t === "call" && frame.name === "ask" && frame.mark !== null && keeper && asker && typeof frame.args[1] === "string") {
       const [text, agent, format, like] = frame.args;
-      void ask(live, { mark: frame.mark, clock: frame.clock }, { text: String(text ?? ""), detail: "", to: { agent: agent as string, format: format as Asking["format"], like: like ?? null } });
+      void ask(live, { mark: frame.mark, key: frame.key, clock: frame.clock }, { text: String(text ?? ""), detail: "", to: { agent: agent as string, format: format as Asking["format"], like: like ?? null } });
     } else if (frame.t === "call") {
       const message = frame.name === "ask" && asker && frame.mark !== null ? NO_AGENT : notAvailable(frame.name);
-      if (frame.mark !== null) live.past.push({ mark: frame.mark, clock: frame.clock, err: { code: "not_available", message } });
+      if (frame.mark !== null) live.past.push({ mark: frame.mark, key: frame.key, clock: frame.clock, err: { code: "not_available", message } });
       live.log.add("warning", message);
       change(live, false);
       void reply(live, lineOf({ t: "reply", call: frame.call, err: { code: "not_available", message } }));
@@ -276,7 +299,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
   };
 
   /** The run ends in the program, and is there again when the person has answered. */
-  const ask = async (live: Live, open: Pick<PastCall, "mark" | "clock">, question: Omit<Question, "askedAt">): Promise<void> => {
+  const ask = async (live: Live, open: Pick<PastCall, "mark" | "key" | "clock">, question: Omit<Question, "askedAt">): Promise<void> => {
     if (live.now.state === "stopping" || live.isLate) return;
     live.open = open;
     cancel(live.leg);
@@ -402,7 +425,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
       if (live.now.state === "stopping") end(live, "stopped", {}, live.isSent);
       else end(live, "refused", problem(code, message), live.isSent);
     };
-    const line = runLine(live.leg, live.read.text, timeoutMs, live.seed, live.past.length);
+    const line = runLine(live.leg, live.read.text, timeoutMs, live.seed, live.past.length, { vars: live.now.vars, ...(live.from ? { from: live.from } : {}) });
     const before = pastLines(live.leg, live.past);
     if ([line, ...before].some((one) => bytesOf(one) > TEXT_MAX_BYTES)) return refuse("too_long");
     void watchTime(live);
@@ -531,7 +554,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
   };
 
   const freshOf = (now: Live["now"], read: Live["read"], log: Log, seed: string, past: PastCall[]): Live => {
-    const live: Live = { now, read, log, seed, past, leg: now.id, open: null, isKept: false, saving: null, askedAt: 0, reached: "asking", program: null, isSent: false, isGuessed: false, isUnknown: false, isLate: false, shown: { ...now, lines: [], hidden: 0 } };
+    const live: Live = { now, read, log, seed, past, isTraced: false, from: null, leg: now.id, open: null, isKept: false, saving: null, askedAt: 0, reached: "asking", program: null, isSent: false, isGuessed: false, isUnknown: false, isLate: false, shown: { ...now, lines: [], hidden: 0 } };
     live.shown = pictureOf(live);
     return live;
   };
@@ -547,6 +570,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
     const next = freshOf({ ...live.now, state: "starting", question: null, endedAt: null }, live.read, live.log, live.seed, [...live.past, { ...live.open!, ok: answer }]);
     next.leg = `${page}-${++count}`;
     next.isKept = live.isKept;
+    next.isTraced = live.isTraced;
     next.askedAt = live.askedAt;
     go(next);
   };
@@ -556,8 +580,8 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
     lookWho();
     for (const listener of [...listeners]) listener();
   };
-  const liveOf = ({ id, workflow, script, leftOut, seed, past, open, question, startedAt, lines, hidden }: Waiting): Live => {
-    const now: Live["now"] = { id, workflow, state: "waiting", script, leftOut, startedAt, endedAt: null, result: null, problem: null, question };
+  const liveOf = ({ id, workflow, script, leftOut, seed, past, open, question, startedAt, lines, hidden, vars, at }: Waiting): Live => {
+    const now: Live["now"] = { id, workflow, state: "waiting", script, leftOut, startedAt, endedAt: null, result: null, problem: null, question, at: at ?? null, ...(vars ? { vars } : {}) };
     return { ...freshOf(now, { text: script }, createLog({ lines, hidden }), seed, past), open, isKept: true, askedAt: question.askedAt };
   };
 
@@ -667,12 +691,23 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
       listeners.add(listener);
       return () => void listeners.delete(listener);
     },
-    start(workflow, script, leftOut = NOTHING_LEFT_OUT) {
+    hasLast(workflow) {
+      const live = byWorkflow.get(workflow);
+      return live !== undefined && isOver(live.now) && live.now.state !== "waiting" && live.isTraced && live.past.every((call) => call.key);
+    },
+    start(workflow, script, leftOut = NOTHING_LEFT_OUT, { from, vars } = {}) {
       const before = byWorkflow.get(workflow);
       if (isClosed || (before && (!isOver(before.now) || before.now.state === "waiting"))) return false;
+      const place = from === undefined || !script.parts ? null : placeOf(script as Script, from);
+      if (from !== undefined && (!place || !this.hasLast(workflow))) return false;
       if (before) drop(before);
-      const now: Live["now"] = { id: `${page}-${++count}`, workflow, state: "starting", script: script.text, leftOut, startedAt: clock.now(), endedAt: null, result: null, problem: null, question: null };
-      go(freshOf(now, script, createLog(), randomHex(), []));
+      const values = vars ?? (place ? before!.now.vars : undefined);
+      const now: Live["now"] = { id: `${page}-${++count}`, workflow, state: "starting", script: script.text, leftOut, startedAt: clock.now(), endedAt: null, result: null, problem: null, question: null, at: null, from: from ?? null, ...(values ? { vars: values } : {}) };
+      const next = freshOf(now, script, createLog(), place ? before!.seed : randomHex(), place ? before!.past : []);
+      next.from = place;
+      // When it does not come to its step it still has the calls of the run before, so it can be tried again.
+      next.isTraced = place !== null;
+      go(next);
       return true;
     },
     stop(workflow) {
@@ -708,8 +743,8 @@ const recordOf = ({ now, seed, past, open, log }: Live): Waiting => {
   const all = log.lines();
   let from = all.length;
   for (let length = 0; from > 0 && all.length - from < KEPT_LINES && (length += all[from - 1].text.length) <= KEPT_TEXT; ) from--;
-  const { id, workflow, script, leftOut, startedAt } = now;
-  return { id, workflow, script, leftOut, startedAt, seed, past, open: open!, question: now.question!, lines: all.slice(from), hidden: log.hidden() + from };
+  const { id, workflow, script, leftOut, startedAt, vars, at } = now;
+  return { ...(vars ? { vars } : {}), ...(at ? { at } : {}), id, workflow, script, leftOut, startedAt, seed, past, open: open!, question: now.question!, lines: all.slice(from), hidden: log.hidden() + from };
 };
 
 const pictureOf = ({ now, log, reached }: Live): Run => ({ ...now, ...(now.question?.to ? { reached } : {}), lines: log.lines(), hidden: log.hidden() });

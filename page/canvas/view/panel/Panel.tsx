@@ -37,7 +37,7 @@ export interface PanelProps {
   /** Stands above everything else about the chosen step: that the last run failed there. */
   above?: ReactNode;
   /** What its menu offers and is done outside of the editor. */
-  offers?: Pick<MenuDesk, "onCopyContext">;
+  offers?: Pick<MenuDesk, "onCopyContext" | "runFrom">;
   /** Kept from step to step: who writes one note often writes the next one, too. */
   notes: { open: boolean; onOpen(open: boolean): void };
 }

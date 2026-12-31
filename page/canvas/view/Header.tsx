@@ -5,8 +5,8 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Keyboard } from "lucide-react";
 import { CopyContextIcon } from "../../lib/CopyContextIcon.js";
 import type { RunDesk } from "../../lib/run/desk.ts";
-import { buttonWords, STOP, toldWords } from "../../lib/run/words.ts";
-import { keysOf, RUN_KEYS, shown, STOP_KEYS } from "./canvas/keys.ts";
+import { buttonWords, FROM_WHAT, RUN_FROM, STOP, toldWords } from "../../lib/run/words.ts";
+import { keysOf, RUN_FROM_KEYS, RUN_KEYS, shown, STOP_KEYS } from "./canvas/keys.ts";
 import { Icon } from "./Icon.tsx";
 import { pressOf } from "./run-press.ts";
 import { stepOfRun, useRun } from "./use-run.ts";
@@ -44,12 +44,14 @@ export interface HeaderProps {
   /** The runs of this workflow. Without them there is no button. */
   run?: RunDesk;
   onRun(): void;
+  /** Runs from the chosen step on. Without one there is no button. */
+  runFrom?(): void;
   /** Everything by name, and the window with all keys. */
   onCommand(): void;
   onKeys(): void;
 }
 
-export function Header({ name, onName, part, saving, mode, onMode, list, onList, panel, onPanel, onCopyContext, agents, run, onRun, onCommand, onKeys }: HeaderProps) {
+export function Header({ name, onName, part, saving, mode, onMode, list, onList, panel, onPanel, onCopyContext, agents, run, onRun, runFrom, onCommand, onKeys }: HeaderProps) {
   return (
     <header className="wf-head">
       <HeadButton label="Step list" isOn={list} onPress={onList}><Icon name="ListTree" /></HeadButton>
@@ -61,6 +63,7 @@ export function Header({ name, onName, part, saving, mode, onMode, list, onList,
       {/* It stays the same element whatever it says: that is how a screen reader hears of it. */}
       <span className={`wf-head__saving${saving.isBad ? " wf-head__saving--bad" : ""}`} role="status"><SavingWords saving={saving} /></span>
       <span className="wf-head__space" />
+      {run && runFrom && <RunFromButton run={run} onPress={runFrom} />}
       {run && <RunButton run={run} onRun={onRun} />}
       <div className="wf-modes" role="group" aria-label="What is shown">
         <ModeButton label="Edit" title="The steps" isOn={mode !== "code"} onPress={() => onMode("edit")} />
@@ -89,6 +92,20 @@ function SavingWords({ saving: { text, isBad, title = "" } }: { saving: Saving }
 const ModeButton = ({ label, title, isOn, onPress }: { label: string; title: string; isOn: boolean; onPress(): void }) => (
   <button type="button" className={`wf-modes__one${isOn ? " wf-modes__one--on" : ""}`} aria-pressed={isOn} title={title} {...KEEP_FOCUS} onClick={onPress}>{label}</button>
 );
+
+/** Beside "Run again", as long as there is a last run to go on from. */
+function RunFromButton({ run, onPress }: { run: RunDesk; onPress(): void }) {
+  const canBegin = useRun(run, () => run.canBegin());
+  if (!canBegin) return null;
+  return (
+    <HeaderTooltip label={RUN_FROM} description={FROM_WHAT} shortcut={shown(RUN_FROM_KEYS)}>
+      <button type="button" className="wf-run wf-run--from" aria-label={RUN_FROM} {...KEEP_FOCUS} onClick={onPress}>
+        <Icon name="ListStart" size={14} />
+        <span className="wf-run__words">{RUN_FROM}</span>
+      </button>
+    </HeaderTooltip>
+  );
+}
 
 /** One button for all of it: Run, then Stop, then Run again. */
 function RunButton({ run, onRun }: { run: RunDesk; onRun(): void }) {
