@@ -10,6 +10,7 @@ import type { CanvasEditor } from "../../state/editor.ts";
 import type { Unfinished, ValueAt } from "../../state/types.ts";
 import { useEditor } from "../../state/use-editor.ts";
 import { Icon } from "../Icon.tsx";
+import { AskField } from "./AskFields.tsx";
 import { treeOf } from "./condition.ts";
 import { Condition } from "./Condition.tsx";
 import { OneValue } from "./OneValue.tsx";
@@ -21,15 +22,23 @@ export interface DraftFieldsProps { editor: CanvasEditor; ctx: Ctx; unfinished: 
 /** All fields of the step. As in the form of a finished one, any number of values stand under one heading. */
 export function DraftFields({ editor, ctx, unfinished, fields }: DraftFieldsProps) {
   const many = fields.filter((field) => field.many);
+  const isAsk = unfinished.entry === "ask";
   return fields.map((field) => {
     if (field.many && field !== many[0]) return null;
     const own = field.many ? many : [field];
-    return (
-      <div key={field.key} className="wf-value-field">
+    const isPrompt = isAsk && field.key === "question";
+    const typed = (
+      <div key={field.key} className={isPrompt ? "wf-value-field wf-value-field--prompt" : "wf-value-field"}>
         {/* What is still missing is said once, above all fields, and its box is dashed. */}
-        <Label text={field.label} help={field.help} aside={asideOf(field)} />
+        <Label text={field.label} help={field.help} aside={isPrompt ? "" : asideOf(field)} />
         <div className="wf-value-many">{own.map((one, index) => <DraftRow key={one.key} editor={editor} ctx={ctx} unfinished={unfinished} field={one} name={own.length > 1 ? `${one.label} ${index + 1}` : one.label} />)}</div>
       </div>
+    );
+    if (!isAsk) return typed;
+    return (
+      <AskField key={field.key} editor={editor} step={unfinished.id} field={field} isJson={unfinished.values.as === "json"}>
+        {typed}
+      </AskField>
     );
   });
 }

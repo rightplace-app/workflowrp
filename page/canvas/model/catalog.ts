@@ -64,6 +64,8 @@ export interface CatalogStep {
   block?: boolean;
   /** Not a step, but something else that is added in the same way. */
   adds?: "heading" | "note" | "function" | "event";
+  /** Scripts that have it are read as before, but nobody is offered it any more. */
+  isOld?: true;
   /** A second name for this step. The add list offers it only to who asks for it by name. */
   sameAs?: string;
 }
@@ -100,6 +102,9 @@ const AGENT: Value = { key: "agent", label: "Answered by", type: "text", require
 Object.defineProperty(AGENT, "choices", { enumerable: true, get: () => (agentNames.length > 0 ? agentNames : undefined) });
 /** The page says which agents there are. */
 export const setAgentNames = (names: string[]): void => void (agentNames = names);
+
+/** What is only known later, such as the names of the agents, is asked for each time: a plain copy would keep what it was. */
+const needed = (one: Value): CatalogValue => Object.defineProperties({ required: true }, Object.getOwnPropertyDescriptors(one)) as CatalogValue;
 
 type CoreStep = Omit<CatalogStep, "id" | "verb" | "module" | "group" | "words" | "values" | "gives"> & { words: string; values?: Value[] };
 
@@ -155,9 +160,9 @@ const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
       values: [value("error", "Error", "name", "The name for what went wrong", { ...maybe, default: "$error", example: "$error" })],
     },
   }],
-  ["People and model", {
+  ["People and agents", {
     ask: {
-      name: "Ask", icon: "Bot", sentence: "*Ask* {question}[, by {agent}][, as {as}]", help: "Gives a prompt to an agent and saves what comes back.", words: "prompt question ai claude codex agent model gpt json generate summarize write", result: "answer", returns: "What came back",
+      name: "Ask", icon: "Bot", sentence: "*Ask* {question}[, by {agent}][, as {as}]", help: "Gives a prompt to an agent and saves what comes back.", words: "prompt question ai claude codex agent model gpt json generate summarize write think llm", result: "answer", returns: "What came back",
       values: [
         value("question", "Prompt", "text", "What the agent is told. A name such as $mail puts its value in", { ...fixed, example: "\"Write a short reply to this mail: $mail\"" }),
         AGENT,
@@ -170,7 +175,7 @@ const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
       values: [value("question", "Question", "text", "What the person allows", { ...fixed, example: "\"Send 3 invoices\"" }), value("detail", "Detail", "text", "What helps to decide", { ...maybe, ...fixed })],
     },
     think: {
-      name: "Ask the model", icon: "Sparkles", sentence: "*Ask* the model[ {model}]: {text}", help: "Gives an instruction to the AI model and takes its answer.", words: "think ai llm prompt claude gpt generate summarize write", result: "answer", returns: "The answer of the model",
+      isOld: true, name: "Ask the model", icon: "Sparkles", sentence: "*Ask* the model[ {model}]: {text}", help: "Gives an instruction to the AI model and takes its answer.", words: "think ai llm prompt claude gpt generate summarize write", result: "answer", returns: "The answer of the model",
       values: [value("text", "Instruction", "text", "What the model should do, in your words", { example: "Write one friendly sentence about the day" }), value("model", "Model", "text", "Left empty: the model that is set for the workflow", { ...maybe, ...fixed, example: "\"fast\"" }), value("memory", "Memory", "text", "The name of a memory the model may use", { ...maybe, ...fixed, example: "\"orders\"" }), value("fallback", "Second model", "text", "The model to take when the first one does not answer", { ...maybe, ...fixed, example: "\"fast\"" }), value("observe", "Save its thinking as", "name", "A name for how the model came to its answer, when it tells it", { ...maybe, example: "$why" })],
     },
   }],
@@ -211,7 +216,7 @@ const COMMON = ["set", "if", "for", "repeat", "log", "math.add", "string.concat"
 export function makeCatalog(modules: Modules): Catalog {
   const steps: CatalogStep[] = CORE.flatMap(([group, part]) => Object.entries(part).map(([id, { words, values = [], ...rest }]): CatalogStep => ({
     id, module: "core", group, verb: verbOf(rest.sentence), words: words.split(" "),
-    values: values.map((one) => ({ ...one, required: one.required ?? true })), gives: rest.result !== undefined, ...rest,
+    values: values.map(needed), gives: rest.result !== undefined, ...rest,
   })));
   for (const name of inOrder(Object.keys(modules), Object.keys(MODULES))) {
     const { moduleMetadata, functionMetadata = {} } = modules[name]!;
@@ -370,6 +375,7 @@ export function find(catalog: Catalog, query: string): CatalogStep[] {
   const text = query.trim().toLowerCase().replace(/\s+/g, " ");
   const words = text ? text.split(" ") : [];
   const hits = catalog.rows.flatMap((row, at) => {
+    if (row.step.isOld) return [];
     let worth = 0;
     for (const word of words) worth += costOf(row, word);
     return worth === Infinity ? [] : [{ step: row.step, at, worth: row.title === text ? -1 : worth }];

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { common, entryOf, find, gapsOf, makeCatalog, valueAt, withFunctions } from "./catalog.ts";
+import { common, entryOf, find, gapsOf, makeCatalog, setAgentNames, valueAt, withFunctions } from "./catalog.ts";
 import type { CatalogStep } from "./catalog.ts";
 import { readScript, stepsOf } from "./read.ts";
 import { stopsOf } from "./runner.ts";
@@ -225,7 +225,7 @@ test("people find a step by the word they have in mind", () => {
   assert.deepEqual(ids("math.add"), ["math.add"]);
   assert.deepEqual(ids("while"), ["while"]);
   // Who knows the language types its words. The row says the word too where it is no everyday one: "Do group".
-  for (const [word, id] of Object.entries({ do: "group", together: "together", repeat: "repeat", for: "for", if: "if", try: "try", set: "set", log: "log", emit: "emit", think: "think", return: "return" })) assert.equal(ids(word)[0], id, word);
+  for (const [word, id] of Object.entries({ do: "group", together: "together", repeat: "repeat", for: "for", if: "if", try: "try", set: "set", log: "log", emit: "emit", think: "ask", return: "return" })) assert.equal(ids(word)[0], id, word);
   assert.ok(ids("with").includes("repeat"));
   assert.match(step("group").sentence, /Do group/);
   assert.deepEqual(ids("group"), ["group"]);
@@ -242,7 +242,7 @@ test("nothing typed gives the common steps first, then all others", () => {
   assert.deepEqual(all.slice(0, 5), ["set", "if", "for", "repeat", "log"]);
   assert.deepEqual(common(catalog).map((one) => one.id), all.slice(0, common(catalog).length));
   assert.deepEqual(ids("   "), all);
-  const seconds = catalog.steps.filter((one) => one.sameAs).map((one) => one.id);
+  const seconds = catalog.steps.filter((one) => one.sameAs || one.isOld).map((one) => one.id);
   assert.deepEqual([...all, ...seconds].sort(), catalog.steps.map((one) => one.id).sort());
 });
 
@@ -259,4 +259,21 @@ test("searching keeps up with typing", () => {
   for (let i = 0; i < 100; i++) for (const query of ["a", "ad", "add", "add t", "add to", "the of"]) find(catalog, query);
   const each = (performance.now() - start) / 600;
   assert.ok(each < 4, `${each.toFixed(2)} ms for one search`);
+});
+
+test("the agents that can be asked are those that are connected now, not when the page was opened", () => {
+  const catalog = makeCatalog(modules);
+  const names = () => valueAt(catalog.byId.get("ask")!, "agent")!.choices;
+  assert.equal(names(), undefined);
+  setAgentNames(["Kai", "Mina"]);
+  assert.deepEqual(names(), ["Kai", "Mina"]);
+  setAgentNames([]);
+  assert.equal(names(), undefined);
+});
+
+test("asking a model is not offered any more, and is still understood", () => {
+  const catalog = makeCatalog(modules);
+  for (const typed of ["", "think", "ask", "model"]) assert.ok(!find(catalog, typed).some((step) => step.id === "think"), typed);
+  assert.equal(find(catalog, "ask")[0].id, "ask");
+  assert.equal(entryOf(catalog, readScript("think into $a\n  Say hello\nendthink").parts[0].list.items[0] as never)?.name, "Ask the model");
 });

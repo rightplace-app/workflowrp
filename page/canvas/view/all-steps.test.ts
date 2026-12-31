@@ -15,7 +15,7 @@ test("every step stands in one group and once, except second names", () => {
 });
 
 test("the steps of the language come first, then your functions, then the modules", () => {
-  assert.deepEqual(groups.filter((group) => !group.isModule).map((group) => group.name), ["Values", "Decide", "Repeat", "Together", "People and model", "Messages", "Finish", "Notes", "Parts", "Your functions"]);
+  assert.deepEqual(groups.filter((group) => !group.isModule).map((group) => group.name), ["Values", "Decide", "Repeat", "Together", "People and agents", "Messages", "Finish", "Notes", "Parts", "Your functions"]);
   assert.deepEqual(groups.filter((group) => group.isModule).map((group) => group.name), ["Math", "Text", "Lists", "JSON and objects", "Files", "Web", "Time", "Random", "Codes and hashes", "Environment", "Checks"]);
   assert.equal(stepGroups(catalog).some((group) => group.name === "Your functions"), false);
 });

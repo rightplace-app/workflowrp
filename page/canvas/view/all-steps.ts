@@ -64,7 +64,7 @@ function headsOf(group: string, steps: CatalogStep[]): StepGroup["heads"] {
 /** The steps of the language, then your own functions, then the modules. A second name for a step is found by typing it, and is not listed. */
 export function stepGroups({ steps }: Catalog): StepGroup[] {
   const groups = new Map<string, CatalogStep[]>();
-  for (const step of steps) if (!step.sameAs) groups.set(step.group, [...(groups.get(step.group) ?? []), step]);
+  for (const step of steps) if (!step.sameAs && !step.isOld) groups.set(step.group, [...(groups.get(step.group) ?? []), step]);
   const rank = ({ module }: CatalogStep): number => (module === "core" ? 0 : module === "own" ? 1 : 2);
   return [...groups].sort(([, a], [, b]) => rank(a[0]) - rank(b[0])).map(([name, some]) => ({
     name, icon: PICTURES[name] ?? some[0].icon, isModule: rank(some[0]) === 2, count: some.length, heads: headsOf(name, some),

@@ -127,5 +127,5 @@ export function Piece({ atom }: { atom: Atom }) {
 /** Where a step comes from. Most of the language itself is "Basic": its headings say little beside a sentence. */
 export function whereOf({ module, group }: CatalogStep): string {
   if (module === "own") return "Yours";
-  return module === "core" && !["Notes", "Parts", "People and model"].includes(group) ? "Basic" : group;
+  return module === "core" && !["Notes", "Parts", "People and agents"].includes(group) ? "Basic" : group;
 }

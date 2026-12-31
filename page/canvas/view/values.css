@@ -258,7 +258,8 @@ button.wf-value-kind:hover { background: var(--wf-hover); color: var(--foregroun
 /* A prompt is written, not filled in. */
 .wf-value-field--prompt .wf-value-box { min-height: 128px; align-items: flex-start; }
 .wf-value-field--prompt .wf-value-box > .wf-value-kind { display: none; }
-.wf-editor .wf-value-field--prompt .wf-value-box__value { display: block; align-self: stretch; padding: 7px 9px; text-align: left; }
+/* It is a button at rest, and a button puts its words into the middle. They begin at the top, where they are typed. */
+.wf-editor .wf-value-field--prompt .wf-value-box__value { align-self: stretch; align-items: flex-start; padding: 5px 9px; text-align: left; }
 .wf-editor .wf-value-field--prompt .wf-value-input { padding-left: 9px; }
 .wf-editor .wf-format { display: flex; padding: 2px; border: 1px solid var(--border); border-radius: 7px; background: var(--muted); }
 .wf-editor .wf-format__one { flex: 1; height: 26px; border-radius: 5px; text-align: center; white-space: nowrap; }

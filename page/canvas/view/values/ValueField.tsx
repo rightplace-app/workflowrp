@@ -16,9 +16,7 @@ import type { ValueAt } from "../../state/types.ts";
 import { useEditor } from "../../state/use-editor.ts";
 import { heldAt } from "../../state/values.ts";
 import { Icon } from "../Icon.tsx";
-import { asText } from "../../model/edit-text.ts";
-import { AgentPicker, useAgentChoices } from "./AgentPicker.tsx";
-import { FormatPicker, LikeField } from "./FormatPicker.tsx";
+import { AskField } from "./AskFields.tsx";
 import { treeOf } from "./condition.ts";
 import { Condition } from "./Condition.tsx";
 import { Grip } from "./Grip.tsx";
@@ -61,7 +59,16 @@ export function asideOf(field: Field): string {
 
 const isWholeText = (editor: CanvasEditor, at: ValueAt): boolean => typingAt(editor.get(), at) !== null || unsavedAt(editor.get(), at) !== null;
 
-function Single({ editor, ctx, step, field }: ValueFieldProps) {
+function Single(props: ValueFieldProps) {
+  const { editor, ctx, step, field } = props;
+  useEditor(editor);
+  const warnings = useMemo(() => problemsOf(step, ctx).filter((one) => one.key === field.key).map(({ text }) => <Message key={text} kind="warn">{withEnd(text)}</Message>), [step, ctx, field.key]);
+  if (step.kind !== "ask") return <OneField {...props} />;
+  const isJson = step.slots.some((slot) => slot.key === "as" && ctx.script.text.slice(slot.span.from, slot.span.to) === "json");
+  return <AskField editor={editor} step={step.id} field={field} isJson={isJson} warnings={warnings}><OneField {...props} /></AskField>;
+}
+
+function OneField({ editor, ctx, step, field }: ValueFieldProps) {
   const { typing } = useEditor(editor);
   const at: ValueAt = { step: step.id, key: field.key };
   const problems = useMemo(() => problemsOf(step, ctx).filter((one) => one.key === field.key), [step, ctx, field.key]);
@@ -70,27 +77,6 @@ function Single({ editor, ctx, step, field }: ValueFieldProps) {
   const label = <Label text={field.label} help={field.help} aside={step.kind === "ask" ? "" : asideOf(field)} />;
   const isEmpty = field.text.trim() === "";
   const warnings = isTyping ? null : problems.map(({ text }) => <Message key={text} kind="warn">{withEnd(text)}</Message>);
-
-  // What could not be saved, and what is no plain text, stays a field in which one can type.
-  const choices = useAgentChoices();
-  const chosen = isEmpty ? "" : field.slot?.expr.type === "text" ? field.slot.expr.value : null;
-  if (choices && step.kind === "ask" && field.key === "agent" && chosen !== null && !isWholeText(editor, at)) {
-    return <div className="wf-value-field">{label}<AgentPicker choices={choices} name={chosen} onChoose={(name) => editor.setValue(step.id, "agent", asText(name))} />{warnings}</div>;
-  }
-
-  if (step.kind === "ask" && field.key === "as") {
-    const choose = (format: string) => {
-      if (format !== "json") editor.removeValue(step.id, "like");
-      if (format === "text") editor.removeValue(step.id, "as");
-      else editor.setValue(step.id, "as", format);
-    };
-    return <div className="wf-value-field"><Label text={field.label} /><FormatPicker format={field.text || "text"} onChoose={choose} />{warnings}</div>;
-  }
-  if (step.kind === "ask" && field.key === "like") {
-    const isJson = step.slots.some((slot) => slot.key === "as" && ctx.script.text.slice(slot.span.from, slot.span.to) === "json");
-    if (!isJson && isEmpty) return null;
-    return <div className="wf-value-field"><Label text={field.label} help={field.help} aside={isEmpty ? "may stay empty" : ""} /><LikeField text={field.text} onChange={(json) => (json === null ? editor.removeValue(step.id, "like") : editor.setValue(step.id, "like", json))} />{warnings}</div>;
-  }
 
   if (field.type === "name") return <div className="wf-value-field">{label}<MadeName editor={editor} ctx={ctx} at={at} label={field.label} empty={emptyWords(field)} />{warnings}</div>;
 

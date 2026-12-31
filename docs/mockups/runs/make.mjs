@@ -67,20 +67,24 @@ const shown = `${side("Weekly topic doc", [["Weekly topic doc", ok], ["Invoice c
 </div></div></main>`;
 
 const widget = (inside) => `<div class="widget"><div class="wtabs"><span class="icon on">${i("Play", 15)}</span><span class="icon">${i("GalleryVerticalEnd", 15)}</span><span class="icon">${i("NotebookText", 15)}</span></div>${inside}</div>`;
-const wtop = `<div class="whead"><span class="res">Orders &amp; docs${i("ChevronDown", 13)}</span></div>
-  <div class="wrow">${pick(`${i("Play", 13)}<span class="cut">Weekly topic doc</span>`, "flex")}<span class="iconb" title="Open">${i("ExternalLink", 15)}</span></div>`;
+const wtop = `<div class="whead"><span class="res">Orders &amp; docs${i("ChevronDown", 13)}</span><span class="grow"></span><span class="icon">${i("Plus", 15)}</span></div>`;
+const wback = (name) => `<div class="whead"><span class="icon">${i("ChevronLeft", 16)}</span><b class="cut">${name}</b><span class="grow"></span><span class="icon" title="Open in Workflow">${i("ExternalLink", 14)}</span></div>`;
+const item = (state, name, values, when, more = "", end = i("Play", 15)) => `<div class="item ${more}">${state}<div class="it"><b class="cut">${name}</b><span class="quiet cut">${values}</span></div><span class="quiet when2">${when}</span><span class="play">${end}</span></div>`;
 const wvalue = (name, inside) => `<div class="wv"><q>$${name}</q>${inside}</div>`;
 const wvalues = `${wvalue("docs", pick(`${doc}<span class="cut">Team docs</span>`))}${wvalue("topic", input("Small language models"))}${wvalue("words", input("800"))}`;
-const ready = widget(`${wtop}<div class="wbody">${wvalues}<div class="button main wide">${i("Play", 14)}Run</div>
+const none = `<span class="s">${i("Circle", 13)}</span>`, spin = `<span class="s go">${i("LoaderCircle", 14)}</span>`;
+const list = widget(`${wtop}<div class="find2">${i("Search", 14)}<span class="quiet">Find a run</span></div><div class="items">
+  ${item(wait, "Weekly topic doc", "Team docs, Small language models", "now", "needs", i("Square", 13))}
+  ${item(spin, "Tidy meeting notes", "Meeting notes", "12 s", "", i("Square", 13))}
+  ${item(ok, "Morning news", "News feeds, 10", "09:00")}
+  ${item(bad, "Invoice check", "2026-12", "Yesterday")}
+  ${item(none, "Translate a doc", "Team docs, Korean", "")}</div>`);
+const ready = widget(`${wback("Weekly topic doc")}<div class="wbody">${wvalues}<div class="button main wide">${i("Play", 14)}Run</div>
   <h4>History</h4>${hist(ok, "14:20", "", "", "38 s")}${hist(ok, "09:00", "", "", "41 s")}${hist(bad, "Yesterday", "", "", "3 s")}</div>`);
-const going = widget(`${wtop}<div class="wbody"><div class="fold">${i("ChevronRight", 14)}Values<span class="grow"></span><span class="quiet cut">Team docs, Small language …</span></div>
+const going = widget(`${wback("Weekly topic doc")}<div class="wbody"><div class="fold">${i("ChevronRight", 14)}Values<span class="grow"></span><span class="quiet cut">Team docs, Small language …</span></div>
   <div class="button wide">${i("Square", 13)}Stop</div>
   <div class="askbox"><div class="quiet">${wait} Waiting for your approval</div><b>Save this document in Team docs?</b><div>“Small language models”, 790 words</div><div class="btns"><span class="button main">Approve</span><span class="button">Refuse</span></div></div>
   <h4>Log of the run</h4><div class="box log"><div>Kai found 6 sources</div><div>Document has 790 words</div></div></div>`);
-const done = widget(`${wtop}<div class="wbody"><div class="fold">${i("ChevronRight", 14)}Values<span class="grow"></span><span class="quiet cut">Team docs, Small language …</span></div>
-  <div class="button main wide">${i("Play", 14)}Run again</div>
-  <div class="rhead flat">${ok}<b>Done</b><span class="quiet">38 s</span></div><div class="box">Saved “Small language models.md” in Team docs</div>
-  <h4>Log of the run</h4><div class="box log"><div>Kai found 6 sources</div><div>Document has 790 words</div><div>Approved: save in Team docs</div><div>Saved</div></div></div>`);
 
 const css = `*{box-sizing:border-box}body{margin:0;padding:28px 32px;background:#dfe1e5;color:#17181a;font:13px/18px -apple-system,"Apple SD Gothic Neo",sans-serif}section{margin-bottom:38px}h2{margin:0;font-size:19px;line-height:26px}p{margin:2px 0 12px;color:#45484d;font-size:14px}h4{margin:14px 0 6px;font-size:13px;font-weight:600}
 svg{flex:none}b{font-weight:600}q{quotes:none;padding:1px 6px;border-radius:4px;background:#e8e9ec}small{color:#5e6268;font-size:12.5px}.grow{flex:1}.quiet{color:#686c72}.cut{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -95,8 +99,9 @@ main{flex:1;min-width:0;min-height:560px}header{display:flex;align-items:center;
 .h{display:flex;align-items:center;gap:9px;height:32px;padding:0 9px;border-radius:6px}.h+.h{border-top:.5px solid #e7e8eb}.h.on{background:#e3ebfa}.when{flex:none;width:112px}.took{flex:none;width:56px;text-align:right;color:#686c72}.what{max-width:190px}.s{display:inline-grid;place-items:center;flex:none;color:#686c72}.ok{color:#1f8a4c}.bad{color:#c53030}.wait{color:#a86408}
 .rhead{display:flex;align-items:center;gap:8px;height:40px;margin:0 -16px;padding:0 16px;border-bottom:.5px solid #dfe1e5}.rhead.flat{margin:8px 0 0;padding:0;border:0;height:30px}.box{padding:7px 10px;border:1px solid #d9dbdf;border-radius:6px;background:#fff}.log div{padding:1px 0}.again{margin-top:14px}
 .widgets{display:flex;gap:26px}.widget{width:300px;min-height:520px;border:.5px solid #a9acb2;border-radius:9px;overflow:hidden;background:#fafafb;box-shadow:0 8px 26px #0002}.wtabs{display:flex;gap:4px;align-items:center;height:34px;padding:0 8px;border-bottom:.5px solid #cfd1d5}.wtabs .on{background:#dcdee2}.whead{display:flex;align-items:center;height:32px;padding:0 10px;border-bottom:.5px solid #dfe1e5}.res{display:flex;align-items:center;gap:4px;font-weight:600}.wrow{display:flex;gap:6px;padding:10px 10px 0}.iconb{display:grid;place-items:center;flex:none;width:32px;height:32px;border:1px solid #cfd1d5;border-radius:6px;background:#fff}.wbody{padding:8px 10px 14px}.wv{display:grid;grid-template-columns:64px 1fr;align-items:center;gap:8px;margin-top:7px}.wv q{justify-self:start}.widget .when{width:auto}.widget .h{padding:0 2px}.fold{display:flex;align-items:center;gap:6px;height:28px}.fold .cut{max-width:180px}
+.items{padding:4px 6px}.item{display:flex;align-items:center;gap:9px;padding:7px 4px 7px 8px;border-radius:7px}.item+.item{border-top:.5px solid #e7e8eb}.item.needs{background:#fff3dc}.it{display:flex;flex-direction:column;flex:1;min-width:0}.when2{flex:none;font-size:12px}.play{display:grid;place-items:center;flex:none;width:28px;height:28px;border:1px solid #cfd1d5;border-radius:6px;background:#fff}.go{color:#2456b8}.find2{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-bottom:.5px solid #dfe1e5}.whead .icon{margin:0 -4px}.whead{gap:6px}
 .askbox{margin-top:12px;padding:10px;border:1px solid #e3b768;border-radius:7px;background:#fff8ea}.askbox .quiet{display:flex;gap:6px;margin-bottom:5px}.btns{display:flex;gap:8px;margin-top:10px}.caps{display:flex;gap:26px;margin:0 0 8px}.caps span{width:300px;font-size:14px;color:#45484d}`;
 writeFileSync(new URL("index.html", import.meta.url), `<!DOCTYPE html><html lang="ko"><meta charset="utf-8"><title>Runs and the Run widget (mockup)</title><style>${css}</style>
 ${frame("1. 새 실행 만들기", "Runs 옆의 +를 누르고 워크플로우를 고르면, 그 워크플로우에 필요한 값이 저절로 나옵니다. 리소스는 목록에서 고릅니다.", make)}
 ${frame("2. 실행 하나와 그 기록", "Run을 누를 때마다 기록이 남습니다. 기록을 고르면 그때 넣은 값, 결과, 로그가 오른쪽에 나옵니다.", shown)}
-<section><h2>3. 위젯</h2><p>오른쪽 패널에서 같은 실행을 돌립니다. 실행 이름 옆 버튼은 Workflow에서 그 실행을 엽니다.</p><div class="caps"><span>누르기 전</span><span>승인을 기다리는 중</span><span>끝난 뒤</span></div><div class="widgets">${ready}${going}${done}</div></section></html>`);
+<section><h2>3. 위젯</h2><p>실행이 리스트로 나옵니다. 줄 끝의 ▷를 누르면 저장한 값으로 바로 돌고, 줄을 누르면 값을 바꾸거나 기록을 볼 수 있습니다.</p><div class="caps"><span>리스트</span><span>줄을 눌렀을 때</span><span>승인을 기다릴 때</span></div><div class="widgets">${list}${ready}${going}</div></section></html>`);
