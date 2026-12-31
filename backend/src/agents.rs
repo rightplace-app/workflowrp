@@ -472,6 +472,12 @@ pub fn answers(ctx: &Ctx, params: Value) -> R {
     Ok(json!({ "answers": found }))
 }
 
+/// What the agent that was asked has answered; `None` when it has not.
+pub fn answered(ctx: &Ctx, id: &str) -> Result<Option<Value>, MethodError> {
+    open(ctx)?;
+    Ok(query(ctx, "SELECT answer FROM question WHERE id = ? AND answered_at IS NOT NULL", json!([id]))?.first().map(answer_of))
+}
+
 /// For the page: nobody waits for the answer any more. One that was given stays in the list of the last questions.
 pub fn drop_question(ctx: &Ctx, params: Value) -> R {
     page_only()?;

@@ -75,20 +75,91 @@ fn the_page_asks_only_what_is_known() {
     assert_eq!(ask("SELECT record FROM history WHERE id = ?").unwrap(), json!({ "rows": [{ "record": "{}" }] }));
     assert_eq!(ask("DELETE FROM history WHERE saved = ?").unwrap(), json!({ "changed": 1 }));
     assert_eq!(code(ask("DELETE FROM history")), "NOT_KNOWN");
-    // An agent that drives the page sees all of it, and answers nothing that a person was asked.
-    let answer = |agent: Value| {
-        set_op_handler(move |name, _| Ok(match name {
-            "resourceDb.query" => json!([{ "agent": agent }]),
-            "resourceDb.execute" => json!(1),
-            _ => json!({}),
-        }));
-        kept_runs(&ctx(), json!({ "sql": "UPDATE waiting SET answer = ?, answered_at = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL AND COALESCE(json_extract(record, '$.question.to.turn'), 0) = ?", "params": ["true", 1, "r", 1, 0] }))
-    };
-    set_caller(person("ui", "agent"));
-    assert_eq!(code(answer(Value::Null)), "PERSON_ONLY");
-    assert!(answer(json!("Kai")).is_ok());
-    set_caller(person("page", "user"));
-    assert!(answer(Value::Null).is_ok());
     set_caller(person("mcp", "agent"));
     assert_eq!(code(ask("SELECT record FROM history WHERE id = ?")), "PAGE_ONLY");
+}
+
+/// Both databases of this computer, as one real SQLite: their tables have different names.
+fn database() {
+    let db = rusqlite::Connection::open_in_memory().unwrap();
+    let applied = std::cell::RefCell::new(std::collections::HashSet::new());
+    set_op_handler(move |name, p| {
+        use rusqlite::types::Value as Sql;
+        let sql = p["sql"].as_str().unwrap_or_default();
+        let bound = p["params"].as_array().into_iter().flatten().map(|v| match v {
+            Value::Null => Sql::Null,
+            Value::String(text) => Sql::Text(text.clone()),
+            number => Sql::Integer(number.as_i64().unwrap()),
+        });
+        let bound = rusqlite::params_from_iter(bound);
+        Ok(match name {
+            "resourceDb.migrate" => {
+                for one in p["migrations"].as_array().unwrap() {
+                    if applied.borrow_mut().insert(format!("{} {}", p["database"], one["id"])) {
+                        db.execute_batch(one["sql"].as_str().unwrap()).unwrap();
+                    }
+                }
+                json!({})
+            }
+            "resourceDb.execute" => json!(db.execute(sql, bound).unwrap()),
+            "resourceDb.query" => {
+                let mut statement = db.prepare(sql).unwrap();
+                let names: Vec<String> = statement.column_names().into_iter().map(str::to_owned).collect();
+                let rows = statement.query_map(bound, |row| Ok(Value::Object(names.iter().enumerate().map(|(at, name)| (name.clone(), match row.get::<_, Sql>(at).unwrap() {
+                    Sql::Integer(n) => json!(n),
+                    Sql::Text(text) => json!(text),
+                    _ => Value::Null,
+                })).collect()))).unwrap();
+                Value::Array(rows.map(Result::unwrap).collect())
+            }
+            other => return Err(("UNEXPECTED".into(), other.into())),
+        })
+    });
+}
+
+#[test]
+fn an_agent_at_the_page_leaves_what_a_person_is_asked() {
+    database();
+    let by = |kind: &str, via: &str| set_caller(Some(Caller { kind: kind.into(), via: via.into(), ..Default::default() }));
+    let person = || by("user", "page");
+    let agent = || by("agent", "ui");
+    let ask = |sql: &str, params: Value| kept_runs(&ctx(), json!({ "sql": sql, "params": params }));
+    const SAVE: &str = "INSERT OR REPLACE INTO waiting (id, workflow, asked_at, record, answer, answered_at) VALUES (?, ?, ?, ?, NULL, NULL)";
+    const CHANGE: &str = "UPDATE waiting SET record = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL AND COALESCE(json_extract(record, '$.question.to.turn'), 0) = ?";
+    const ANSWER: &str = "UPDATE waiting SET answer = ?, answered_at = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL AND COALESCE(json_extract(record, '$.question.to.turn'), 0) = ?";
+    let of_person = |past: Value| json!({ "question": { "text": "Go?" }, "past": past }).to_string();
+    let of_agent = |turn: u64| json!({ "question": { "text": "Ok?", "to": { "agent": "Kai", "turn": turn } }, "past": [] }).to_string();
+    let save = |id: &str, record: String| ask(SAVE, json!([id, "w", 5, record]));
+    let answer = |id: &str, text: &str, turn: u64| ask(ANSWER, json!([text, 9, id, 5, turn]));
+
+    person();
+    save("p", of_person(json!([]))).unwrap();
+    save("q", of_agent(0)).unwrap();
+    agent();
+    // Neither answered nor first turned into a question to an agent, in either way.
+    assert_eq!(code(answer("p", "true", 0)), "PERSON_ONLY");
+    assert_eq!(code(ask(CHANGE, json!([of_agent(0), "p", 5, 0]))), "PERSON_ONLY");
+    assert_eq!(code(save("p", of_agent(0))), "PERSON_ONLY");
+    // No run of its own making in which a person had approved.
+    assert_eq!(code(save("new", of_person(json!([{ "mark": "m", "isPersons": true, "ok": true }])))), "PERSON_ONLY");
+    assert_eq!(code(ask(CHANGE, json!([of_person(json!([{ "isPersons": true }])), "q", 5, 0]))), "PERSON_ONLY");
+    assert_eq!(code(save("new", "{}".into())), "INVALID_PARAMS");
+    // It can press Run, and the question of that run goes to the person or the agent.
+    save("mine", of_person(json!([{ "mark": "m", "ok": 1 }]))).unwrap();
+    assert_eq!(code(answer("mine", "true", 0)), "PERSON_ONLY");
+
+    // For another agent only what that one has said.
+    assert_eq!(code(answer("q", "\"yes\"", 0)), "NOT_ANSWERED");
+    super::agents::execute_for_tests(&ctx(), "INSERT INTO question (id, connection, at, workflow, body, answer, answered_at) VALUES ('q-5', 'c', 1, 'w', '{}', '\"yes\"', 2), ('t-5-1', 'c', 1, 'w', '{}', '3', 2)");
+    assert_eq!(code(answer("q", "\"no\"", 0)), "NOT_ANSWERED");
+    assert_eq!(answer("q", "\"yes\"", 0).unwrap()["changed"], 1);
+    save("t", of_agent(1)).unwrap();
+    assert_eq!(code(answer("t", "3", 0)), "NOT_ANSWERED");
+    assert_eq!(answer("t", "3", 1).unwrap()["changed"], 1);
+
+    person();
+    assert_eq!(answer("p", "true", 0).unwrap()["changed"], 1);
+    // The run goes on and asks once more: the row was answered, and is written anew.
+    agent();
+    save("p", of_agent(0)).unwrap();
 }

@@ -2,7 +2,7 @@
 //! (`runs/<id>.json`), so it goes wherever the workflows go. What came of a run, and one that waits for an answer, is in
 //! a database of this computer only; the page asks for it with [`kept_runs`].
 
-use crate::agents::{execute_in, page_only, person_only, query_in, require_resource};
+use crate::agents::{answered, execute_in, page_only, person_only, query_in, require_resource};
 use crate::model::{check_id, clean_name, fail, object, opt_str, req_str};
 use crate::{folder_of, new_id, now, store, R};
 use rp_applet_guest::{Ctx, MethodError};
@@ -35,7 +35,9 @@ const STATEMENTS: &[&str] = &[
     "SELECT record FROM history WHERE id = ?",
 ];
 
-/// The one of them that writes an answer.
+/// Those of them that write a run that waits, change it, and answer it.
+const SAVES: usize = 0;
+const CHANGES: usize = 1;
 const ANSWERS: usize = 2;
 
 /// `{ sql, params }`: one of [`STATEMENTS`], for the page. `rows` for one that reads, else `changed`.
@@ -50,18 +52,44 @@ pub fn kept_runs(ctx: &Ctx, params: Value) -> R {
     require_resource(ctx, &params)?;
     let steps: Vec<Value> = MIGRATIONS.iter().map(|(id, sql)| json!({ "id": id, "sql": sql })).collect();
     ctx.op("resourceDb.migrate", json!({ "database": DATABASE, "migrations": steps }))?;
-    // An answer in the place of a person is given by a person. What an agent answered comes in by itself.
-    if sql == STATEMENTS[ANSWERS] {
-        let row = bound[2].clone();
-        let to = query_in(ctx, DATABASE, "SELECT json_extract(record, '$.question.to.agent') AS agent FROM waiting WHERE id = ?", json!([row]))?;
-        if to.first().is_some_and(|row| row["agent"].is_null()) {
-            person_only()?;
-        }
+    if person_only().is_err() {
+        leaves_the_persons_part(ctx, &sql, &bound)?;
     }
     if sql.starts_with("SELECT") {
         return Ok(json!({ "rows": query_in(ctx, DATABASE, &sql, bound)? }));
     }
     Ok(json!({ "changed": execute_in(ctx, DATABASE, &sql, bound)? }))
+}
+
+/// For an agent that drives the page. What a person is asked it neither answers nor turns into something else, it brings in
+/// no run that says a person had answered, and for another agent it answers only what that one did answer.
+///
+/// This keeps the buttons and the methods of the page honest. It is no wall around the program: whoever drives the page can
+/// also send it lines (`run.rs`). A step that does something outside of a run needs its own check in here.
+fn leaves_the_persons_part(ctx: &Ctx, sql: &str, bound: &Value) -> Result<(), MethodError> {
+    let Some(which) = STATEMENTS.iter().position(|one| *one == sql).filter(|which| [SAVES, CHANGES, ANSWERS].contains(which)) else { return Ok(()) };
+    let (id, record) = match which {
+        SAVES => (&bound[0], Some(&bound[3])),
+        CHANGES => (&bound[1], Some(&bound[0])),
+        _ => (&bound[2], None),
+    };
+    // One that is there and is no question to an agent, whatever else it is, waits for a person.
+    let waits = query_in(ctx, DATABASE, "SELECT json_extract(record, '$.question.to.agent') AS agent FROM waiting WHERE id = ? AND answered_at IS NULL", json!([id]))?;
+    if waits.first().is_some_and(|row| !row["agent"].is_string()) {
+        return person_only();
+    }
+    if let Some(record) = record {
+        let record: Value = record.as_str().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
+        let past = record["past"].as_array().ok_or_else(|| fail("INVALID_PARAMS", "this is no run that waits"))?;
+        return if past.iter().any(|call| !call["isPersons"].is_null()) { person_only() } else { Ok(()) };
+    }
+    let turn = bound[4].as_u64().unwrap_or(0);
+    let question = format!("{}-{}{}", id.as_str().unwrap_or_default(), bound[3], if turn > 0 { format!("-{turn}") } else { String::new() });
+    let given = bound[0].as_str().and_then(|text| serde_json::from_str::<Value>(text).ok());
+    match answered(ctx, &question)? {
+        Some(answer) if Some(&answer) == given.as_ref() => Ok(()),
+        _ => Err(fail("NOT_ANSWERED", "the agent that was asked has not answered this")),
+    }
 }
 
 /// `{ runs: [{ id, name, workflow, values, createdAt, updatedAt }] }`, newest first.
