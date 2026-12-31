@@ -4,7 +4,7 @@
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
-import { Button } from "@rightplace/ui";
+import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@rightplace/ui";
 import { calmed } from "../../../lib/run/calm.ts";
 import type { RunDesk } from "../../../lib/run/desk.ts";
 import type { LogLine } from "../../../lib/run/log.ts";
@@ -13,7 +13,7 @@ import type { Result } from "../../../lib/run/result.ts";
 import { isOver } from "../../../lib/run/types.ts";
 import type { Question, Run, RunState } from "../../../lib/run/types.ts";
 import {
-  APPROVE, CHANGED, CUT_LINE, CUT_RESULT, GO_TO_STEP, hiddenWords, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, REFUSE, resultWords, RUN, stateWords, WHAT_FOLLOWS,
+  APPROVE, ASK_OTHER, CHANGED, CUT_LINE, CUT_RESULT, GO_TO_STEP, hiddenWords, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, reachedWords, REFUSE, resultWords, RUN, stateWords, useWords, WHAT_FOLLOWS,
 } from "../../../lib/run/words.ts";
 import { inPart, numbersOf } from "../../model/names.ts";
 import type { Script } from "../../model/types.ts";
@@ -40,9 +40,11 @@ export interface RunPanelProps {
   /** Shows a line of the script. */
   onLine(line: number): void;
   onClose(): void;
+  /** The names of the agents that can be asked. */
+  agents?: readonly string[];
 }
 
-export function RunPanel({ editor, desk, onStep, onLine, onClose }: RunPanelProps) {
+export function RunPanel({ editor, desk, onStep, onLine, onClose, agents = [] }: RunPanelProps) {
   const from = performance.now();
   const calm = useMemo(() => calmed(desk), [desk]);
   const run = useSyncExternalStore(calm.subscribe, calm.get);
@@ -74,7 +76,8 @@ export function RunPanel({ editor, desk, onStep, onLine, onClose }: RunPanelProp
         <button type="button" className="wf-head__button" title="Close the run" aria-label="Close the run" onClick={onClose}><Icon name="X" /></button>
       </div>
       <div className="wf-panel__body wf-panel__body--run">
-        {run.question && <Asked key={`${run.id} ${run.question.askedAt}`} question={run.question} onAnswer={(yes, askedAt) => desk.answer({ run: run.id, askedAt }, yes)} />}
+        {run.question?.to && <AgentAsked key={`${run.id} ${run.question.askedAt}`} run={run} desk={desk} agents={agents} />}
+        {run.question && !run.question.to && <Asked key={`${run.id} ${run.question.askedAt}`} question={run.question} onAnswer={(yes, askedAt) => desk.answer({ run: run.id, askedAt }, yes)} />}
         {isBad && <Wrong run={run} script={script} part={part} isOwn={desk.isOwn(run)} onStep={onStep} onLine={onLine} />}
         {about.length > 0 && <Section>{about.map((text) => <div key={text} className="wf-run-said">{text}</div>)}</Section>}
         {run.result && <LastValue key={run.id} result={run.result} />}
@@ -134,6 +137,29 @@ export function Asked({ question: { text, detail, askedAt }, around = "", onAnsw
         <Button variant="outline" disabled={!isReady} onClick={() => answer(false)}>{REFUSE}</Button>
       </div>
       <div className="wf-run-said">{WHAT_FOLLOWS}</div>
+    </Section>
+  );
+}
+
+/** A question that an agent has, or can not get. Until then the person can go another way. */
+function AgentAsked({ run, desk, agents }: { run: Run; desk: RunDesk; agents: readonly string[] }) {
+  const { text, askedAt, to } = run.question!;
+  const { agent, fallback } = to!;
+  const asked = { run: run.id, askedAt };
+  const others = agents.filter((name) => name !== agent);
+  return (
+    <Section>
+      <div className="wf-run-ask"><b>{agent}</b><div>{text}</div></div>
+      <div className="wf-run-said">{reachedWords(agent, run.reached ?? "asking")}</div>
+      <div className="wf-run-ask__buttons">
+        {others.length > 0 && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild><Button variant="outline">{ASK_OTHER}</Button></DropdownMenuTrigger>
+            <DropdownMenuContent align="start">{others.map((name) => <DropdownMenuItem key={name} onSelect={() => desk.askOther(asked, name)}>{name}</DropdownMenuItem>)}</DropdownMenuContent>
+          </DropdownMenu>
+        )}
+        {fallback !== null && <Button variant="outline" onClick={() => void desk.answer(asked, fallback)}>{useWords(fallback)}</Button>}
+      </div>
     </Section>
   );
 }

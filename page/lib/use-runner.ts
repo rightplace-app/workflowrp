@@ -1,10 +1,11 @@
 // Runs the workflows of this page. One for the whole page: a workflow goes on, and keeps its last run, while
 // another one is open. Only a run that waits for a person is stored, on this computer (`run/keeper.ts`).
 import { useEffect, useRef, useState } from "react";
+import { api } from "../api.js";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { EVENT } from "./run/frames.ts";
 import { createKeeper, type Bell, type Keeper } from "./run/keeper.ts";
-import { createRunner, type Runner, type Verb } from "./run/runner.ts";
+import { createRunner, type Asker, type Runner, type Verb } from "./run/runner.ts";
 
 type Method = (params: Record<string, unknown>, options: { errorPresentation: "caller" }) => Promise<unknown>;
 
@@ -42,9 +43,17 @@ function keeperOf(ctx: () => AppletCtx, nameOf: (workflow: string) => string): K
   });
 }
 
+/** Questions go through the backend, which knows the agents. */
+const askerOf = (ctx: () => AppletCtx, nameOf: (workflow: string) => string): Asker => ({
+  ask: (id, workflow, text, { agent, choices }) => api(ctx()).askAgent({ id, agent, workflow: nameOf(workflow), text, choices }),
+  answers: (ids) => api(ctx()).answers(ids),
+  drop: (id) => api(ctx()).dropQuestion(id),
+});
+
 function makeRunner(ctx: () => AppletCtx, nameOf: (workflow: string) => string): Runner {
   return createRunner({
     keeper: keeperOf(ctx, nameOf),
+    asker: askerOf(ctx, nameOf),
     call: (verb: Verb, params) => {
       const method = (ctx().methods as unknown as Record<string, Method | undefined>)[`@rightplace/workflow.${verb}`];
       if (!method) return Promise.reject(new Error(`${verb} is not available`));

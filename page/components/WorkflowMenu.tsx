@@ -1,7 +1,7 @@
 import { useState, type MouseEvent } from "react";
 import { Button } from "@rightplace/ui";
 import type { SidebarHostMenuItem } from "@rightplace/applet-sdk/v2";
-import { Ellipsis, House, Plus, SquareFunction, TriangleAlert, Workflow as WorkflowIcon, Zap, UserCheck, type LucideIcon } from "lucide-react";
+import { Bot, Ellipsis, House, Plus, SquareFunction, TriangleAlert, Workflow as WorkflowIcon, Zap, UserCheck, type LucideIcon } from "lucide-react";
 import type { WorkflowRow } from "../api.js";
 import { Menu, type MenuState } from "../canvas/view/canvas/Menu.tsx";
 import type { MenuItem } from "../canvas/view/canvas/menu.ts";
@@ -12,7 +12,7 @@ import type { Part } from "../lib/workflow-parts.js";
 const ICONS: Record<Part["kind"], LucideIcon> = { main: House, function: SquareFunction, event: Zap };
 
 /** The same menu inside the page, only where RightPlace has no left sidebar for it. The open workflow shows its parts. */
-export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, resourceId, approvals, onApprovals, onOpen, onNew, menuOf }: {
+export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, resourceId, approvals, onApprovals, isAgents, onAgents, onOpen, onNew, menuOf }: {
   rows: WorkflowRow[];
   openId: string | null;
   openPart: string;
@@ -24,6 +24,8 @@ export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, r
   resourceId?: string;
   approvals: { count: number; isOpen: boolean };
   onApprovals: () => void;
+  isAgents: boolean;
+  onAgents: () => void;
   onOpen: (id: string, part?: string) => void;
   onNew: () => void;
   /** What RightPlace's own sidebar offers for a workflow. */
@@ -54,6 +56,9 @@ export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, r
           </button>
         </div>
       )}
+      <div className={`comp-workflow-menu__row${isAgents ? " comp-workflow-menu__row--active" : ""}`}>
+        <button type="button" className="comp-workflow-menu__open" aria-current={isAgents} onClick={onAgents}><Bot size={14} /><span className="comp-workflow-menu__label">Agents</span></button>
+      </div>
       {rows.map((row) => (
         <div key={row.id} className="comp-workflow-menu__workflow">
           <div className="comp-workflow-menu__row" data-rp-id={row.id} data-rp-type="workflow.item" data-rp-label={row.name} data-rp-source={resourceId} onContextMenu={underPointer(row)}>

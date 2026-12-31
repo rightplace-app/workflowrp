@@ -6,8 +6,18 @@ import type { Result } from "./result.ts";
 /** `waiting`: it stopped at a question to a person and goes on with the answer. Meanwhile the program knows nothing of it. `refused`: it did not begin, so no step of it ran. `failed`: it began, and ended with an error. */
 export type RunState = "starting" | "running" | "stopping" | "waiting" | "done" | "failed" | "stopped" | "refused";
 
-/** What a step asks a person before it goes on. */
-export interface Question { text: string; detail: string; askedAt: number }
+/** What a step asks before it goes on: a person, or the agent in `to`. */
+export interface Question { text: string; detail: string; askedAt: number; to?: Asking }
+
+export interface Asking {
+  /** The name of the agent, as the script or the person gave it. */
+  agent: string;
+  choices: unknown[] | null;
+  /** What counts when no answer comes; `null` when the script has none. */
+  fallback: unknown;
+}
+/** How far the question to an agent is. `asking`: not known yet. `sent`: it has it. The others: it does not, and why. */
+export type Reached = "asking" | "sent" | "unknown_agent" | "not_allowed" | "off";
 
 /**
  * Why a run did not begin or did not end well. `code` is one of the program (PROTOCOL.md, section 9), or:
@@ -45,6 +55,8 @@ export interface Run {
   problem: Problem | null;
   /** While it waits. */
   question?: Question | null;
+  /** While it waits for an agent. */
+  reached?: Reached;
 }
 
 /** The program has nothing to do with it any more. One that waits is over in this sense, too. */

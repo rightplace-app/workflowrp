@@ -2,7 +2,7 @@
 
 Status, 2026-12-30: the program (section 3) is built and tested in `robinpath-project` (host 0.2.0, `PROTOCOL.md`
 section 15). `approve` (section 4) is built in the page and tested with that program and a real database, closed and
-opened again. Not seen in the app. `sidecars/host/` still has 0.1.0, which can not do it. Sections 5 and 6 are not built.
+opened again. Not seen in the app. `sidecars/host/` still has 0.1.0, which can not do it. Of section 5 the connected agents are built, section 6 is not.
 
 The tests with the real program run when `ROBINPATH_HOST` names one (`page/lib/run/approve.test.ts`).
 
@@ -97,7 +97,12 @@ another one can take the name. Who answers is managed in the editor and in the R
 | Ask | `agentConnections.post`, which only reaches an agent that works on this Resource; it answers with a method of ours | this Applet |
 | Choose one that is connected already | not possible today: an Applet can neither list the connections nor write to one of another subject. Proposal: RightPlace draws the list, attaches the chosen agent to the Resource and tells the Applet only that one | Core and Core UI |
 
-None of it is built or tried.
+The first two are built (2026-12-30): `ask "…" from "Kai" [choices] default` in the language, `backend/src/agents.rs`,
+`page/lib/run/runner.ts` (`Asker`), `page/components/AgentsList.tsx`, `ConnectAgent.tsx`. They are tested with the real program
+and a real database, and with an agent that the test plays. **Not tried with a real agent or in the app.** The third is not begun.
+
+An answer that does not come: with a default it counts after five minutes, without one the run waits. Whom a name means is
+only known on this computer, so a workflow that is copied elsewhere waits until somebody has that name there.
 
 ## 6. Agent step
 

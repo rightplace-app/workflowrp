@@ -175,6 +175,7 @@ const LANGUAGE: [script: string, sentence: string, below?: Partial<{ rows: strin
   ["emit \"orders.invoiced\"", "Send the event \"orders.invoiced\""],
   ["trigger done $a $b 3", "Send the event \"done\" with $a, $b and 3"],
   ["ask \"Send 3 invoices?\" into $answer", "Ask \"Send 3 invoices?\""],
+  ["ask \"Send?\" from \"Kai\"", "Ask \"Kai\" \"Send?\""],
   ["ask \"Send?\" [\"Yes\", \"No\"] \"No\"", "Ask \"Send?\", choose from [\"Yes\", \"No\"], \"No\" if there is no answer"],
   ["approve \"Send 3 invoices\"", "Wait for approval \"Send 3 invoices\""],
   ["approve \"Send\" \"3 invoices\"", "Wait for approval \"Send\": \"3 invoices\""],

@@ -4,7 +4,7 @@
  * The page around it gives the script, saves it, and says how that went.
  */
 import { useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { KeyboardEvent, MouseEvent, PointerEvent, Ref, RefObject } from "react";
+import type { KeyboardEvent, MouseEvent, PointerEvent, Ref, RefObject, ReactNode } from "react";
 import type { RunDesk } from "../../lib/run/desk.ts";
 import { focusWork } from "../../lib/use-focus-back.ts";
 import { SHOW_RUN } from "../../lib/run/words.ts";
@@ -27,6 +27,7 @@ import { Header } from "./Header.tsx";
 import { createHits } from "./hits.ts";
 import type { Mode, Saving } from "./Header.tsx";
 import { Panel } from "./panel/Panel.tsx";
+import { Icon } from "./Icon.tsx";
 import { RunPanel, Wrong } from "./panel/Run.tsx";
 import { fits, roomIn } from "./room.ts";
 import { lockOf, ProblemNote, ProblemPanel } from "./Problem.tsx";
@@ -75,12 +76,14 @@ export interface EditorProps {
   controls?: Ref<EditorControls>;
   /** The runs of this workflow. Left out, it can not run here. */
   run?: RunDesk;
+  /** Who answers its questions: their names, and the list to manage them, which takes the place of the panel. */
+  agents?: { names: readonly string[]; list: ReactNode; isOn: boolean; onChange(isOn: boolean): void };
 }
 
 /** Alone they do nothing yet. */
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
 
-export function Editor({ editor, name, onName, saving, mode, onMode, places, onCopyContext, onCursor, begin, controls, run }: EditorProps) {
+export function Editor({ editor, name, onName, saving, mode, onMode, places, onCopyContext, onCursor, begin, controls, run, agents }: EditorProps) {
   const script = useEditorValue(editor, (state) => state.script);
   const partId = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
@@ -112,7 +115,8 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   // itself; beside the code only in the place of a panel, for there it comes and goes with every half of a block.
   const isPanel = isPanelOn && chosen.length > 0;
   const theRun = useRunView(editor, run);
-  const wantsPanel = theRun.isOn || (lock ? isCanvas && lock.text !== aside && (mode === "edit" || isPanel) : isPanel || isAsking);
+  const isAgents = agents?.isOn === true;
+  const wantsPanel = isAgents || theRun.isOn || (lock ? isCanvas && lock.text !== aside && (mode === "edit" || isPanel) : isPanel || isAsking);
   const root = useRef<HTMLElement>(null);
   const room = useRoom(root);
   // While somebody goes through the steps in the list, it keeps its place, and with it the keys. What is asked or typed needs the panel.
@@ -303,6 +307,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
       <Header
         name={name} onName={onName} part={partLabel(part)} saving={said} mode={mode} onMode={onMode}
         list={isListOn} onList={() => editor.setList(!isListOn)} panel={lock ? wantsPanel : isPanelOn || theRun.isOn} onPanel={togglePanel} onCopyContext={copyWhole}
+        agents={agents && { isOn: isAgents, onToggle: () => agents.onChange(!isAgents) }}
         run={run} onRun={startRun} onCommand={() => about.open("command")} onKeys={() => about.open("keys")}
       />
       <div className="wf-work" onClick={onPress}>
@@ -324,7 +329,17 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
             {lock && <ProblemNote since={editor.brokenSince()} onOpenCode={fit.panel && !(run && theRun.isOn) ? undefined : () => openInCode(lock.line)} />}
           </div>
         )}
-        {fit.panel && (run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} />
+        {fit.panel && (isAgents ? (
+          <aside className="wf-panel" aria-label="Agents">
+            <div className="wf-panel__head">
+              <Icon name="Bot" size={16} />
+              <b className="wf-panel__title">Agents</b>
+              <span className="wf-panel__space" />
+              <button type="button" className="wf-head__button" title="Close" aria-label="Close the agents" onClick={() => (agents.onChange(false), focusWork())}><Icon name="X" /></button>
+            </div>
+            <div className="wf-panel__body">{agents.list}</div>
+          </aside>
+        ) : run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} agents={agents?.names} />
           : lock ? <ProblemPanel editor={editor} script={script} missing={missing} onOpenCode={openInCode} onClose={() => (setAside(lock.text), focusWork())} onCopyContext={copyWhole} />
           : <Panel editor={editor} ctx={ctx} onOpenCode={openInCode} above={failedHere} offers={offers} />)}
       </div>

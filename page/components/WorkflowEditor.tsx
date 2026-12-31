@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useToast } from "@rightplace/ui";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
-import { messageOf, type Workflow } from "../api.js";
+import { messageOf, type Api, type Workflow } from "../api.js";
 import type { CanvasEditor } from "../canvas/state/editor.ts";
 import { Editor, type CodeCursor, type EditorControls, type Mode, type Places, type Saving } from "../canvas/view/Editor.tsx";
 import { partLabel } from "../canvas/view/trail.ts";
@@ -16,6 +16,8 @@ import type { WorkflowDraft } from "../lib/use-workflow-draft.js";
 import { useWorkflowEditor } from "../lib/use-workflow-editor.js";
 import { savedWords } from "../lib/when.ts";
 import { rowFor, type Part } from "../lib/workflow-parts.js";
+import type { Agents } from "../lib/use-agents.js";
+import { AgentsList } from "./AgentsList.js";
 import { WorkflowFooter } from "./WorkflowFooter.js";
 
 export interface WorkflowEditorProps {
@@ -40,6 +42,9 @@ export interface WorkflowEditorProps {
   others: readonly { id: string; name: string }[];
   readScript(id: string): Promise<string>;
   runner: Runner;
+  /** Who answers questions, and how they are managed. */
+  agents: Agents;
+  methods: Api;
   /** The sidebar asks for a new function or event of this workflow. It is made here, where its name is typed. */
   newPart: NewPart | null;
   onNewPart(): void;
@@ -48,7 +53,7 @@ export interface WorkflowEditorProps {
 export type NewPart = "function" | "event";
 
 /** The one place where the editor meets the page: the workflow's name and saving above it, its footer below it. */
-export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, scriptRef, onCopyContext, onDetails, others, readScript, runner, newPart, onNewPart }: WorkflowEditorProps) {
+export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, scriptRef, onCopyContext, onDetails, others, readScript, runner, agents, methods, newPart, onNewPart }: WorkflowEditorProps) {
   const toast = useToast();
   const { edit, flush } = draft;
   const onScript = useCallback((script: string, seen: number) => edit({ script }, seen), [edit]);
@@ -85,6 +90,8 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
     keep: (one, place) => views.change(setView(id, rowOfPart(editor, one.id), place)),
   }), [views, id, editor]);
 
+  const [isAgents, setAgents] = useState(false);
+  const names = useMemo(() => agents.agents.filter((agent) => agent.isAllowed).map((agent) => agent.name), [agents.agents]);
   const controls = useRef<EditorControls>(null);
   const run = useMemo(() => deskOf(runner, id), [runner, id]);
   const [cursor, setCursor] = useState<CodeCursor | null>(null);
@@ -162,6 +169,7 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
         begin={{ onPaste: () => void paste(), others, onCopyFrom: (other) => void copyFrom(other) }}
         controls={controls}
         run={run}
+        agents={{ names, isOn: isAgents, onChange: setAgents, list: <AgentsList ctx={ctx} methods={methods} agents={agents} isNarrow /> }}
       />
       <WorkflowFooter ctx={ctx} editor={editor} name={shown.name} cursor={mode === "edit" ? null : cursor} failed={draft.state === "failed" && !draft.missing && !draft.conflict ? draft.error : null} run={run} onRetry={draft.again} onRun={() => controls.current?.showRun()} onSteps={showSteps} onLine={(line) => controls.current?.openInCode(line)} />
     </>

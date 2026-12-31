@@ -39,6 +39,8 @@ export interface HeaderProps {
   panel: boolean;
   onPanel(): void;
   onCopyContext(): void;
+  /** Who answers the questions of the workflow. Without it there is no button. */
+  agents?: { isOn: boolean; onToggle(): void };
   /** The runs of this workflow. Without them there is no button. */
   run?: RunDesk;
   onRun(): void;
@@ -47,7 +49,7 @@ export interface HeaderProps {
   onKeys(): void;
 }
 
-export function Header({ name, onName, part, saving, mode, onMode, list, onList, panel, onPanel, onCopyContext, run, onRun, onCommand, onKeys }: HeaderProps) {
+export function Header({ name, onName, part, saving, mode, onMode, list, onList, panel, onPanel, onCopyContext, agents, run, onRun, onCommand, onKeys }: HeaderProps) {
   return (
     <header className="wf-head">
       <HeadButton label="Step list" isOn={list} onPress={onList}><Icon name="ListTree" /></HeadButton>
@@ -64,6 +66,7 @@ export function Header({ name, onName, part, saving, mode, onMode, list, onList,
         <ModeButton label="Edit" title="The steps" isOn={mode !== "code"} onPress={() => onMode("edit")} />
         <ModeButton label="Code" title="The code" isOn={mode === "code"} onPress={() => onMode("code")} />
       </div>
+      {agents && <HeadButton label="Agents" isOn={agents.isOn} onPress={agents.onToggle}><Icon name="Bot" /></HeadButton>}
       <HeadButton label="Copy context" onPress={onCopyContext}><CopyContextIcon size={16} /></HeadButton>
       <Settings mode={mode} onMode={onMode} list={list} onList={onList} panel={panel} onPanel={onPanel} onCommand={onCommand} onKeys={onKeys} />
     </header>

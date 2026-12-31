@@ -615,7 +615,7 @@ function eventName(c: Cursor): { name: string; expr: Expr } | null {
   return { name: c.text.slice(token.from, token.to), expr: { type: "code", span: spanOf(token) } };
 }
 
-/** `ask "Which one?" ["a", "b"] "a" into $answer`, `approve "Send it?" "3 invoices"`. */
+/** `ask "Which one?" from "Kai" ["a", "b"] "a" into $answer`, `approve "Send it?" "3 invoices"`. */
 function question(c: Cursor, token: Token): Said | null {
   c.at++;
   const first = readExpr(c);
@@ -629,9 +629,11 @@ function question(c: Cursor, token: Token): Said | null {
       if (!result) return null;
       continue;
     }
+    const isAgent = token.word === "ask" && isWord(c, "from");
+    if (isAgent) c.at++;
     const value = readExpr(c);
     if (!value) return null;
-    const key = token.word === "approve" ? "detail" : value.type === "list" ? "choices" : "default";
+    const key = isAgent ? "agent" : token.word === "approve" ? "detail" : value.type === "list" ? "choices" : "default";
     if (slots.some((one) => one.key === key)) return null;
     slots.push(slot(key, value));
   }

@@ -47,7 +47,7 @@ none is asked for.
 The program tells log lines and one end: the result, or an error with its line. It does not tell which step runs or what a
 step gave, so nothing on the screen says it does. A `return` in the main steps ends the workflow well; the program calls
 that an error without a line and leaves out the value, so the page says that it can not show it. Steps that need
-something outside the language (files, the web, a model) end the run with "is not available when a workflow runs here
+something outside the language (files, the web) end the run with "is not available when a workflow runs here
 yet". The program knows no `@disabled` either: such a step runs, and its card says so (`page/canvas/model/off.ts`). A
 script that the editor can not read does not run at all, for the program would leave out what it can not read and call
 the rest done. A run may take 60 seconds, a script about 60,000 bytes. The last run of each workflow is kept until the page is
@@ -57,6 +57,12 @@ A step that asks a person (`approve`) ends the run in the program. What it had s
 that is never synchronized (`page/lib/run/keeper.ts`), and the question stands in Approvals, in the panel of the run and in
 RightPlace's notifications. With the answer the script begins again with everything it was answered and goes on where it
 asked. There is no method and no tool for the answer, so no agent can approve. Design: `docs/ask-approve-continue.md`.
+
+A step that asks an agent (`ask "…" from "Kai"`) waits in the same way. The agents are those that are connected to
+RightPlace and that a person has let in (`backend/src/agents.rs`, in a database of this computer): an agent offers itself
+after it got a line from "Connect an agent", gets a question as a message, and answers with a tool. Only the one that was
+asked can answer, and only the person at the page lets one in.
+
 This needs the program from version 0.2.0 on; with the older one in `sidecars/host/` such a step still says "is not
 available".
 

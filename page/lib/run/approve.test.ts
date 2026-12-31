@@ -9,7 +9,7 @@ import { afterEach, test } from "node:test";
 import { createKeeper, LEFT_LOOKS } from "./keeper.ts";
 import type { Store, Waiting } from "./keeper.ts";
 import { createRunner } from "./runner.ts";
-import type { Runner } from "./runner.ts";
+import type { Asker, Runner } from "./runner.ts";
 
 function disk() {
   const db = new DatabaseSync(":memory:");
@@ -66,7 +66,7 @@ test("what was answered and left behind is taken up by one window, and not becau
     await two.load();
   }
   const [[mine], [theirs]] = [(await one.load()).left, (await two.load()).left];
-  assert.deepEqual([mine.yes, mine.record.id], [true, "r1"]);
+  assert.deepEqual([mine.answer, mine.record.id], [true, "r1"]);
   assert.deepEqual([await mine.claim(), await theirs.claim()], [true, false]);
   // Who has it now has all the time again.
   assert.equal((await two.load()).left.length, 0);
@@ -97,8 +97,9 @@ function rightplace() {
   const program = spawn(HOST!, ["--interface", "rp-script-host:1"]);
   programs.add(program);
   program.stdout.setEncoding("utf8").on("data", (chunk: string) => [...heard].forEach((hear) => hear({ key: "host", stream: "stdout", chunk })));
-  const page = (keeper: ReturnType<typeof createKeeper>): Runner => createRunner({
+  const page = (keeper: ReturnType<typeof createKeeper>, asker?: Asker): Runner => createRunner({
     keeper,
+    asker,
     call: async (verb, params) => {
       if (verb === "sendToRunner") program.stdin.write(params.text as string);
       return { running: true, processKey: "p" };
@@ -279,5 +280,85 @@ test("what was stopped, has ended, or belongs to a deleted workflow never goes o
   await next.recall(() => false);
   assert.equal(next.waiting().length, 0);
   await until("it is gone", () => kept.rows() === 0 && kept.rung.size === 0);
+  app.quit();
+});
+
+/** Agents by name: what each was asked, and what it said. */
+function agents(...names: string[]) {
+  const here = new Set(names);
+  const asked: string[] = [];
+  const said: Record<string, string> = {};
+  const dropped: string[] = [];
+  const asker: Asker = {
+    ask: async (id, workflow, text, { agent, choices }) => {
+      if (!here.has(agent)) return "unknown_agent";
+      asked.push(`${agent}: ${text} ${JSON.stringify(choices)} ${id.length <= 64 && /^[\w-]+$/.test(id)} ${workflow}`);
+      ids.push(id);
+      return "sent";
+    },
+    answers: async (wanted) => Object.fromEntries(wanted.filter((id) => id in said).map((id) => [id, said[id]])),
+    drop: async (id) => dropped.push(id),
+  };
+  const ids: string[] = [];
+  return { asker, here, asked, said, ids, dropped };
+}
+
+test("a step asks an agent; closed and opened again, the run goes on with its answer", real, async () => {
+  const kept = disk();
+  const first = rightplace();
+  const kai = agents("Kai");
+  const before = first.page(kept.keeper(), kai.asker);
+  const text = '$mail = "the bill"\nask "Is $mail an invoice?" from "Kai" ["Yes", 3] into $a\nendask\nlog `$a`\nif $a == 3\n  log "number"\nendif';
+  before.start("w", { text });
+  await until("it is asked", () => kai.asked.length === 1 && before.get("w")!.reached === "sent" && kept.rows() === 1);
+  assert.deepEqual(kai.asked, ['Kai: Is the bill an invoice? ["Yes",3] true w']);
+  // It is no matter for the person.
+  assert.equal(kept.rung.size, 0);
+  assert.equal(before.get("w")!.question!.to!.agent, "Kai");
+  before.close();
+  first.quit();
+  kai.said[kai.ids[0]] = "3";
+  const second = rightplace();
+  const after = second.page(kept.keeper(), kai.asker);
+  await after.recall();
+  await until("it ends", () => stateOf(after) === "done");
+  assert.deepEqual(linesOf(after), ["3", "number"]);
+  await until("nothing is left", () => kept.rows() === 0);
+  second.quit();
+});
+
+test("nobody is there: another one is asked, or what the step has for it counts", real, async () => {
+  const kept = disk();
+  const app = rightplace();
+  const them = agents("Mina");
+  const page = app.page(kept.keeper(), them.asker);
+  const start = async () => {
+    page.start("w", { text: 'ask "Ok?" from "Kai" ["Yes", "No"] "No" into $a\nendask\nlog $a' });
+    await until("it is not reached", () => page.get("w")?.reached === "unknown_agent" && kept.rows() === 1);
+  };
+  await start();
+  await page.askOther("w", shownOf(page), "Mina");
+  await until("Mina is asked", () => them.asked.length === 1 && page.get("w")!.reached === "sent");
+  // Another window sees that it is Mina now, and does not go back to Kai.
+  const other = app.page(kept.keeper(), them.asker);
+  await other.recall();
+  assert.equal(other.get("w")!.question!.to!.agent, "Mina");
+  other.close();
+  them.said[them.ids[0]] = "Yes";
+  await until("it ends", () => stateOf(page) === "done");
+  assert.deepEqual(linesOf(page), ["Yes"]);
+  await start();
+  assert.equal(await page.answer("w", shownOf(page), page.get("w")!.question!.to!.fallback), true);
+  await until("it ends", () => stateOf(page) === "done");
+  assert.deepEqual(linesOf(page), ["No"]);
+  // Stopped: the question is taken back.
+  await start();
+  const count = them.dropped.length;
+  page.stop("w");
+  assert.equal(them.dropped.length, count + 1);
+  // Without a name nobody can be asked, and the script goes on with an error it can catch.
+  page.start("w", { text: 'ask "Ok?"\nendask' });
+  await until("it ends", () => stateOf(page) === "failed");
+  assert.match(linesOf(page)[0], /Nobody is chosen/);
   app.quit();
 });

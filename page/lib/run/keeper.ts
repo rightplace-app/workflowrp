@@ -29,12 +29,14 @@ export interface Waiting {
 
 export interface Keeper {
   save(record: Waiting): Promise<void>;
+  /** Writes the record anew, while the same question still waits. */
+  change(record: Waiting): Promise<void>;
   /** Writes the answer to this question. False when somebody else did, or when the run is gone. */
-  take(id: string, askedAt: number, yes: boolean): Promise<boolean>;
+  take(id: string, askedAt: number, answer: unknown): Promise<boolean>;
   /** With `askedAt` only while exactly this question waits. */
   drop(id: string, askedAt?: number): Promise<void>;
   /** `open`: they wait. `left`: they were answered and never came to an end; whoever claims one goes on with it. */
-  load(): Promise<{ open: Waiting[]; left: { record: Waiting; yes: boolean; claim(): Promise<boolean> }[] }>;
+  load(): Promise<{ open: Waiting[]; left: { record: Waiting; answer: unknown; claim(): Promise<boolean> }[] }>;
 }
 
 export interface Store {
@@ -50,11 +52,11 @@ export interface Bell {
   resolve(id: string): Promise<unknown>;
 }
 
-const TABLE = "CREATE TABLE waiting (id TEXT PRIMARY KEY, workflow TEXT NOT NULL, asked_at INTEGER NOT NULL, record TEXT NOT NULL, answer INTEGER, answered_at INTEGER)";
+const TABLE = "CREATE TABLE waiting (id TEXT PRIMARY KEY, workflow TEXT NOT NULL, asked_at INTEGER NOT NULL, record TEXT NOT NULL, answer TEXT, answered_at INTEGER)";
 /** A page looks every five seconds, and a run ends 65 seconds after the answer at the latest. */
 export const LEFT_LOOKS = 15;
 
-interface Row { id: string; record: string; answer: number | null; answered_at: number | null }
+interface Row { id: string; record: string; answer: string | null; answered_at: number | null }
 
 export function createKeeper({ store, bell, now = Date.now }: { store: Store; bell: Bell | null; now?: () => number }): Keeper {
   let ready: Promise<unknown> | null = null;
@@ -70,7 +72,8 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
   // Somebody who has switched the notifications off, or an older RightPlace, still has the list in the page.
   /** How often a row was seen as it is: answered then, and not touched since. */
   const looks = new Map<string, { at: number; times: number }>();
-  const ring = (record: Waiting) => void bell?.put(record).catch(() => undefined);
+  // Only what the person has to answer.
+  const ring = (record: Waiting) => record.question.to ? undefined : void bell?.put(record).catch(() => undefined);
   const hush = (id: string) => void bell?.resolve(id).catch(() => undefined);
   return {
     async save(record) {
@@ -78,9 +81,13 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
       await store.execute("INSERT OR REPLACE INTO waiting (id, workflow, asked_at, record, answer, answered_at) VALUES (?, ?, ?, ?, NULL, NULL)", [record.id, record.workflow, record.question.askedAt, JSON.stringify(record)]);
       ring(record);
     },
-    async take(id, askedAt, yes) {
+    async change(record) {
       await open();
-      const changed = await store.execute("UPDATE waiting SET answer = ?, answered_at = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL", [yes ? 1 : 0, now(), id, askedAt]);
+      await store.execute("UPDATE waiting SET record = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL", [JSON.stringify(record), record.id, record.question.askedAt]);
+    },
+    async take(id, askedAt, answer) {
+      await open();
+      const changed = await store.execute("UPDATE waiting SET answer = ?, answered_at = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL", [JSON.stringify(answer), now(), id, askedAt]);
       hush(id);
       return changed === 1;
     },
@@ -102,7 +109,7 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
         open: waiting,
         left: read.filter(({ row }) => row.answered_at !== null && looks.get(row.id)!.times >= LEFT_LOOKS).map(({ row, record }) => ({
           record,
-          yes: row.answer === 1,
+          answer: JSON.parse(row.answer!) as unknown,
           claim: async () => (await store.execute("UPDATE waiting SET answered_at = ? WHERE id = ? AND answered_at = ?", [Math.max(now(), row.answered_at! + 1), row.id, row.answered_at])) === 1,
         })),
       };

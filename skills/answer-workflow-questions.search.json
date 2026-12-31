@@ -1,0 +1,17 @@
+{
+  "format": "chunk-1",
+  "requests": [
+    "Answer the questions of my workflows",
+    "Connect yourself to this workflow",
+    "A workflow asks you something, answer it",
+    "answer workflow question",
+    "I want my flow to ask you when it is not sure",
+    "Be the agent that decides for the invoice flow",
+    "offer yourself to answer my flows",
+    "The run is waiting for you to say yes or no",
+    "How do I send my answer back to the running flow?",
+    "it says NOT_A_CHOICE when you answer the flow",
+    "the question is cut off, read the rest of it",
+    "my automation should be able to check with you while it goes"
+  ]
+}

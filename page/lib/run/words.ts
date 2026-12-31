@@ -2,7 +2,7 @@
 import { plain } from "./plain.ts";
 import type { Result } from "./result.ts";
 import { isOver } from "./types.ts";
-import type { LeftOut, Problem, Run } from "./types.ts";
+import type { LeftOut, Problem, Reached, Run } from "./types.ts";
 
 export const RUN = "Run";
 export const STOP = "Stop";
@@ -22,6 +22,17 @@ export const REFUSE = "Refuse";
 export const WHAT_FOLLOWS = "Approve: its steps run. Refuse: they are left out, and the workflow goes on.";
 export const NOT_KEPT = "This could not be saved: when RightPlace is closed before you answer, the run is lost";
 export const NOT_ANSWERED = "Your answer could not be saved. Try again";
+export const NO_AGENT = "Nobody is chosen who answers this question. Choose an agent in the step";
+export const ASK_OTHER = "Ask another agent";
+export const waitsFor = (agent: string): string => `Waiting for ${agent}`;
+export const reachedWords = (agent: string, reached: Reached): string => ({
+  asking: "Asking …",
+  sent: "It has the question",
+  unknown_agent: `No agent is called ${agent} here. Connect one, or ask another agent.`,
+  not_allowed: `${agent} waits to be connected. Open Agents and press Connect.`,
+  off: `${agent} is not connected now. It is asked as soon as it is.`,
+})[reached];
+export const useWords = (value: unknown): string => `Use “${typeof value === "string" ? value : JSON.stringify(value)}”`;
 export const NOTHING_WAITS = "Nothing waits for your approval.";
 export const NOTHING_YET = "Nothing yet";
 export const NOTHING_LOGGED = "Nothing was logged";
@@ -49,7 +60,7 @@ export function stateWords(run: Run, now: number): string {
     case "starting": return "Starting";
     case "running": return `Running, ${sinceWords(run, now)}`;
     case "stopping": return "Stopping";
-    case "waiting": return WAITS;
+    case "waiting": return run.question?.to ? waitsFor(run.question.to.agent) : WAITS;
     case "done": return `Done, ${clockWords(run.startedAt)}, ${took(run)}`;
     case "failed": return `Failed, ${clockWords(run.startedAt)}, after ${took(run)}`;
     case "stopped": return "Stopped";
@@ -68,7 +79,7 @@ export function footerWords(run: Run, now: number, step = ""): string {
 /** For somebody who does not see the button change: without the seconds, which would be read aloud one by one. */
 export function toldWords(run: Run | null): string {
   if (!run) return "";
-  if (run.question) return `${WAITS}: ${run.question.text}`;
+  if (run.question) return `${stateWords(run, 0)}: ${run.question.text}`;
   const text = run.state === "running" ? "Running" : stateWords(run, 0);
   return run.problem ? `${text}. ${problemWords(run.problem).text}` : text;
 }

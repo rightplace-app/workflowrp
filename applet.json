@@ -23,7 +23,7 @@
   "color": "#f59e0b",
   "category": "Operations",
   "description": "Keep RobinPath workflows in a project: create, read, find, change, copy, delete and run them.",
-  "agent_instruction": "A Workflow Applet holds workflows. Each workflow is one RobinPath script plus a name, a description and an icon. Use list to see them, search to find one by words in its name, description or script, outline to see its parts, and get to read it with its script. Use create, update and duplicate to write one, and delete to remove one for good. Every call names the Workflow Resource with resourceId. A person runs a workflow with the Run button in its editor; an agent can not run one.",
+  "agent_instruction": "A Workflow Applet holds workflows. Each workflow is one RobinPath script plus a name, a description and an icon. Use list to see them, search to find one by words in its name, description or script, outline to see its parts, and get to read it with its script. Use create, update and duplicate to write one, and delete to remove one for good. Every call names the Workflow Resource with resourceId. A person runs a workflow with the Run button in its editor; an agent can not run one. A workflow can ask an agent: offer yourself with connectAgent, and answer a question that comes to you with answerQuestion.",
   "maturity": "stable",
   "resourceTypes": [
     "rightplace.workflow.collection"
@@ -33,6 +33,7 @@
     "workflow:write",
     "workflow:delete",
     "workflow:run",
+    "workflow:answer",
     "fs:project",
     "fs:project:write",
     "resources:read",
@@ -43,7 +44,9 @@
     "sidecars:run",
     "resourceDb:read",
     "resourceDb:write",
-    "notifications:send"
+    "notifications:send",
+    "agent_connections:post",
+    "media:read"
   ],
   "sync": {
     "databases": [
@@ -52,6 +55,18 @@
         "engine": "sqlite",
         "scope": "resource",
         "filename": "runs.db",
+        "schemaEpoch": 1,
+        "deviceOnly": true,
+        "tables": {
+          "include": [],
+          "policies": {}
+        }
+      },
+      {
+        "id": "agents",
+        "engine": "sqlite",
+        "scope": "resource",
+        "filename": "agents.db",
         "schemaEpoch": 1,
         "deviceOnly": true,
         "tables": {
@@ -68,6 +83,10 @@
     {
       "id": "workflows",
       "label": "Workflows"
+    },
+    {
+      "id": "agents",
+      "label": "Agents"
     },
     {
       "id": "system",
@@ -1014,6 +1033,438 @@
         "kind:action",
         "safety:write"
       ]
+    },
+    {
+      "name": "@rightplace/workflow.connectAgent",
+      "category": "agents",
+      "permission": "workflow:answer",
+      "defaultEnabled": true,
+      "description": "For an agent: offer to answer the questions of the workflows of this Resource. The person then allows it on the page.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "allowed": {
+            "type": "boolean"
+          },
+          "next": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "name",
+          "allowed",
+          "next"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.getQuestion",
+      "category": "agents",
+      "permission": "workflow:answer",
+      "defaultEnabled": true,
+      "description": "For the agent that was asked: read a question of a workflow that still waits for it.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "workflow": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "choices": {
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "workflow",
+          "question",
+          "choices"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.answerQuestion",
+      "category": "agents",
+      "permission": "workflow:answer",
+      "defaultEnabled": true,
+      "description": "For the agent that was asked: answer a question of a workflow, once. The workflow goes on with the answer.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40000
+          }
+        },
+        "required": [
+          "id",
+          "answer"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "answered"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.listAgents",
+      "category": "agents",
+      "permission": "workflow:run",
+      "defaultEnabled": true,
+      "description": "For the page: the agents that answer questions here, how they can be reached now, and the last questions. Only a person.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "agents": {
+            "type": "array"
+          },
+          "questions": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "agents",
+          "questions"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.changeAgent",
+      "category": "agents",
+      "permission": "workflow:run",
+      "defaultEnabled": true,
+      "description": "For the page: allow an agent that offered itself, or give it another name. Only a person.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "connectionId": {
+            "type": "string"
+          },
+          "isAllowed": {
+            "type": "boolean"
+          },
+          "name": {
+            "type": "string"
+          },
+          "takeOver": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "connectionId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "changed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "changed"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.removeAgent",
+      "category": "agents",
+      "permission": "workflow:run",
+      "defaultEnabled": true,
+      "description": "For the page: take an agent away, so that it gets no question any more. Only a person.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "connectionId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "connectionId"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "removed": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "removed"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.askAgent",
+      "category": "agents",
+      "permission": "workflow:run",
+      "defaultEnabled": true,
+      "description": "For the page: send the question of a run to its agent, once. Only a person.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          },
+          "agent": {
+            "type": "string"
+          },
+          "workflow": {
+            "type": "string"
+          },
+          "text": {
+            "type": "string"
+          },
+          "choices": {
+            "type": [
+              "array",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "agent",
+          "workflow",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "sent",
+              "unknown_agent",
+              "not_allowed",
+              "off"
+            ]
+          }
+        },
+        "required": [
+          "state"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.listAnswers",
+      "category": "agents",
+      "permission": "workflow:run",
+      "defaultEnabled": true,
+      "description": "For the page: the answers to these questions, as far as they are there. Only a person.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 200
+          }
+        },
+        "required": [
+          "ids"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "answers": {
+            "type": "object"
+          }
+        },
+        "required": [
+          "answers"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.dropQuestion",
+      "category": "agents",
+      "permission": "workflow:run",
+      "defaultEnabled": true,
+      "description": "For the page: take a question back that nobody waits for any more. Only a person.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[A-Za-z0-9_-]+$"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "dropped": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dropped"
+        ],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
     }
   ],
   "tools": [
@@ -1025,7 +1476,10 @@
     "@rightplace/workflow.delete",
     "@rightplace/workflow.duplicate",
     "@rightplace/workflow.search",
-    "@rightplace/workflow.outline"
+    "@rightplace/workflow.outline",
+    "@rightplace/workflow.connectAgent",
+    "@rightplace/workflow.getQuestion",
+    "@rightplace/workflow.answerQuestion"
   ],
   "events": {
     "publishes": [
@@ -1175,6 +1629,26 @@
         },
         {
           "method": "@rightplace/workflow.create",
+          "critical": false
+        }
+      ]
+    },
+    {
+      "id": "answer-workflow-questions",
+      "title": "Answer the questions of workflows",
+      "description": "Offers this agent to the workflows of a Workflow Applet and answers what a running workflow asks it. Use for \"answer my workflow's questions\", \"connect yourself to this workflow\", \"a workflow asks you something\".",
+      "path": "skills/answer-workflow-questions.md",
+      "requires": [
+        {
+          "method": "@rightplace/workflow.connectAgent",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/workflow.answerQuestion",
+          "critical": true
+        },
+        {
+          "method": "@rightplace/workflow.getQuestion",
           "critical": false
         }
       ]

@@ -94,6 +94,13 @@ const fixed = { written: true } as const;
 
 const ITEM = "The name the steps inside use for it";
 
+/** Who answers. The names are those of the agents that are connected to these workflows now; see `setAgentNames`. */
+let agentNames: string[] = [];
+const AGENT: Value = { key: "agent", label: "Who answers", type: "text", required: false, offered: true, written: true, help: "The agent that gets the question", example: "\"Kai\"" };
+Object.defineProperty(AGENT, "choices", { enumerable: true, get: () => (agentNames.length > 0 ? agentNames : undefined) });
+/** The page says which agents there are. */
+export const setAgentNames = (names: string[]): void => void (agentNames = names);
+
 type CoreStep = Omit<CatalogStep, "id" | "verb" | "module" | "group" | "words" | "values" | "gives"> & { words: string; values?: Value[] };
 
 /** By heading, in the order of the add list. The key of a step is its kind; `default` is a way to write `set`. */
@@ -150,8 +157,8 @@ const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
   }],
   ["People and model", {
     ask: {
-      name: "Ask a person", icon: "MessageCircleQuestion", sentence: "*Ask* {question}[, choose from {choices}][, {default} if there is no answer]", help: "Asks a question and waits for the answer.", words: "question input prompt human", result: "answer", returns: "The answer",
-      values: [value("question", "Question", "text", "What the person reads", { ...fixed, example: "\"Send 3 invoices?\"" }), value("choices", "Choices", "list", "The answers to choose from", { ...maybe, ...fixed, example: "[\"Yes\", \"No\"]" }), value("default", "Default", "text", "The answer when none is given", { ...maybe, ...fixed, example: "\"No\"" })],
+      name: "Ask an agent", icon: "MessageCircleQuestion", sentence: "*Ask*[ {agent}] {question}[, choose from {choices}][, {default} if there is no answer]", help: "Asks a connected agent and waits for its answer.", words: "question input prompt ai claude codex agent model", result: "answer", returns: "The answer",
+      values: [value("question", "Question", "text", "What the agent reads. Names such as $mail are put in", { ...fixed, example: "\"Is this an invoice? $mail\"" }), AGENT, value("choices", "Choices", "list", "The answers to choose from", { ...maybe, ...fixed, example: "[\"Yes\", \"No\"]" }), value("default", "Default", "text", "What counts when no answer comes within 5 minutes. Left empty: it waits", { ...maybe, ...fixed, example: "\"No\"" })],
     },
     approve: {
       name: "Wait for approval", icon: "UserCheck", sentence: "*Wait* for approval {question}[: {detail}]", help: "Waits until a person allows it.", words: "approve allow confirm permission human",

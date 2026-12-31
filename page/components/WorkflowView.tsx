@@ -6,6 +6,7 @@ import type { CanvasViews } from "../lib/canvas-views.js";
 import type { ChosenSteps } from "../lib/copy-context.js";
 import type { EditorView } from "../lib/editor-view.js";
 import type { Runner } from "../lib/run/runner.ts";
+import type { Agents } from "../lib/use-agents.js";
 import { focusWork } from "../lib/use-focus-back.js";
 import { useWorkflowDraft } from "../lib/use-workflow-draft.js";
 import type { Part } from "../lib/workflow-parts.js";
@@ -31,6 +32,7 @@ export interface WorkflowViewProps {
   onDetails: (workflow: WorkflowRow) => void;
   /** Runs the workflows of this page. */
   runner: Runner;
+  agents: Agents;
   newPart: NewPart | null;
   onNewPart: () => void;
   /** Gives a text to the clipboard. */
@@ -40,7 +42,7 @@ export interface WorkflowViewProps {
 }
 
 /** One workflow: what is wrong with saving it, if anything is, and its editor. */
-export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange, part, onPart, onParts, flushRef, onCopyContext, onDetails, runner, newPart, onNewPart, onCopyText, onClose }: WorkflowViewProps) {
+export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange, part, onPart, onParts, flushRef, onCopyContext, onDetails, runner, agents, newPart, onNewPart, onCopyText, onClose }: WorkflowViewProps) {
   const draft = useWorkflowDraft(ctx, methods, id);
   const { shown, flush } = draft;
   const scriptRef = useRef<(() => string) | null>(null);
@@ -109,6 +111,8 @@ export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange
           others={rows.filter((row) => row.id !== id)}
           readScript={async (other) => (await methods.get(other)).script}
           runner={runner}
+          agents={agents}
+          methods={methods}
           newPart={newPart}
           onNewPart={onNewPart}
         />

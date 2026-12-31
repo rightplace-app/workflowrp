@@ -18,6 +18,11 @@ export interface Workflow extends WorkflowRow {
   script: string;
 }
 
+/** An agent that answers questions. `state`: whether it gets one at once, when its turn ends, or not now. */
+export interface AgentRow { connectionId: string; name: string; title: string; program: string; isAllowed: boolean; state: "ready" | "later" | "off" }
+export interface AskedRow { id: string; at: number; workflow: string; text: string; answer: string; answeredAt: number; connectionId: string; name: string }
+export interface AgentsNow { agents: AgentRow[]; questions: AskedRow[] }
+
 export type WorkflowPatch = Partial<Pick<Workflow, "name" | "description" | "icon" | "script">>;
 
 /** The Applet's own methods for the Resource this page shows. */
@@ -34,6 +39,12 @@ export function api(ctx: AppletCtx) {
     /** `ifUpdatedAt`: only when the version that was read is still the one that is there, else the answer is `isChangedSince`. */
     update: (id: string, patch: WorkflowPatch, ifUpdatedAt?: number) => call<Workflow>("update", { id, ...patch, ...(ifUpdatedAt === undefined ? {} : { ifUpdatedAt }) }),
     duplicate: (id: string) => call<Workflow>("duplicate", { id }),
+    agents: () => call<AgentsNow>("listAgents"),
+    changeAgent: (connectionId: string, change: { isAllowed?: true; name?: string; takeOver?: true }) => call("changeAgent", { connectionId, ...change }),
+    removeAgent: (connectionId: string) => call("removeAgent", { connectionId }),
+    askAgent: async (question: { id: string; agent: string; workflow: string; text: string; choices: unknown[] | null }) => (await call<{ state: "sent" | "unknown_agent" | "not_allowed" | "off" }>("askAgent", question)).state,
+    answers: async (ids: string[]) => (await call<{ answers: Record<string, string> }>("listAnswers", { ids })).answers,
+    dropQuestion: (id: string) => call("dropQuestion", { id }),
     remove: (id: string) => call<{ deleted: true; id: string }>("delete", { id }),
   };
 }

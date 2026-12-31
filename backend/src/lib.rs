@@ -9,6 +9,7 @@
 //! `resourceId` in the params or, without it, by the Resource the call is
 //! bound to.
 
+mod agents;
 mod blocks;
 mod find;
 mod model;
@@ -19,10 +20,13 @@ mod store;
 mod values;
 
 #[cfg(test)]
+mod agents_tests;
+#[cfg(test)]
 mod run_tests;
 #[cfg(test)]
 mod tests;
 
+use agents::{answer_question, answers, ask_agent, change_agent, connect_agent, drop_question, get_question, list_agents, remove_agent};
 use model::{check_script, clean_description, clean_name, copy_name, fail, icon_param, limit_param, object, opt_str, opt_time, req_str, sort_newest_first, Icon, Meta};
 use rp_applet_guest::{Ctx, MethodError};
 use run::{runner_status, send_to_runner, start_runner, stop_runner};
@@ -43,6 +47,15 @@ rp_applet_guest::methods! {
     sendToRunner => send_to_runner,
     runnerStatus => runner_status,
     stopRunner => stop_runner,
+    connectAgent => connect_agent,
+    getQuestion => get_question,
+    answerQuestion => answer_question,
+    listAgents => list_agents,
+    changeAgent => change_agent,
+    removeAgent => remove_agent,
+    askAgent => ask_agent,
+    listAnswers => answers,
+    dropQuestion => drop_question,
 }
 
 type R = Result<Value, MethodError>;

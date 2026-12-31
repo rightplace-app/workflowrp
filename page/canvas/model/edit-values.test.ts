@@ -391,3 +391,10 @@ test("the name of what a person allowed", () => {
   assert.equal(result('approve "Send?" "3 invoices" into $ok\n', null), 'approve "Send?" "3 invoices"\n');
   assert.equal(result('approve "Send?"\n', "ok"), 'approve "Send?" into $ok\n');
 });
+
+test("who answers a question: put in behind it, changed, and taken away with its word", () => {
+  assert.equal(set('ask "Ok?" ["Yes"] "No" into $a\nendask', "agent", '"Kai"'), 'ask "Ok?" from "Kai" ["Yes"] "No" into $a\nendask');
+  assert.equal(set('ask "Ok?" from "Mina"\nendask', "agent", '"Kai"'), 'ask "Ok?" from "Kai"\nendask');
+  assert.equal(set('ask "Ok?" from "Kai"\nendask', "choices", '["Yes"]'), 'ask "Ok?" from "Kai" ["Yes"]\nendask');
+  assert.equal(first('ask "Ok?" from "Kai" "No"\nendask', (script, id) => removeValue(script, id, "agent")), 'ask "Ok?" "No"\nendask');
+});

@@ -11,7 +11,9 @@ export interface RunDesk {
   start(script: Script, leftOut: LeftOut): boolean;
   stop(): void;
   /** The person's answer to the question it waits with. */
-  answer(asked: Asked, yes: boolean): Promise<boolean>;
+  answer(asked: Asked, answer: unknown): Promise<boolean>;
+  /** Puts the question to another agent. */
+  askOther(asked: Asked, agent: string): void;
   /**
    * Whether this run began in this very editor. Only then a step has the id it had when it ran: a workflow
    * that was left and opened again is read anew, and "s5" may be another step.
@@ -32,7 +34,8 @@ export function deskOf(runner: Runner, workflow: string): RunDesk {
       return true;
     },
     stop: () => runner.stop(workflow),
-    answer: (asked, yes) => runner.answer(workflow, asked, yes),
+    answer: (asked, answer) => runner.answer(workflow, asked, answer),
+    askOther: (asked, agent) => void runner.askOther(workflow, asked, agent),
     isOwn: (run) => own.has(run.id),
   };
 }
