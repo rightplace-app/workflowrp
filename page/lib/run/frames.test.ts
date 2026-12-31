@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bytesOf, lineReader, pieceOf, readFrame, runLine } from "./frames.ts";
+import { bytesOf, lineReader, pastLines, pieceOf, readFrame, runLine, TEXT_MAX_BYTES } from "./frames.ts";
 import type { Frame } from "./frames.ts";
 
 const mine = (run: string): boolean => run === "a-1";
@@ -65,7 +65,8 @@ test("a return in the main steps is the end of the workflow and no error, unless
 });
 
 test("calls, errors and refused lines", () => {
-  assert.deepEqual(readFrame('{"t":"call","run":"a-1","call":7,"name":"file.read","args":["a.txt"]}', mine), { t: "call", run: "a-1", call: 7, name: "file.read" });
+  assert.deepEqual(readFrame('{"t":"call","run":"a-1","call":7,"name":"file.read","args":["a.txt"]}', mine), { t: "call", run: "a-1", call: 7, name: "file.read", args: ["a.txt"], mark: null, clock: [] });
+  assert.deepEqual(readFrame('{"t":"call","run":"a-1","call":8,"name":"approve","args":["Go?",null],"mark":"00ff","clock":[5]}', mine), { t: "call", run: "a-1", call: 8, name: "approve", args: ["Go?", null], mark: "00ff", clock: [5] });
   assert.deepEqual(readFrame('{"t":"done","run":"a-1","err":{"code":"script_error","message":"Division by zero","line":2,"column":3}}', mine), {
     t: "done", run: "a-1", error: { code: "script_error", message: "Division by zero", line: 2, column: 3 },
   });
@@ -74,8 +75,17 @@ test("calls, errors and refused lines", () => {
 });
 
 test("the line of a run: line feeds stay in it, and half a character does not", () => {
-  const line = runLine("a-1", 'log "é"\nlog 2\r\n', 60_000);
-  assert.equal(line, '{"t":"run","run":"a-1","script":"log \\"é\\"\\nlog 2\\r\\n","timeoutMs":60000}\n');
+  const line = runLine("a-1", 'log "é"\nlog 2\r\n', 60_000, "00");
+  assert.equal(line, '{"t":"run","run":"a-1","script":"log \\"é\\"\\nlog 2\\r\\n","timeoutMs":60000,"seed":"00"}\n');
   assert.equal(bytesOf(line), line.length + 1);
-  assert.equal(JSON.parse(runLine("a-1", 'log "\ud83d 😀"', 1)).script, 'log "\ufffd 😀"');
+  assert.equal(JSON.parse(runLine("a-1", 'log "\ud83d 😀"', 1, "00")).script, 'log "\ufffd 😀"');
+});
+
+test("answered calls go in as many lines as are needed, in their order", () => {
+  assert.deepEqual(pastLines("a-1", []), []);
+  const past = Array.from({ length: 5 }, (_, at) => ({ mark: `${at}`, clock: [at], ok: "é".repeat(12_000) }));
+  const lines = pastLines("a-1", past);
+  assert.equal(lines.length, 3);
+  assert.ok(lines.every((line) => bytesOf(line) <= TEXT_MAX_BYTES));
+  assert.deepEqual(lines.flatMap((line) => JSON.parse(line).calls), past);
 });

@@ -24,12 +24,13 @@ export interface Log {
   hidden(): number;
 }
 
-export function createLog(): Log {
-  const kept: LogLine[] = [];
+/** `before`: the lines of a run that is continued, and how many were not kept. */
+export function createLog(before: { lines: readonly LogLine[]; hidden: number } = { lines: [], hidden: 0 }): Log {
+  const kept: LogLine[] = [...before.lines];
   /** The first of `kept` that still counts. Taking the first line off a list each time would be slow. */
   let first = 0;
-  let count = 0;
-  let length = 0;
+  let count = before.hidden + kept.length;
+  let length = kept.reduce((sum, line) => sum + line.text.length, 0);
   return {
     add(kind, written) {
       const text = written.replaceAll(EMPTY_OBJECT, "{}");

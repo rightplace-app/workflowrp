@@ -6,6 +6,7 @@ import {
 import { Copy, Pencil, Plus, SquareFunction, Trash2, Zap } from "lucide-react";
 import { api, messageOf, type Api, type WorkflowRow } from "./api.js";
 import { DetailsModal, type Details } from "./components/DetailsModal.js";
+import { ApprovalsView } from "./components/ApprovalsView.js";
 import { WorkflowMenu } from "./components/WorkflowMenu.js";
 import type { NewPart } from "./components/WorkflowEditor.js";
 import { WorkflowSkeleton, WorkflowView } from "./components/WorkflowView.js";
@@ -15,10 +16,10 @@ import { copyWorkflowContext, placeOf, type ChosenSteps } from "./lib/copy-conte
 import { CopyContextIcon } from "./lib/CopyContextIcon.js";
 import { isHeld, onHeld } from "./lib/draft.ts";
 import { useEditorView } from "./lib/use-editor-view.js";
-import { useRunner } from "./lib/use-runner.js";
+import { approvalOf, useRunner } from "./lib/use-runner.js";
 import { draftKey } from "./lib/use-workflow-draft.js";
 import { readScript } from "./canvas/model/read.ts";
-import { buildWorkflowSidebarModel, LIST_BLOCK, NEW_WORKFLOW, readRowId } from "./lib/workflow-host-sidebar.js";
+import { APPROVALS_BLOCK, buildWorkflowSidebarModel, LIST_BLOCK, NEW_WORKFLOW, readRowId } from "./lib/workflow-host-sidebar.js";
 import { MAIN, partsOf, type Part } from "./lib/workflow-parts.js";
 
 /** How long RightPlace may take to show the menu before the page draws its own. */
@@ -26,7 +27,8 @@ const HOST_SIDEBAR_WAIT_MS = 1_000;
 const SAME_CLICK_MS = 500;
 const NO_FEATURES: readonly string[] = [];
 
-export default function App({ ctx }: { ctx: AppletCtx }) {
+/** `address`: where a link brought one, such as `/resource/<id>?approve=<run>`. */
+export default function App({ ctx, address }: { ctx: AppletCtx; address?: string }) {
   const methods = useMemo(() => api(ctx), [ctx]);
   const place = useMemo(() => placeOf(ctx), [ctx]);
   const toast = useToast();
@@ -36,6 +38,10 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
   const [view, keepView] = useEditorView(ctx);
   const views = useCanvasViews(ctx);
   const runner = useRunner(ctx, rows, openId ?? null);
+  const waiting = useSyncExternalStore(runner.subscribe, runner.waiting, runner.waiting);
+  // A notification brings one here.
+  const [isApprovals, setApprovals] = useState(() => approvalOf(address) !== null);
+  const approvals = useMemo(() => ({ count: waiting.length, isOpen: isApprovals }), [waiting.length, isApprovals]);
   const [naming, setNaming] = useState<"new" | WorkflowRow | null>(null);
   /** The part of the open workflow that is shown. */
   const [part, setPart] = useState(MAIN.id);
@@ -60,6 +66,7 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
     setPart(next);
   }, [keepOpenId]);
   const open = (id: string, next?: string) => {
+    setApprovals(false);
     if (id !== openId) setOpenId(id, next);
     else if (next) setPart(next);
   };
@@ -90,6 +97,7 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
     const made = await methods.create(details);
     justMade.current = made.id;
     setOpenId(made.id);
+    setApprovals(false);
     setNaming(null);
   };
   const begin = (row: WorkflowRow, kind: NewPart) => {
@@ -163,14 +171,15 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
 
   const features = ctx.sdk.workspaces?.capabilities?.sidebarFeatures ?? NO_FEATURES;
   const model = useMemo(
-    () => buildWorkflowSidebarModel({ rows, failed: Boolean(error), openId: openId ?? null, openPart: part, parts, broken, unsaved, expanded, place, features }),
-    [rows, error, openId, part, parts, broken, unsaved, expanded, place, features],
+    () => buildWorkflowSidebarModel({ rows, failed: Boolean(error), openId: openId ?? null, openPart: part, parts, broken, unsaved, expanded, place, approvals, features }),
+    [rows, error, openId, part, parts, broken, unsaved, expanded, place, approvals, features],
   );
   const { hostSidebar } = useSidebarHost({
     ctx,
     model,
     onAction: (action: SidebarAction, host) => {
       if ((action.type === "toolbar" || action.type === "emptyAction") && action.id === NEW_WORKFLOW) setNaming("new");
+      else if (action.type === "select" && action.blockId === APPROVALS_BLOCK) setApprovals(true);
       else if (action.type === "select") {
         const row = readRowId(action.id);
         if (row.workflow !== openId && !row.part) justOpened.current = { id: row.workflow, at: Date.now() };
@@ -202,13 +211,24 @@ export default function App({ ctx }: { ctx: AppletCtx }) {
           broken={broken}
           unsaved={unsaved}
           resourceId={ctx.resourceId}
+          approvals={approvals}
+          onApprovals={() => setApprovals(true)}
           onOpen={open}
           onNew={() => setNaming("new")}
           menuOf={menuOf}
         />
       )}
       <main className="page-workflow__main">
-        {openId && rows && view && views ? (
+        {isApprovals && rows ? (
+          <ApprovalsView
+            waiting={waiting}
+            rows={rows}
+            resourceId={ctx.resourceId}
+            onAnswer={(workflow, yes) => void runner.answer(workflow, yes)}
+            onOpen={open}
+            onStop={(workflow) => runner.stop(workflow)}
+          />
+        ) : openId && rows && view && views ? (
           <WorkflowView
             key={openId}
             ctx={ctx}

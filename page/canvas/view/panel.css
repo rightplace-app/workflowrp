@@ -107,6 +107,9 @@ button.wf-panel__go:hover { background: var(--wf-hover); }
 .wf-run-what { display: flex; align-items: flex-start; gap: 8px; }
 .wf-run-what > b { min-width: 0; max-height: 162px; overflow: hidden auto; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
 .wf-run-what > .wf-fail { margin-top: 1px; }
+.wf-run-ask { max-height: 40vh; overflow: auto; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+.wf-run-ask > div { margin-top: 4px; }
+.wf-run-ask__buttons { display: flex; gap: 8px; margin: 12px 0 8px; }
 .wf-run-why { margin: 2px 0 0 24px; color: var(--muted-foreground); overflow-wrap: anywhere; }
 .wf-run-where { display: flex; align-items: center; gap: 12px; margin: 6px 0 0 24px; color: var(--muted-foreground); }
 .wf-run-where > .wf-link { color: var(--foreground); }

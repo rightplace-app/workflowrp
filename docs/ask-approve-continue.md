@@ -1,7 +1,10 @@
 # A workflow that asks, waits and goes on
 
-Status: design, 2026-12-30. The program part (section 3) is built and tested in `robinpath-project` (host 0.2.0,
-`PROTOCOL.md` section 15). It is not in this Applet yet: `sidecars/host/` still has 0.1.0. Sections 4 to 6 are not built.
+Status, 2026-12-30: the program (section 3) is built and tested in `robinpath-project` (host 0.2.0, `PROTOCOL.md`
+section 15). `approve` (section 4) is built in the page and tested with that program and a real database, closed and
+opened again. Not seen in the app. `sidecars/host/` still has 0.1.0, which can not do it. Sections 5 and 6 are not built.
+
+The tests with the real program run when `ROBINPATH_HOST` names one (`page/lib/run/approve.test.ts`).
 
 ## 1. What the owner decided (2026-12-30)
 
@@ -67,7 +70,7 @@ that one ran.
 - **Record** of a waiting run, on this computer: run id, workflow id, script text as it was started, seed, earlier
   calls with their marks and clock readings, the open call, log lines up to it, times. Editing the workflow meanwhile changes nothing for it.
 - **Where:** the Resource's own database, a table that is not synchronized. An approval belongs to the computer
-  the run was started on. New scopes: `resourceDb:read`, `resourceDb:write`, `notifications:send`, `models:run`.
+  the run was started on. New scopes: `resourceDb:read`, `resourceDb:write`, `notifications:send`; with `ask` also `models:run`.
 - **States:** `waiting` → `answered` → gone when the run ended or waits again. The answer is written before the run is
   continued. One window takes it (a conditional update), so two windows never continue one run twice.
 - **Approvals** in the sidebar with the number that waits. A row: workflow, question, detail, since when;

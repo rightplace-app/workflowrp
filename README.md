@@ -51,10 +51,19 @@ something outside the language (files, the web, a model) end the run with "is no
 yet". The program knows no `@disabled` either: such a step runs, and its card says so (`page/canvas/model/off.ts`). A
 script that the editor can not read does not run at all, for the program would leave out what it can not read and call
 the rest done. A run may take 60 seconds, a script about 60,000 bytes. The last run of each workflow is kept until the page is
-closed, and is written nowhere.
+closed, and is written nowhere, except for one that waits.
+
+A step that asks a person (`approve`) ends the run in the program. What it had so far goes into a database of this computer
+that is never synchronized (`page/lib/run/keeper.ts`), and the question stands in Approvals, in the panel of the run and in
+RightPlace's notifications. With the answer the script begins again with everything it was answered and goes on where it
+asked. There is no method and no tool for the answer, so no agent can approve. Design: `docs/ask-approve-continue.md`.
+This needs the program from version 0.2.0 on; with the older one in `sidecars/host/` such a step still says "is not
+available".
 
 Before a release:
 
+- A release with `approve` needs the program 0.2.0 in `sidecars/host/`, and a person then allows the new permissions
+  (`resourceDb:*`, `notifications:send`). The last commit without them is `324c64e`.
 - `minHostVersion` has to name the first version of which every RightPlace can start such a program. 1.0.0-rc.21 is not
   that one: those built before 2026-12-28 refuse the Applet with a technical message, or install it and Run does nothing.
 - A browser that is paired with RightPlace can not open an Applet that asks for a `sidecars:` permission. So whoever uses

@@ -14,6 +14,15 @@ export const GO_TO_STEP = "Go to the step";
 export const SHOW_RUN = "Show the run";
 export const OPEN_CODE = "Open in Code";
 export const CHANGED = "Changed since this run";
+export const APPROVALS = "Approvals";
+export const WAITS = "Waiting for your approval";
+export const APPROVE = "Approve";
+export const REFUSE = "Refuse";
+/** So that nobody is surprised by what comes after the button. */
+export const WHAT_FOLLOWS = "Approve: its steps run. Refuse: they are left out, and the workflow goes on.";
+export const NOT_KEPT = "This could not be saved: when RightPlace is closed before you answer, the run is lost";
+export const NOT_ANSWERED = "Your answer could not be saved. Try again";
+export const NOTHING_WAITS = "Nothing waits for your approval.";
 export const NOTHING_YET = "Nothing yet";
 export const NOTHING_LOGGED = "Nothing was logged";
 export const INSIDE = "Something inside went wrong";
@@ -32,7 +41,7 @@ const took = (run: Run): string => tookWords((run.endedAt ?? run.startedAt) - ru
 export const clockWords = (at: number): string => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
 /** The button in the header. What was refused has not run, so there is no "again". */
-export const buttonWords = (run: Run | null): string => (!run || run.state === "refused" ? RUN : isOver(run) ? RUN_AGAIN : STOP);
+export const buttonWords = (run: Run | null): string => (!run || run.state === "refused" ? RUN : isOver(run) && run.state !== "waiting" ? RUN_AGAIN : STOP);
 
 /** The state above the log. `now` only counts while it runs. */
 export function stateWords(run: Run, now: number): string {
@@ -40,6 +49,7 @@ export function stateWords(run: Run, now: number): string {
     case "starting": return "Starting";
     case "running": return `Running, ${sinceWords(run, now)}`;
     case "stopping": return "Stopping";
+    case "waiting": return WAITS;
     case "done": return `Done, ${clockWords(run.startedAt)}, ${took(run)}`;
     case "failed": return `Failed, ${clockWords(run.startedAt)}, after ${took(run)}`;
     case "stopped": return "Stopped";
@@ -58,6 +68,7 @@ export function footerWords(run: Run, now: number, step = ""): string {
 /** For somebody who does not see the button change: without the seconds, which would be read aloud one by one. */
 export function toldWords(run: Run | null): string {
   if (!run) return "";
+  if (run.question) return `${WAITS}: ${run.question.text}`;
   const text = run.state === "running" ? "Running" : stateWords(run, 0);
   return run.problem ? `${text}. ${problemWords(run.problem).text}` : text;
 }
@@ -104,6 +115,8 @@ const WORDS: Record<string, string> = {
   no_answer: "The program that runs workflows did not answer any more.",
   unreachable: "The program that runs workflows could not be reached.",
   timeout: "It took too long and was ended.",
+  past_mismatch: "It did not take the same way as before your answer, so it was ended. Run it again.",
+  too_many_clock_reads: "It read the time too often to wait for an answer.",
   busy: "Too many workflows run at the same time. Try again in a moment.",
   memory_limit_exceeded: "It needed too much memory and was ended.",
   call_depth_exceeded: "A function calls itself again and again.",

@@ -1,17 +1,18 @@
 import { useState, type MouseEvent } from "react";
 import { Button } from "@rightplace/ui";
 import type { SidebarHostMenuItem } from "@rightplace/applet-sdk/v2";
-import { Ellipsis, House, Plus, SquareFunction, TriangleAlert, Workflow as WorkflowIcon, Zap, type LucideIcon } from "lucide-react";
+import { Ellipsis, House, Plus, SquareFunction, TriangleAlert, Workflow as WorkflowIcon, Zap, UserCheck, type LucideIcon } from "lucide-react";
 import type { WorkflowRow } from "../api.js";
 import { Menu, type MenuState } from "../canvas/view/canvas/Menu.tsx";
 import type { MenuItem } from "../canvas/view/canvas/menu.ts";
+import { APPROVALS } from "../lib/run/words.ts";
 import { CANNOT_BE_READ, NOT_SAVED } from "../lib/workflow-host-sidebar.js";
 import type { Part } from "../lib/workflow-parts.js";
 
 const ICONS: Record<Part["kind"], LucideIcon> = { main: House, function: SquareFunction, event: Zap };
 
 /** The same menu inside the page, only where RightPlace has no left sidebar for it. The open workflow shows its parts. */
-export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, resourceId, onOpen, onNew, menuOf }: {
+export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, resourceId, approvals, onApprovals, onOpen, onNew, menuOf }: {
   rows: WorkflowRow[];
   openId: string | null;
   openPart: string;
@@ -21,6 +22,8 @@ export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, r
   broken: ReadonlySet<string>;
   unsaved: ReadonlySet<string>;
   resourceId?: string;
+  approvals: { count: number; isOpen: boolean };
+  onApprovals: () => void;
   onOpen: (id: string, part?: string) => void;
   onNew: () => void;
   /** What RightPlace's own sidebar offers for a workflow. */
@@ -42,6 +45,15 @@ export function WorkflowMenu({ rows, openId, openPart, parts, broken, unsaved, r
         <span>Workflows</span>
         <Button variant="ghost" size="icon" title="New workflow" aria-label="New workflow" onClick={onNew}><Plus /></Button>
       </div>
+      {(approvals.count > 0 || approvals.isOpen) && (
+        <div className={`comp-workflow-menu__row${approvals.isOpen ? " comp-workflow-menu__row--active" : ""}`}>
+          <button type="button" className="comp-workflow-menu__open" aria-current={approvals.isOpen} onClick={onApprovals}>
+            <UserCheck size={14} />
+            <span className="comp-workflow-menu__label">{APPROVALS}</span>
+            {approvals.count > 0 && <span className="comp-workflow-menu__sign">{approvals.count}</span>}
+          </button>
+        </div>
+      )}
       {rows.map((row) => (
         <div key={row.id} className="comp-workflow-menu__workflow">
           <div className="comp-workflow-menu__row" data-rp-id={row.id} data-rp-type="workflow.item" data-rp-label={row.name} data-rp-source={resourceId} onContextMenu={underPointer(row)}>

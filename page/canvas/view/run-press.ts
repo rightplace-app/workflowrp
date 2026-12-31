@@ -58,4 +58,4 @@ export function leftOutOf({ unfinished, unsaved, begun }: Pick<EditorState, "unf
   return { steps: unfinished.length + begun.length, values: unsaved.filter((one) => !isDraft(one.at.step)).length };
 }
 
-export const isGoing = (run: Run | null): boolean => run !== null && !isOver(run);
+export const isGoing = (run: Run | null): boolean => run !== null && (!isOver(run) || run.state === "waiting");

@@ -10,19 +10,24 @@
  * only what belongs to its own runs, whose names have a random part, and stops a run by asking the program
  * to end that run. The program itself is ended only when it does not answer any more.
  *
+ * A step that asks a person ends the run in the program. With the answer the script is started again, with all
+ * answers it had so far, and goes on where it asked (PROTOCOL.md, section 15). That is the same way whether
+ * RightPlace was closed meanwhile or not. What waits is kept by the `Keeper`.
+ *
  * Only what the program told is shown. Where it told nothing (it is gone, or it is silent), the run is
  * brought to an end here with words that say so; when its real end still comes, that one counts.
  */
 import type { Script } from "../../canvas/model/types.ts";
-import { bytesOf, lineOf, lineReader, pieceOf, readFrame, runLine, TEXT_MAX_BYTES } from "./frames.ts";
-import type { Frame } from "./frames.ts";
+import { bytesOf, lineOf, lineReader, pastLines, pieceOf, readFrame, runLine, TEXT_MAX_BYTES } from "./frames.ts";
+import type { Frame, PastCall } from "./frames.ts";
 import { onceEach } from "./hearing.ts";
 import { createLog } from "./log.ts";
 import type { Log } from "./log.ts";
+import type { Keeper, Waiting } from "./keeper.ts";
 import { isOver, refusalOf } from "./types.ts";
 import type { LeftOut, Problem, Run, RunState } from "./types.ts";
 import { stepAt } from "./where.ts";
-import { notAvailable } from "./words.ts";
+import { NOT_ANSWERED, NOT_KEPT, notAvailable } from "./words.ts";
 import { createWriter } from "./writer.ts";
 
 export type Verb = "startRunner" | "sendToRunner" | "runnerStatus" | "stopRunner";
@@ -35,6 +40,8 @@ export interface RunnerOptions {
    * RightPlace begins to listen for it, nor when it does not. So the page asks the program first (`reach`).
    */
   listen(heard: (payload: unknown) => void): Promise<() => void>;
+  /** Keeps the runs that wait for a person. Without it no step can ask one. */
+  keeper?: Keeper;
   /** How long a workflow may run. */
   timeoutMs?: number;
   /** Runs it with the next picture of the screen. Many changes in between are told as one. */
@@ -52,6 +59,12 @@ export interface Runner {
   /** Runs it with the script as the editor shows it. False while the workflow still runs. */
   start(workflow: string, script: Pick<Script, "text"> & Partial<Script>, leftOut?: LeftOut): boolean;
   stop(workflow: string): void;
+  /** Goes on with a run that waits. False when it does not, or when another window answered first. */
+  answer(workflow: string, yes: boolean): Promise<boolean>;
+  /** The runs that wait for a person, the oldest question first. The same list while nothing changed. */
+  waiting(): readonly Run[];
+  /** Takes in what the keeper has: runs that wait since before this page, or that another window has asked for or answered. */
+  recall(): Promise<void>;
   /** For a workflow that was deleted. */
   forget(workflow: string): void;
   /** Ends what still runs. For a page that is closed, not for one that is only hidden. */
@@ -83,6 +96,15 @@ const NOT_BEGUN = new Set(["syntax_error", "busy", "bad_request"]);
 const NOTHING_LEFT_OUT: LeftOut = { steps: 0, values: 0 };
 
 interface Live {
+  /** The name of the run in the program. It has another one each time it is continued. */
+  leg: string;
+  seed: string;
+  /** The calls that were answered so far. */
+  past: PastCall[];
+  /** The call it waits with. */
+  open: Pick<PastCall, "mark" | "clock"> | null;
+  /** The keeper has it. */
+  isKept: boolean;
   now: Omit<Run, "lines" | "hidden">;
   read: Pick<Script, "text"> & Partial<Script>;
   log: Log;
@@ -110,11 +132,11 @@ const screen = (tell: () => void): void => {
 };
 const time: Clock = { now: () => Date.now(), after: (ms, run) => void setTimeout(run, ms) };
 
-export function createRunner({ call, listen, timeoutMs = TIMEOUT_MS, draw = screen, clock = time }: RunnerOptions): Runner {
+export function createRunner({ call, listen, keeper, timeoutMs = TIMEOUT_MS, draw = screen, clock = time }: RunnerOptions): Runner {
   const listeners = new Set<() => void>();
   const byWorkflow = new Map<string, Live>();
   const byId = new Map<string, Live>();
-  const page = Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+  const page = randomHex();
   /** So begin the names of runs that nobody has. */
   const none = `${page}-none-`;
   let count = 0;
@@ -124,12 +146,18 @@ export function createRunner({ call, listen, timeoutMs = TIMEOUT_MS, draw = scre
 
   const changed = new Set<Live>();
   let isDrawing = false;
+  let waitingNow: readonly Run[] = [];
   const tell = () => {
     isDrawing = false;
     if (changed.size === 0) return;
     for (const live of changed) live.shown = pictureOf(live);
     changed.clear();
+    lookWho();
     for (const listener of [...listeners]) listener();
+  };
+  const lookWho = () => {
+    const next = [...byWorkflow.values()].map((live) => live.shown).filter((run) => run.state === "waiting").sort((a, b) => a.question!.askedAt - b.question!.askedAt);
+    if (next.length !== waitingNow.length || next.some((run, at) => run !== waitingNow[at])) waitingNow = next;
   };
   /** Log lines are told with the next picture; what a person waits for, at once. */
   const change = (live: Live, isUrgent = true) => {
@@ -151,8 +179,13 @@ export function createRunner({ call, listen, timeoutMs = TIMEOUT_MS, draw = scre
   /* -------------------------------------------------------------- the ends */
 
   const end = (live: Live, state: RunState, more: Partial<Run> = {}, isGuessed = false) => {
-    Object.assign(live.now, { state, endedAt: clock.now(), problem: null, result: null }, more);
+    Object.assign(live.now, { state, endedAt: clock.now(), problem: null, result: null, question: null }, more);
     live.isGuessed = isGuessed;
+    // One that a closed page leaves behind goes on when it is opened again.
+    if (live.isKept && state !== "waiting" && !isClosed) {
+      live.isKept = false;
+      void keeper?.drop(live.now.id).catch(() => undefined);
+    }
     change(live);
   };
   const problem = (code: string, message = ""): { problem: Problem } => ({ problem: { code, message, line: 0, column: 0, step: null } });
@@ -186,8 +219,11 @@ export function createRunner({ call, listen, timeoutMs = TIMEOUT_MS, draw = scre
     if (frame.t === "log") {
       live.log.add("log", frame.text);
       change(live, false);
+    } else if (frame.t === "call" && frame.name === "approve" && frame.mark !== null && keeper) {
+      void ask(live, { mark: frame.mark, clock: frame.clock }, frame.args);
     } else if (frame.t === "call") {
       const message = notAvailable(frame.name);
+      if (frame.mark !== null) live.past.push({ mark: frame.mark, clock: frame.clock, err: { code: "not_available", message } });
       live.log.add("warning", message);
       change(live, false);
       void reply(live, lineOf({ t: "reply", call: frame.call, err: { code: "not_available", message } }));
@@ -199,6 +235,25 @@ export function createRunner({ call, listen, timeoutMs = TIMEOUT_MS, draw = scre
     else if (live.isLate) end(live, "failed", problem("timeout"));
     // Nobody asked for it: the program cancels all runs when it is ended itself.
     else if (!isOver(live.now)) giveUp(live, "program_ended");
+  };
+
+  /** The run ends in the program, and is there again when the person has answered. */
+  const ask = async (live: Live, open: Pick<PastCall, "mark" | "clock">, [text, detail]: unknown[]): Promise<void> => {
+    if (live.now.state === "stopping" || live.isLate) return;
+    live.open = open;
+    cancel(live.leg);
+    const wasKept = live.isKept;
+    end(live, "waiting", { endedAt: null, question: { text: String(text ?? ""), detail: String(detail ?? ""), askedAt: clock.now() } });
+    try {
+      await keeper!.save(recordOf(live));
+      // It was stopped while it was written.
+      if (live.now.state !== "waiting") return void keeper!.drop(live.now.id).catch(() => undefined);
+      live.isKept = true;
+    } catch {
+      if (wasKept) live.isKept = true;
+      live.log.add("warning", NOT_KEPT);
+      change(live);
+    }
   };
 
   let listening: Promise<() => void> | null = null;
@@ -255,7 +310,7 @@ export function createRunner({ call, listen, timeoutMs = TIMEOUT_MS, draw = scre
         if (refusalOf(error).code === "RUNNER_GONE") return;
       }
     }
-    cancel(live.now.id);
+    cancel(live.leg);
     giveUp(live, "unreachable");
   };
 
@@ -266,8 +321,9 @@ export function createRunner({ call, listen, timeoutMs = TIMEOUT_MS, draw = scre
       if (live.now.state === "stopping") end(live, "stopped", {}, live.isSent);
       else end(live, "refused", problem(code, message), live.isSent);
     };
-    const line = runLine(live.now.id, live.read.text, timeoutMs);
-    if (bytesOf(line) > TEXT_MAX_BYTES) return refuse("too_long");
+    const line = runLine(live.leg, live.read.text, timeoutMs, live.seed, live.past.length);
+    const before = pastLines(live.leg, live.past);
+    if ([line, ...before].some((one) => bytesOf(one) > TEXT_MAX_BYTES)) return refuse("too_long");
     void watchTime(live);
     try {
       const ear = beListening();
@@ -288,9 +344,10 @@ export function createRunner({ call, listen, timeoutMs = TIMEOUT_MS, draw = scre
           if (isOver(live.now)) return;
           live.program = answer.processKey ?? null;
           live.isSent = true;
-          live.now.startedAt = clock.now();
+          if (live.past.length === 0) live.now.startedAt = clock.now();
           void look();
           // How often each piece comes is counted anew with each run.
+          for (const one of before) await write(one);
           const both = question() + line;
           await write(bytesOf(both) > TEXT_MAX_BYTES ? line : both);
         } catch (error) {
@@ -299,7 +356,7 @@ export function createRunner({ call, listen, timeoutMs = TIMEOUT_MS, draw = scre
             live.isSent = false;
             continue;
           }
-          if (live.isSent) cancel(live.now.id);
+          if (live.isSent) cancel(live.leg);
           throw error;
         }
         if (live.now.state === "starting") {
@@ -358,7 +415,7 @@ export function createRunner({ call, listen, timeoutMs = TIMEOUT_MS, draw = scre
     for (let round = 1; !isOver(live.now) && !isClosed; round++) {
       const askedAt = clock.now();
       let isGone = false;
-      cancel(live.now.id);
+      cancel(live.leg);
       write(question()).catch((error: unknown) => (isGone = refusalOf(error).code === "RUNNER_GONE"));
       await wait(SILENCE_MS);
       if (isOver(live.now)) return;
@@ -376,20 +433,93 @@ export function createRunner({ call, listen, timeoutMs = TIMEOUT_MS, draw = scre
   };
 
   const drop = (live: Live) => {
-    byId.delete(live.now.id);
+    byId.delete(live.leg);
     changed.delete(live);
   };
   const stopLive = (live: Live) => {
+    if (live.now.state === "waiting" && !isClosed) return end(live, "stopped");
     if (isOver(live.now) || live.now.state === "stopping") return;
     // Nothing was sent yet, and nothing will be.
     if (!live.isSent) return end(live, "stopped");
     live.now.state = "stopping";
     change(live);
-    cancel(live.now.id);
+    cancel(live.leg);
     void wait(END_MS).then(() => insist(live));
   };
 
+  const freshOf = (now: Live["now"], read: Live["read"], log: Log, seed: string, past: PastCall[]): Live => {
+    const live: Live = { now, read, log, seed, past, leg: now.id, open: null, isKept: false, program: null, isSent: false, isGuessed: false, isUnknown: false, isLate: false, shown: { ...now, lines: [], hidden: 0 } };
+    live.shown = pictureOf(live);
+    return live;
+  };
+  const go = (live: Live) => {
+    byWorkflow.set(live.now.workflow, live);
+    byId.set(live.leg, live);
+    change(live);
+    void begin(live);
+  };
+  /** The next leg of a run that waited. It is a thing of its own, so that nothing that still watches the last one takes it for that. */
+  const goOn = (live: Live, yes: boolean) => {
+    drop(live);
+    const next = freshOf({ ...live.now, state: "starting", question: null, endedAt: null }, live.read, live.log, live.seed, [...live.past, { ...live.open!, ok: yes }]);
+    next.leg = `${page}-${++count}`;
+    next.isKept = live.isKept;
+    go(next);
+  };
+  const forgetLive = (workflow: string, live: Live) => {
+    byWorkflow.delete(workflow);
+    drop(live);
+    lookWho();
+    for (const listener of [...listeners]) listener();
+  };
+  const liveOf = ({ id, workflow, script, leftOut, seed, past, open, question, startedAt, lines, hidden }: Waiting): Live => {
+    const now: Live["now"] = { id, workflow, state: "waiting", script, leftOut, startedAt, endedAt: null, result: null, problem: null, question };
+    return { ...freshOf(now, { text: script }, createLog({ lines, hidden }), seed, past), open, isKept: true };
+  };
+
   return {
+    waiting: () => waitingNow,
+    async answer(workflow, yes) {
+      const live = byWorkflow.get(workflow);
+      if (!live || live.now.state !== "waiting" || isClosed) return false;
+      if (live.isKept) {
+        let isOurs: boolean;
+        try {
+          isOurs = await keeper!.take(live.now.id, live.now.question!.askedAt, yes);
+        } catch {
+          live.log.add("warning", NOT_ANSWERED);
+          change(live);
+          return false;
+        }
+        // Stopped meanwhile, or pressed twice.
+        if (live.now.state !== "waiting" || byWorkflow.get(workflow) !== live) return false;
+        if (!isOurs) return forgetLive(workflow, live), false;
+      }
+      goOn(live, yes);
+      return true;
+    },
+    async recall() {
+      if (!keeper || isClosed) return;
+      const before = new Set(byWorkflow.values());
+      const { open, left } = await keeper.load();
+      if (isClosed) return;
+      const known = new Set(open.map((one) => one.id));
+      for (const [workflow, live] of [...byWorkflow]) if (before.has(live) && live.isKept && live.now.state === "waiting" && !known.has(live.now.id)) forgetLive(workflow, live);
+      const isFree = (workflow: string) => {
+        const live = byWorkflow.get(workflow);
+        return !live || (isOver(live.now) && live.now.state !== "waiting");
+      };
+      for (const one of open) {
+        if (!isFree(one.workflow)) continue;
+        const live = liveOf(one);
+        const last = byWorkflow.get(one.workflow);
+        if (last) drop(last);
+        byWorkflow.set(one.workflow, live);
+        change(live);
+      }
+      // Answered, and then RightPlace was closed before it came to its end.
+      for (const { record, yes, claim } of left) if (isFree(record.workflow) && (await claim()) && isFree(record.workflow) && !isClosed) goOn(liveOf(record), yes);
+    },
     get: (workflow) => byWorkflow.get(workflow)?.shown ?? null,
     subscribe(listener) {
       listeners.add(listener);
@@ -397,14 +527,10 @@ export function createRunner({ call, listen, timeoutMs = TIMEOUT_MS, draw = scre
     },
     start(workflow, script, leftOut = NOTHING_LEFT_OUT) {
       const before = byWorkflow.get(workflow);
-      if (isClosed || (before && !isOver(before.now))) return false;
+      if (isClosed || (before && (!isOver(before.now) || before.now.state === "waiting"))) return false;
       if (before) drop(before);
-      const now: Live["now"] = { id: `${page}-${++count}`, workflow, state: "starting", script: script.text, leftOut, startedAt: clock.now(), endedAt: null, result: null, problem: null };
-      const live: Live = { now, read: script, log: createLog(), program: null, isSent: false, isGuessed: false, isUnknown: false, isLate: false, shown: { ...now, lines: [], hidden: 0 } };
-      byWorkflow.set(workflow, live);
-      byId.set(now.id, live);
-      change(live);
-      void begin(live);
+      const now: Live["now"] = { id: `${page}-${++count}`, workflow, state: "starting", script: script.text, leftOut, startedAt: clock.now(), endedAt: null, result: null, problem: null, question: null };
+      go(freshOf(now, script, createLog(), randomHex(), []));
       return true;
     },
     stop(workflow) {
@@ -415,21 +541,33 @@ export function createRunner({ call, listen, timeoutMs = TIMEOUT_MS, draw = scre
       const live = byWorkflow.get(workflow);
       if (!live) return;
       if (!isOver(live.now)) {
-        if (live.isSent) cancel(live.now.id);
+        if (live.isSent) cancel(live.leg);
         live.now.state = "stopped";
       }
-      byWorkflow.delete(workflow);
-      drop(live);
-      for (const listener of [...listeners]) listener();
+      if (live.isKept) void keeper?.drop(live.now.id).catch(() => undefined);
+      forgetLive(workflow, live);
     },
     close() {
       if (isClosed) return;
-      for (const live of byId.values()) stopLive(live);
       isClosed = true;
+      for (const live of byId.values()) stopLive(live);
       void listening?.then((unlisten) => unlisten(), () => undefined);
       listeners.clear();
     },
   };
 }
+
+const randomHex = (): string => Array.from(crypto.getRandomValues(new Uint8Array(8)), (byte) => byte.toString(16).padStart(2, "0")).join("");
+
+/** So much of the log is kept with a run that waits. */
+const KEPT_LINES = 500;
+const KEPT_TEXT = 100_000;
+const recordOf = ({ now, seed, past, open, log }: Live): Waiting => {
+  const all = log.lines();
+  let from = all.length;
+  for (let length = 0; from > 0 && all.length - from < KEPT_LINES && (length += all[from - 1].text.length) <= KEPT_TEXT; ) from--;
+  const { id, workflow, script, leftOut, startedAt } = now;
+  return { id, workflow, script, leftOut, startedAt, seed, past, open: open!, question: now.question!, lines: all.slice(from), hidden: log.hidden() + from };
+};
 
 const pictureOf = ({ now, log }: Live): Run => ({ ...now, lines: log.lines(), hidden: log.hidden() });

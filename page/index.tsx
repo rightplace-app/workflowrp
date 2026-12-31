@@ -12,5 +12,5 @@ export const { mount } = defineApplet({
   events: [],
   resourceTypes: ["rightplace.workflow.collection"],
   render: ({ ctx, tabPath }) =>
-    tabPath === "settings" || tabPath === "agent" || tabPath === "automate" ? null : createElement(App, { ctx }),
+    tabPath === "settings" || tabPath === "agent" || tabPath === "automate" ? null : createElement(App, { ctx, address: tabPath }),
 });

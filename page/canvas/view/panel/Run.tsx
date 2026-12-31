@@ -4,15 +4,16 @@
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { ReactNode } from "react";
+import { Button } from "@rightplace/ui";
 import { calmed } from "../../../lib/run/calm.ts";
 import type { RunDesk } from "../../../lib/run/desk.ts";
 import type { LogLine } from "../../../lib/run/log.ts";
 import { failedStep, hasChanged } from "../../../lib/run/marks.ts";
 import type { Result } from "../../../lib/run/result.ts";
 import { isOver } from "../../../lib/run/types.ts";
-import type { Run, RunState } from "../../../lib/run/types.ts";
+import type { Question, Run, RunState } from "../../../lib/run/types.ts";
 import {
-  CHANGED, CUT_LINE, CUT_RESULT, GO_TO_STEP, hiddenWords, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, resultWords, RUN, stateWords,
+  APPROVE, CHANGED, CUT_LINE, CUT_RESULT, GO_TO_STEP, hiddenWords, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, REFUSE, resultWords, RUN, stateWords, WHAT_FOLLOWS,
 } from "../../../lib/run/words.ts";
 import { inPart, numbersOf } from "../../model/names.ts";
 import type { Script } from "../../model/types.ts";
@@ -29,7 +30,7 @@ import { escapeToCanvas, useKeptFocus } from "./kept-focus.ts";
 import { Section } from "./Section.tsx";
 import "../panel.css";
 
-const SIGNS: Record<RunState, string> = { starting: "Play", running: "Play", stopping: "Play", done: "Check", failed: "CircleX", refused: "CircleX", stopped: "Square" };
+const SIGNS: Record<RunState, string> = { starting: "Play", running: "Play", stopping: "Play", waiting: "UserCheck", done: "Check", failed: "CircleX", refused: "CircleX", stopped: "Square" };
 
 export interface RunPanelProps {
   editor: CanvasEditor;
@@ -73,6 +74,7 @@ export function RunPanel({ editor, desk, onStep, onLine, onClose }: RunPanelProp
         <button type="button" className="wf-head__button" title="Close the run" aria-label="Close the run" onClick={onClose}><Icon name="X" /></button>
       </div>
       <div className="wf-panel__body wf-panel__body--run">
+        {run.question && <Asked question={run.question} onAnswer={desk.answer} />}
         {isBad && <Wrong run={run} script={script} part={part} isOwn={desk.isOwn(run)} onStep={onStep} onLine={onLine} />}
         {about.length > 0 && <Section>{about.map((text) => <div key={text} className="wf-run-said">{text}</div>)}</Section>}
         {run.result && <LastValue key={run.id} result={run.result} />}
@@ -102,6 +104,20 @@ export function Wrong({ run, script, part, isOwn, onStep, onLine, more }: { run:
             : isSame && line > 0 && onLine && <button type="button" className="wf-link" onClick={() => onLine(line)}>{OPEN_CODE}</button>)}
         </div>
       )}
+    </Section>
+  );
+}
+
+/** What a step asks the person. The run waits for the button. */
+export function Asked({ question: { text, detail }, onAnswer }: { question: Question; onAnswer(yes: boolean): void }) {
+  return (
+    <Section>
+      <div className="wf-run-ask"><b>{text}</b>{detail && <div>{detail}</div>}</div>
+      <div className="wf-run-ask__buttons">
+        <Button onClick={() => onAnswer(true)}>{APPROVE}</Button>
+        <Button variant="outline" onClick={() => onAnswer(false)}>{REFUSE}</Button>
+      </div>
+      <div className="wf-run-said">{WHAT_FOLLOWS}</div>
     </Section>
   );
 }

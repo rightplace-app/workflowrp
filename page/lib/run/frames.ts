@@ -19,7 +19,7 @@ const LINE_MAX = 16 * 1024 * 1024 + 1024;
 export type Frame =
   | { t: "log"; run: string; text: string }
   /** The script wants something that the language does not do itself, and waits for an answer. */
-  | { t: "call"; run: string; call: number; name: string }
+  | { t: "call"; run: string; call: number; name: string; args: unknown[]; /** Names the call when the run is continued. A program before 0.2.0 has none: its runs can not be. */ mark: string | null; clock: number[] }
   | { t: "done"; run: string; result: Result }
   | { t: "done"; run: string; error: RunError }
   /** A line of ours that was not carried out. */
@@ -80,7 +80,7 @@ export function readFrame(line: string, mine: (run: string) => boolean): Frame |
   if (frame.t === "error") return { t: "error", code: String(frame.code), run };
   if (run === null || !mine(run)) return null;
   if (frame.t === "log" && typeof frame.text === "string") return { t: "log", run, text: frame.text };
-  if (frame.t === "call" && Number.isInteger(frame.call)) return { t: "call", run, call: frame.call as number, name: String(frame.name) };
+  if (frame.t === "call" && Number.isInteger(frame.call)) return { t: "call", run, call: frame.call as number, name: String(frame.name), args: Array.isArray(frame.args) ? frame.args : [], mark: typeof frame.mark === "string" ? frame.mark : null, clock: Array.isArray(frame.clock) ? frame.clock.map(number) : [] };
   if (frame.t !== "done") return null;
   if (!isRecord(frame.err)) return { t: "done", run, result: resultOf(line, frame.ok, String(frame.type)) };
   const { code, message, line: at, column } = frame.err;
@@ -99,4 +99,22 @@ export const lineOf = (frame: Record<string, unknown>): string => `${JSON.string
  * The line that starts a run. A half character, which an editor can leave behind when an emoji is cut in
  * two, would make the program refuse the line without saying for which run.
  */
-export const runLine = (run: string, script: string, timeoutMs: number): string => lineOf({ t: "run", run, script: script.replace(/\p{Surrogate}/gu, "\uFFFD"), timeoutMs });
+export const runLine = (run: string, script: string, timeoutMs: number, seed: string, past = 0): string =>
+  lineOf({ t: "run", run, script: script.replace(/\p{Surrogate}/gu, "\uFFFD"), timeoutMs, seed, ...(past > 0 ? { past } : {}) });
+
+/** A call that was answered, as the program takes it back (PROTOCOL.md, section 15). */
+export type PastCall = { mark: string; clock: number[] } & ({ ok: unknown } | { err: { code: string; message: string } });
+
+/** The lines that go before the one of a run that is continued: its answered calls, as many in each as fit. */
+export function pastLines(run: string, past: readonly PastCall[]): string[] {
+  const lines: string[] = [];
+  let calls: PastCall[] = [];
+  for (const call of past) {
+    if (calls.length > 0 && bytesOf(lineOf({ t: "past", run, calls: [...calls, call] })) > TEXT_MAX_BYTES) {
+      lines.push(lineOf({ t: "past", run, calls }));
+      calls = [];
+    }
+    calls.push(call);
+  }
+  return calls.length === 0 ? lines : [...lines, lineOf({ t: "past", run, calls })];
+}

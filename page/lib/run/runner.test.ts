@@ -38,7 +38,8 @@ function world() {
     sendToRunner: ({ text }) => {
       assert.ok(new TextEncoder().encode(text as string).length <= TEXT_MAX_BYTES && (text as string).endsWith("\n"));
       for (const line of (text as string).split("\n").slice(0, -1)) {
-        const frame = JSON.parse(line) as (typeof sent)[number];
+        const { seed, ...frame } = JSON.parse(line) as (typeof sent)[number] & { seed?: string };
+        if (frame.t === "run") assert.match(seed!, /^[0-9a-f]{16}$/);
         const isQuestion = frame.t === "cancel" && frame.run.includes("-none-");
         if (!isQuestion) sent.push(frame);
         // The program knows no run with this name, and says so at once.

@@ -10,6 +10,8 @@ export interface RunDesk {
   /** False while it still runs. */
   start(script: Script, leftOut: LeftOut): boolean;
   stop(): void;
+  /** The person's answer to the question it waits with. */
+  answer(yes: boolean): void;
   /**
    * Whether this run began in this very editor. Only then a step has the id it had when it ran: a workflow
    * that was left and opened again is read anew, and "s5" may be another step.
@@ -30,6 +32,7 @@ export function deskOf(runner: Runner, workflow: string): RunDesk {
       return true;
     },
     stop: () => runner.stop(workflow),
+    answer: (yes) => void runner.answer(workflow, yes),
     isOwn: (run) => own.has(run.id),
   };
 }

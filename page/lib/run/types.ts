@@ -3,8 +3,11 @@ import type { RunError } from "./frames.ts";
 import type { LogLine } from "./log.ts";
 import type { Result } from "./result.ts";
 
-/** `refused`: it did not begin, so no step of it ran. `failed`: it began, and ended with an error. */
-export type RunState = "starting" | "running" | "stopping" | "done" | "failed" | "stopped" | "refused";
+/** `waiting`: it stopped at a question to a person and goes on with the answer. Meanwhile the program knows nothing of it. `refused`: it did not begin, so no step of it ran. `failed`: it began, and ended with an error. */
+export type RunState = "starting" | "running" | "stopping" | "waiting" | "done" | "failed" | "stopped" | "refused";
+
+/** What a step asks a person before it goes on. */
+export interface Question { text: string; detail: string; askedAt: number }
 
 /**
  * Why a run did not begin or did not end well. `code` is one of the program (PROTOCOL.md, section 9), or:
@@ -40,8 +43,11 @@ export interface Run {
   hidden: number;
   result: Result | null;
   problem: Problem | null;
+  /** While it waits. */
+  question?: Question | null;
 }
 
+/** The program has nothing to do with it any more. One that waits is over in this sense, too. */
 export const isOver = (run: Pick<Run, "state">): boolean => run.state !== "starting" && run.state !== "running" && run.state !== "stopping";
 
 /** How the page of an Applet gets the refusal of a method: as an Error, or as RightPlace's own record of it. */

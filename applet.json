@@ -40,8 +40,27 @@
     "places:write",
     "context_ids:create",
     "clipboard:write",
-    "sidecars:run"
+    "sidecars:run",
+    "resourceDb:read",
+    "resourceDb:write",
+    "notifications:send"
   ],
+  "sync": {
+    "databases": [
+      {
+        "id": "runs",
+        "engine": "sqlite",
+        "scope": "resource",
+        "filename": "runs.db",
+        "schemaEpoch": 1,
+        "deviceOnly": true,
+        "tables": {
+          "include": [],
+          "policies": {}
+        }
+      }
+    ]
+  },
   "features": [
     "keep-alive"
   ],

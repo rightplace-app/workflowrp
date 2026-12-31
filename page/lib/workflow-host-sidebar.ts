@@ -3,11 +3,14 @@
 // Pure builder: the page owns the state, RightPlace draws the rows.
 import type { SidebarItem, SidebarModel } from "@rightplace/applet-sdk/v2";
 import type { WorkflowRow } from "../api.js";
+import { APPROVALS } from "./run/words.ts";
 import { workflowContext, type Place } from "./copy-context.js";
 import type { Part } from "./workflow-parts.js";
 
 export const LIST_BLOCK = "workflows";
 export const NEW_WORKFLOW = "newWorkflow";
+export const APPROVALS_BLOCK = "approvals";
+export const APPROVALS_ROW = "approvals";
 const LOADING_ROWS = 4;
 
 export interface SidebarInput {
@@ -24,6 +27,8 @@ export interface SidebarInput {
   unsaved: ReadonlySet<string>;
   expanded: ReadonlySet<string>;
   place: Place;
+  /** How many runs wait for the person, and whether their list is shown. */
+  approvals: { count: number; isOpen: boolean };
   /** `capabilities.sidebarFeatures` of the host. */
   features: readonly string[];
 }
@@ -51,7 +56,7 @@ const signOf = (id: string, broken: ReadonlySet<string>, unsaved: ReadonlySet<st
 
 const PART_ICONS: Record<Part["kind"], string> = { main: "House", function: "SquareFunction", event: "Zap" };
 
-export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, parts, broken, unsaved, expanded, place, features }: SidebarInput): SidebarModel {
+export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, parts, broken, unsaved, expanded, place, approvals, features }: SidebarInput): SidebarModel {
   const toolbar: SidebarModel["toolbar"] = { items: [{ type: "button", id: NEW_WORKFLOW, icon: "Plus", label: "New workflow" }] };
   if (!rows) {
     if (failed) return { toolbar, body: [{ type: "empty", id: "failed", text: "The workflows could not be read." }] };
@@ -68,11 +73,18 @@ export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, part
   return {
     toolbar,
     body: [
+      // Only when something waits, or when one looks at it while the last one is answered.
+      ...(approvals.count > 0 || approvals.isOpen ? [{
+        type: "list" as const,
+        id: APPROVALS_BLOCK,
+        selected: approvals.isOpen ? [APPROVALS_ROW] : [],
+        items: [{ id: APPROVALS_ROW, label: APPROVALS, icon: "UserCheck", ...(approvals.count > 0 ? { badges: [{ text: String(approvals.count), tone: "amber" as const, title: "Waiting for your approval" }] } : {}) }],
+      }] : []),
       {
         type: "tree",
         id: LIST_BLOCK,
         multiSelect: false,
-        selected: openId ? [expanded.has(openId) && parts[openId] ? rowId(openId, openPart) : openId] : [],
+        selected: openId && !approvals.isOpen ? [expanded.has(openId) && parts[openId] ? rowId(openId, openPart) : openId] : [],
         expanded: rows.filter((row) => expanded.has(row.id)).map((row) => row.id),
         items: rows.map((row) => ({
           id: row.id,
