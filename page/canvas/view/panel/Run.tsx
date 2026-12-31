@@ -112,13 +112,15 @@ export function Wrong({ run, script, part, isOwn, onStep, onLine, more }: { run:
 const LOOK_FIRST_MS = 700;
 
 /** What a step asks the person. The run waits for the button. Give it a `key` of its own for each question. */
-export function Asked({ question: { text, detail, askedAt }, onAnswer }: { question: Question; onAnswer(yes: boolean, askedAt: number): Promise<boolean> }) {
+export function Asked({ question: { text, detail, askedAt }, around = "", onAnswer }: { question: Question; /** What stands around it. When that changes, another question may have moved under the pointer. */ around?: string; onAnswer(yes: boolean, askedAt: number): Promise<boolean> }) {
   // A press that was meant for the question before must not answer this one, and one press is enough.
   const [isReady, setReady] = useState(false);
-  useEffect(() => {
+  // Before it is drawn at its new place.
+  useLayoutEffect(() => {
+    setReady(false);
     const timer = setTimeout(() => setReady(true), LOOK_FIRST_MS);
     return () => clearTimeout(timer);
-  }, []);
+  }, [around]);
   const answer = (yes: boolean) => {
     setReady(false);
     // It is still here when it could not be saved.

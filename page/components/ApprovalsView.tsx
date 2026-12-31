@@ -14,6 +14,7 @@ export function ApprovalsView({ waiting, rows, resourceId, onAnswer, onOpen, onS
   onOpen(workflow: string): void;
   onStop(workflow: string): void;
 }) {
+  const around = waiting.map((run) => `${run.id} ${run.question!.askedAt}`).join();
   return (
     <section className="comp-workflow-approvals" aria-label={APPROVALS}>
       <h2 className="comp-workflow-approvals__title">{APPROVALS}</h2>
@@ -27,7 +28,7 @@ export function ApprovalsView({ waiting, rows, resourceId, onAnswer, onOpen, onS
               <span>{askedWords(run.question!.askedAt)}</span>
               <Button variant="ghost" className="comp-workflow-approvals__stop" onClick={() => onStop(run.workflow)}>{STOP}</Button>
             </div>
-            <Asked key={`${run.id} ${run.question!.askedAt}`} question={run.question!} onAnswer={(yes, askedAt) => onAnswer(run.workflow, { run: run.id, askedAt }, yes)} />
+            <Asked key={`${run.id} ${run.question!.askedAt}`} question={run.question!} around={around} onAnswer={(yes, askedAt) => onAnswer(run.workflow, { run: run.id, askedAt }, yes)} />
           </article>
         );
       })}
