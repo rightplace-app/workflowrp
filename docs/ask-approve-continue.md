@@ -13,7 +13,9 @@ Status: design, 2026-12-30. The program part (section 3) is built and tested in 
 4. An agent step calls an agent of the Agents Applet, with the rights that agent already has. Before
    it sends or deletes something, a person is asked.
 
-Open: which model answers `ask` (section 5), and when 0.1.4 is released.
+5. For each `ask` the person chooses who answers: a model on this computer, an agent of the Agents Applet, or an
+   agent that is connected to RightPlace now (Connections). All three from the start. (Decision of 2026-12-30, Ryan Lee.)
+6. 0.1.4 is released after it was looked at in the app. (The same.)
 
 ## 2. What was found
 
@@ -35,6 +37,9 @@ the page keeps what happened so far, ends the run in the program, and waits with
 the script is started again with all answers so far. It takes the same way in milliseconds, says nothing on the way,
 and goes on at the point where it waited. Whether the app was closed in between makes no difference, so the way
 after a restart is the way that is used every time. Waiting costs no time limit and no place among the 64 runs.
+
+`mark` also covers the script, the seed and the variables, so an answer kept from another script fits no call.
+The texts of `ask` and `approve` run nothing: `$( )` stays text.
 
 Additions to `rp-script-host:1`. Without them everything is as before.
 
@@ -79,7 +84,10 @@ The answer is text. With `choices` the model is told to answer with one of them;
 none of them is asked once more, then `default` is used, and without a default the step fails with words that say so.
 A model that is missing or does not start: `default`, else the step fails.
 
-Which model is open. `ctx.sdk.models` (on this computer) can be built now. An agent's provider needs section 6 first.
+Who answers is written in the script, so that a copy asks the same one; how is not designed yet (`ask` has no place for it
+today, `think` has a model name). Of the three, only the local model can be reached now (`ctx.sdk.models`). To a connected
+agent there is `agentConnections.post`, which sends it a message; an Applet has no list of the connections to choose from
+(SDK `API.md`: "there is no list of the person's conversations"), and no way was found yet for its answer to come back.
 
 ## 6. Agent step
 
