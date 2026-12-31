@@ -181,6 +181,8 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
         controls={controls}
         run={run}
         program={methods.program}
+        panelWidth={view.panelWidth}
+        onPanelWidth={(panelWidth) => onViewChange({ panelWidth })}
         agents={{ choices, isOn: agentsAre !== null, onChange: (isOn) => setAgents(isOn ? "list" : null), list: <AgentsList key={agentsAre} ctx={ctx} methods={methods} agents={agents} isNarrow isConnecting={agentsAre === "connect"} /> }}
       />
       <WorkflowFooter ctx={ctx} editor={editor} name={shown.name} cursor={mode === "edit" ? null : cursor} failed={draft.state === "failed" && !draft.missing && !draft.conflict ? draft.error : null} run={run} onRetry={draft.again} onRun={() => controls.current?.showRun()} onSteps={showSteps} onLine={(line) => controls.current?.openInCode(line)} />

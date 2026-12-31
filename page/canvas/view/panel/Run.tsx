@@ -3,7 +3,7 @@
  * only what the program told, and all its words come from `words.ts`.
  */
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import type { ReactNode } from "react";
+import type { KeyboardEvent, ReactNode } from "react";
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@rightplace/ui";
 import { calmed } from "../../../lib/run/calm.ts";
 import type { RunDesk } from "../../../lib/run/desk.ts";
@@ -14,7 +14,7 @@ import type { Result } from "../../../lib/run/result.ts";
 import { isOver } from "../../../lib/run/types.ts";
 import type { Question, Run, RunState } from "../../../lib/run/types.ts";
 import {
-  APPROVE, ASK_OTHER, CHANGED, CUT_LINE, CUT_RESULT, GO_TO_STEP, hiddenWords, isToGet, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, reachedWords, REFUSE, resultWords, RUN, stateWords, WHAT_FOLLOWS,
+  APPROVE, ASK_OTHER, BESIDE, CHANGED, CUT_LINE, CUT_RESULT, FULL, GO_TO_STEP, hiddenWords, isToGet, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, reachedWords, REFUSE, resultWords, RUN, stateWords, WHAT_FOLLOWS,
 } from "../../../lib/run/words.ts";
 import { inPart, numbersOf } from "../../model/names.ts";
 import type { Script } from "../../model/types.ts";
@@ -42,6 +42,9 @@ export interface RunPanelProps {
   /** Shows a line of the script. */
   onLine(line: number): void;
   onClose(): void;
+  /** It fills the whole place of the editor. */
+  isFull: boolean;
+  onFull(isFull: boolean): void;
   /** The names of the agents that can be asked. */
   agents?: readonly string[];
   /** The way to the program when it is not on this computer. */
@@ -50,7 +53,7 @@ export interface RunPanelProps {
   onReady?(): void;
 }
 
-export function RunPanel({ editor, desk, onStep, onLine, onClose, agents = [], program, onReady }: RunPanelProps) {
+export function RunPanel({ editor, desk, onStep, onLine, onClose, isFull, onFull, agents = [], program, onReady }: RunPanelProps) {
   const from = performance.now();
   const calm = useMemo(() => calmed(desk), [desk]);
   const run = useSyncExternalStore(calm.subscribe, calm.get);
@@ -70,15 +73,22 @@ export function RunPanel({ editor, desk, onStep, onLine, onClose, agents = [], p
     return () => clearTimeout(timer);
   }, []);
   if (!run) return null;
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (!isFull || event.key !== "Escape" || event.defaultPrevented) return escapeToCanvas(event);
+    event.preventDefault();
+    event.stopPropagation();
+    onFull(false);
+  };
   const isBad = run.problem !== null;
   const about = [leftOutWords(run.leftOut), hasChanged(run, script) ? CHANGED : ""].filter(Boolean);
   return (
-    <aside ref={root} className="wf-panel" aria-label={RUN} tabIndex={-1} onKeyDown={escapeToCanvas} {...focus}>
+    <aside ref={root} className={isFull ? "wf-panel wf-panel--full" : "wf-panel"} aria-label={RUN} tabIndex={-1} onKeyDown={onKeyDown} {...focus}>
       <div className="wf-panel__head">
         <span className={isBad ? "wf-fail" : undefined}><Icon name={SIGNS[run.state]} size={16} /></span>
         <b className="wf-panel__title">{RUN}</b>
         <span className="wf-panel__space" />
         <span className="wf-panel__state">{stateWords(run, now)}</span>
+        <button type="button" className="wf-head__button" title={isFull ? BESIDE : FULL} aria-label={isFull ? BESIDE : FULL} onClick={() => onFull(!isFull)}><Icon name={isFull ? "Minimize2" : "Maximize2"} /></button>
         <button type="button" className="wf-head__button" title="Close the run" aria-label="Close the run" onClick={onClose}><Icon name="X" /></button>
       </div>
       <div className="wf-panel__body wf-panel__body--run">

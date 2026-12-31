@@ -34,6 +34,9 @@ at every start; its source and its packing are in `robinpath-project`, `apps/rob
 finds it missing: the panel of the run offers "Download", RightPlace asks in its own window, and the workflow runs when it
 is there (`page/lib/run/program.ts`). It has to be on RightPlace's list of the lane before Workflow is released there.
 
+The panel beside the steps can be pulled wider at its edge (`page/canvas/view/PanelEdge.tsx`); its width is kept. The run can
+also fill the whole place of the editor, and Escape brings it back.
+
 An example to try: `docs/examples/ask-then-approve.rp` asks an agent and shows its answer in an approval.
 
 | Where | What |

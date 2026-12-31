@@ -116,6 +116,7 @@ button.wf-panel__go:hover { background: var(--wf-hover); }
 .wf-run-said { color: var(--muted-foreground); }
 .wf-run-box { position: relative; min-height: 0; border: 1px solid var(--border); border-radius: 6px; background: var(--background); overflow: hidden; }
 .wf-run-value { max-height: 200px; padding: 6px 9px; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; -webkit-user-select: text; }
+.wf-panel--full .wf-run-value { max-height: 45vh; }
 .wf-run-note { margin-top: 6px; color: var(--muted-foreground); }
 .wf-panel__body--run > .wf-run-log { flex: 1 0 auto; display: flex; flex-direction: column; height: 180px; min-height: 180px; }
 .wf-run-log > .wf-run-box { flex: 0 1 auto; display: flex; flex-direction: column; }
