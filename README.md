@@ -71,6 +71,7 @@ This needs the program from version 0.2.0 on, which `sidecars/robinpath-workflow
 Before a release:
 
 - From 0.2.0 on a person allows new permissions (`resourceDb:*`, `notifications:send` and more), and switches the changed program on again.
+- 0.2.1 gave the program its name `robinpath-workflow` (before: `host`). A switch belongs to the name, so it is turned on once more.
 - `minHostVersion` has to name the first version of which every RightPlace can start such a program. 1.0.0-rc.21 is not
   that one, and 0.2.0 went out with it: those built before 2026-12-28 refuse the Applet with a technical message, or install it and Run does nothing.
 - A browser that is paired with RightPlace can not open an Applet that asks for a `sidecars:` permission. So whoever uses
