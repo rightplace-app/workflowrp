@@ -16,6 +16,8 @@ import type { ValueAt } from "../../state/types.ts";
 import { useEditor } from "../../state/use-editor.ts";
 import { heldAt } from "../../state/values.ts";
 import { Icon } from "../Icon.tsx";
+import { asText } from "../../model/edit-text.ts";
+import { AgentPicker, useAgentChoices } from "./AgentPicker.tsx";
 import { treeOf } from "./condition.ts";
 import { Condition } from "./Condition.tsx";
 import { Grip } from "./Grip.tsx";
@@ -66,6 +68,13 @@ function Single({ editor, ctx, step, field }: ValueFieldProps) {
   const label = <Label text={field.label} help={field.help} aside={asideOf(field)} />;
   const isEmpty = field.text.trim() === "";
   const warnings = isTyping ? null : problems.map(({ text }) => <Message key={text} kind="warn">{withEnd(text)}</Message>);
+
+  // What could not be saved, and what is no plain text, stays a field in which one can type.
+  const choices = useAgentChoices();
+  const chosen = isEmpty ? "" : field.slot?.expr.type === "text" ? field.slot.expr.value : null;
+  if (choices && step.kind === "ask" && field.key === "agent" && chosen !== null && !isWholeText(editor, at)) {
+    return <div className="wf-value-field">{label}<AgentPicker choices={choices} name={chosen} onChoose={(name) => editor.setValue(step.id, "agent", asText(name))} />{warnings}</div>;
+  }
 
   if (field.type === "name") return <div className="wf-value-field">{label}<MadeName editor={editor} ctx={ctx} at={at} label={field.label} empty={emptyWords(field)} />{warnings}</div>;
 

@@ -17,7 +17,9 @@ import { useWorkflowEditor } from "../lib/use-workflow-editor.js";
 import { savedWords } from "../lib/when.ts";
 import { rowFor, type Part } from "../lib/workflow-parts.js";
 import type { Agents } from "../lib/use-agents.js";
-import { AgentsList } from "./AgentsList.js";
+import type { AgentChoices } from "../canvas/view/values/AgentPicker.tsx";
+import { AgentFace, programName } from "./AgentFace.js";
+import { AgentsList, AgentState } from "./AgentsList.js";
 import { WorkflowFooter } from "./WorkflowFooter.js";
 
 export interface WorkflowEditorProps {
@@ -90,8 +92,17 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
     keep: (one, place) => views.change(setView(id, rowOfPart(editor, one.id), place)),
   }), [views, id, editor]);
 
-  const [isAgents, setAgents] = useState(false);
-  const names = useMemo(() => agents.agents.filter((agent) => agent.isAllowed).map((agent) => agent.name), [agents.agents]);
+  const [agentsAre, setAgents] = useState<"list" | "connect" | null>(null);
+  const choices = useMemo<AgentChoices>(() => ({
+    agents: agents.agents.filter((agent) => agent.isAllowed).map(({ connectionId, name, program, state }) => ({
+      name,
+      program: programName(program),
+      face: <AgentFace ctx={ctx} connectionId={connectionId} name={name} size={22} />,
+      state: <AgentState state={state} />,
+    })),
+    onConnect: () => setAgents("connect"),
+    onManage: () => setAgents("list"),
+  }), [ctx, agents.agents]);
   const controls = useRef<EditorControls>(null);
   const run = useMemo(() => deskOf(runner, id), [runner, id]);
   const [cursor, setCursor] = useState<CodeCursor | null>(null);
@@ -169,7 +180,7 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
         begin={{ onPaste: () => void paste(), others, onCopyFrom: (other) => void copyFrom(other) }}
         controls={controls}
         run={run}
-        agents={{ names, isOn: isAgents, onChange: setAgents, list: <AgentsList ctx={ctx} methods={methods} agents={agents} isNarrow /> }}
+        agents={{ choices, isOn: agentsAre !== null, onChange: (isOn) => setAgents(isOn ? "list" : null), list: <AgentsList key={agentsAre} ctx={ctx} methods={methods} agents={agents} isNarrow isConnecting={agentsAre === "connect"} /> }}
       />
       <WorkflowFooter ctx={ctx} editor={editor} name={shown.name} cursor={mode === "edit" ? null : cursor} failed={draft.state === "failed" && !draft.missing && !draft.conflict ? draft.error : null} run={run} onRetry={draft.again} onRun={() => controls.current?.showRun()} onSteps={showSteps} onLine={(line) => controls.current?.openInCode(line)} />
     </>

@@ -568,19 +568,21 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, timeo
       const live = byWorkflow.get(workflow);
       const isIt = () => !isClosed && live !== undefined && byWorkflow.get(workflow) === live && live.now.state === "waiting" && live.now.id === asked.run && live.now.question?.askedAt === asked.askedAt && live.now.question.to?.turn === asked.turn;
       if (!live || !isIt()) return false;
-      // Without this it would go on here, and be written as one that waits a moment later.
-      await live.saving;
-      if (!isIt()) return false;
+      // At once: RightPlace says who presses now, and a moment later that can be somebody else.
       if (!live.now.question!.to && confirmPerson) {
         try {
           await confirmPerson();
         } catch {
+          if (!isIt()) return false;
           live.log.add("warning", NOT_A_PERSON);
           change(live);
           return false;
         }
         if (!isIt()) return false;
       }
+      // Without this it would go on here, and be written as one that waits a moment later.
+      await live.saving;
+      if (!isIt()) return false;
       if (live.isKept) {
         let isOurs: boolean;
         try {

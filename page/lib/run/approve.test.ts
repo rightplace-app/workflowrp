@@ -401,3 +401,28 @@ test("an agent that presses the buttons of the page approves nothing", real, asy
   assert.equal(linesOf(page).at(-1), "went");
   app.quit();
 });
+
+test("who pressed is asked at the press, not when the question is written at last", real, async () => {
+  const kept = disk();
+  const app = rightplace();
+  let isPerson = false;
+  let write = (): void => undefined;
+  const keeper = kept.keeper();
+  const { save } = keeper;
+  keeper.save = async (one) => {
+    await new Promise<void>((done) => (write = done));
+    await save(one);
+  };
+  const page = app.page(keeper, undefined, async () => {
+    if (!isPerson) throw new Error("PERSON_ONLY");
+  });
+  page.start("w", { text: 'approve "Go?"\n  log "went"\nendapprove' });
+  await until("it asks", () => stateOf(page) === "waiting");
+  const pressed = answer(page, true);
+  // The person is back before it is written.
+  isPerson = true;
+  write();
+  assert.equal(await pressed, false);
+  assert.equal(stateOf(page), "waiting");
+  app.quit();
+});

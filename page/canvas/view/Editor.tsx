@@ -28,6 +28,8 @@ import { createHits } from "./hits.ts";
 import type { Mode, Saving } from "./Header.tsx";
 import { Panel } from "./panel/Panel.tsx";
 import { Icon } from "./Icon.tsx";
+import { AgentChoicesContext } from "./values/AgentPicker.tsx";
+import type { AgentChoices } from "./values/AgentPicker.tsx";
 import { RunPanel, Wrong } from "./panel/Run.tsx";
 import { fits, roomIn } from "./room.ts";
 import { lockOf, ProblemNote, ProblemPanel } from "./Problem.tsx";
@@ -77,7 +79,7 @@ export interface EditorProps {
   /** The runs of this workflow. Left out, it can not run here. */
   run?: RunDesk;
   /** Who answers its questions: their names, and the list to manage them, which takes the place of the panel. */
-  agents?: { names: readonly string[]; list: ReactNode; isOn: boolean; onChange(isOn: boolean): void };
+  agents?: { choices: AgentChoices; list: ReactNode; isOn: boolean; onChange(isOn: boolean): void };
 }
 
 /** Alone they do nothing yet. */
@@ -303,6 +305,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
     && <Wrong run={theRun.failed} script={script} isOwn more={<button type="button" className="wf-link" onClick={theRun.show}>{SHOW_RUN}</button>} />;
 
   return (
+    <AgentChoicesContext.Provider value={agents?.choices ?? null}>
     <section ref={root} className="wf-editor" aria-label={name} onPointerDownCapture={onNext} onKeyDownCapture={onKeyDownFirst} onKeyDown={onKeyDown}>
       <Header
         name={name} onName={onName} part={partLabel(part)} saving={said} mode={mode} onMode={onMode}
@@ -339,7 +342,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
             </div>
             <div className="wf-panel__body">{agents.list}</div>
           </aside>
-        ) : run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} agents={agents?.names} />
+        ) : run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} agents={agents?.choices.agents.map((agent) => agent.name)} />
           : lock ? <ProblemPanel editor={editor} script={script} missing={missing} onOpenCode={openInCode} onClose={() => (setAside(lock.text), focusWork())} onCopyContext={copyWhole} />
           : <Panel editor={editor} ctx={ctx} onOpenCode={openInCode} above={failedHere} offers={offers} />)}
       </div>
@@ -347,6 +350,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
       {about.windows}
       {all.window}
     </section>
+    </AgentChoicesContext.Provider>
   );
 }
 

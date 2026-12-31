@@ -238,3 +238,16 @@ fn a_long_question_is_sent_short_and_read_whole() {
     agent(Some("c1"), "Kai");
     assert_eq!(get_question(&ctx(), json!({ "id": "q1" })).unwrap()["question"], json!(text));
 }
+
+#[test]
+fn a_test_that_nobody_answers_is_cleared() {
+    let world = with_kai();
+    put("test-1", "Kai");
+    put("q1", "Kai");
+    list_agents(&ctx(), json!({})).unwrap();
+    assert!(world.taken_back.borrow().is_empty());
+    TEST_NOW.with(|now| now.set(1_000_000));
+    list_agents(&ctx(), json!({})).unwrap();
+    // The question of a run waits as long as the run does.
+    assert_eq!(*world.taken_back.borrow(), [1]);
+}

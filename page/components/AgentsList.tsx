@@ -13,13 +13,13 @@ export const AgentState = ({ state }: { state: AgentRow["state"] }) => <span cla
 
 const LOOK_MS = 2_000;
 
-export interface AgentsListProps { ctx: AppletCtx; methods: Api; agents: Agents; /** Beside the editor there is less room. */ isNarrow?: boolean }
+export interface AgentsListProps { ctx: AppletCtx; methods: Api; agents: Agents; /** Beside the editor there is less room. */ isNarrow?: boolean; /** Begins with the window that connects one. */ isConnecting?: boolean }
 
 /** Who answers the questions of these workflows. The same list stands in the editor and on a page of its own. */
-export function AgentsList({ ctx, methods, agents, isNarrow = false }: AgentsListProps) {
+export function AgentsList({ ctx, methods, agents, isNarrow = false, isConnecting: isAsked = false }: AgentsListProps) {
   const toast = useToast();
   const confirm = useConfirm();
-  const [isConnecting, setConnecting] = useState(false);
+  const [isConnecting, setConnecting] = useState(isAsked);
   // An agent is about to appear, or goes away.
   const { again } = agents;
   useEffect(() => {
@@ -101,7 +101,8 @@ function Test({ methods, agent }: { methods: Api; agent: AgentRow }) {
     if (asked.current) void methods.dropQuestion(asked.current).catch(() => undefined);
     asked.current = null;
   };
-  useEffect(() => take, []);
+  // Whoever leaves the page still wants the answer: it stands among the last questions then. The backend clears what nobody answers.
+  useEffect(() => () => void (asked.current = null), []);
   const test = async () => {
     const id = `test-${crypto.randomUUID()}`;
     const from = Date.now();
@@ -120,7 +121,6 @@ function Test({ methods, agent }: { methods: Api; agent: AgentRow }) {
       }
     } catch (failed) {
       setSaid(messageOf(failed));
-    } finally {
       if (asked.current === id) take();
     }
   };

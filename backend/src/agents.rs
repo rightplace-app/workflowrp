@@ -22,6 +22,8 @@ const QUESTION_MAX_BYTES: usize = 40_000;
 /// Of a question, in the message itself. RightPlace takes 8 KiB at once.
 const SHOWN_CHARS: usize = 1_500;
 const AGENTS_MAX: usize = 50;
+/// A question of the button "Test" that nobody answered is cleared after so long.
+const TEST_MS: u64 = 10 * 60_000;
 /// Of those that were answered, for the list on the page.
 const KEPT_QUESTIONS: u64 = 50;
 
@@ -139,6 +141,10 @@ fn state(status: &Value) -> &'static str {
 pub fn list_agents(ctx: &Ctx, _params: Value) -> R {
     page_only()?;
     open(ctx)?;
+    for row in query(ctx, "SELECT id, connection, seq FROM question WHERE id LIKE 'test-%' AND answered_at IS NULL AND at < ?", json!([crate::now().saturating_sub(TEST_MS)]))? {
+        take_back(ctx, &row);
+        execute(ctx, "DELETE FROM question WHERE id = ? AND answered_at IS NULL", json!([row["id"]]))?;
+    }
     let rows = query(ctx, "SELECT connection, name, title, program, allowed, at FROM agent ORDER BY allowed DESC, at", json!([]))?;
     let ids: Vec<&str> = rows.iter().filter_map(|row| row["connection"].as_str()).collect();
     let status = if ids.is_empty() { Value::Null } else { ctx.op("agentConnections.status", json!({ "connectionIds": ids })).unwrap_or_default() };

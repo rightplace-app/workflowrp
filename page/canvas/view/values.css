@@ -240,3 +240,13 @@ button.wf-value-kind:hover { background: var(--wf-hover); color: var(--foregroun
 .wf-value-outside__buttons--end { justify-content: flex-end; }
 
 :is(.wf-value-link, .wf-value-button, .wf-value-x, .wf-value-add, .wf-value-grip, .wf-value-kind, .wf-value-dollar, .wf-value-pick, .wf-value-box--pick, .wf-value-row__count, .wf-value-places__go):focus-visible { outline: 2px solid var(--ring); outline-offset: 1px; }
+
+/* Who answers a question. */
+.wf-editor .wf-agent { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 4px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); text-align: left; }
+.wf-editor .wf-agent:hover { background: color-mix(in oklab, var(--foreground) 5%, var(--background)); }
+.wf-agent__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wf-agent__none { flex: none; color: var(--muted-foreground); }
+.wf-agent__menu.wf-menu { width: 350px; }
+.wf-agent__who { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere; }
+.wf-agent__who > b { font-weight: 600; }
+.wf-agent__who > span { color: var(--muted-foreground); }
