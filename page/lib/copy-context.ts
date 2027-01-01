@@ -93,9 +93,12 @@ const ERROR_BYTES = 15_000;
 const SECRET = /pass(?:word|wd|phrase)?|secret|token|credential|api_?key|private_?key|auth/i;
 /** What looks like a key in the words of a program. */
 const masked = (text: string): string => text
-  .replace(/(:\/\/[^\s/:@]+:)[^\s/@]+@/g, "$1…@")
+  .replace(/(:\/\/[^\s/:@]*:)[^\s/@]+@/g, "$1…@")
   .replace(/\b(Bearer|Basic)\s+[\w.~+/=-]{8,}/gi, "$1 …")
-  .replace(/\b((?:api[_-]?key|token|secret|password|passwd)["']?\s*[=:]\s*["']?)[^\s"'&]+/gi, "$1…");
+  // `access_token=…`, `"clientSecret": "…"`, `DB_PASSWORD: '…'`
+  .replace(/([\w-]{0,40}(?:api[_-]?key|access[_-]?key|private[_-]?key|token|secret|passw(?:or)?d|passphrase|credential)[\w-]{0,40}["']?\s*[=:]\s*)(?:"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^\s"'&,;]+)/gi, "$1…")
+  // Keys that are known by how they begin, and signed tokens.
+  .replace(/\b(?:sk-|sk_|rk_|pk_|ghp_|gho_|ghs_|github_pat_|xox[a-z]-|AKIA|AIza)[\w-]{8,}|\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, "…");
 const short = (text: string, most: number): string => (text.length > most ? `${beginningOf(text, most)}…` : text);
 /** What others have written, as one piece in quotes: no line of it can pass for a line of ours. */
 const quoted = (text: string, most: number): string => JSON.stringify(short(masked(text), most));
@@ -113,7 +116,7 @@ export function errorContext(place: Place, workflow: { id: string; name: string 
     ...(saved ? [`The saved run: ${quoted(saved, 120)}`] : []),
     `What the person reads: ${quoted([text, reason].filter(Boolean).join(". "), 600)}`,
     ...(message && message !== text ? [`What the program said (${code}): ${quoted(message, 500)}`] : []),
-    ...(spot?.code ? [`Where: line ${spot.line}${spot.step && `, step ${spot.step}`}, in the script as it ran: ${quoted(spot.code, 300)}`] : run.problem!.line > 0 ? [`Where: line ${run.problem!.line}`] : []),
+    ...(spot?.code ? [`Where: line ${spot.line}${spot.step && `, step ${quoted(spot.step, 120)}`}, in the script as it ran: ${quoted(spot.code, 300)}`] : run.problem!.line > 0 ? [`Where: line ${run.problem!.line}`] : []),
     ...(values.length > 0 ? ["It began with these values:", ...values] : []),
     ...(logged.length > 0 ? ["The end of its log:", ...logged] : []),
     "The script may have been changed since. Read it before you change it.",
