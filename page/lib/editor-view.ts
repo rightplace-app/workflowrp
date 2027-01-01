@@ -13,6 +13,8 @@ export interface EditorView {
   outcomeWidth?: number;
   /** The notes of a step are open in the panel. */
   notes?: boolean;
+  /** The headings that are folded in the window with all steps. */
+  foldedSteps?: readonly string[];
 }
 
 /** What the editor before this one wrote for the same choice. */
@@ -22,11 +24,11 @@ const MODES: readonly unknown[] = ["edit", "both", "code"];
 /** Reads what was kept, also by the editor before this one; its widths and styles mean nothing any more. */
 export function readView(stored: unknown): EditorView {
   if (typeof stored !== "object" || stored === null) return {};
-  const { mode, list, panel, panelWidth, listWidth, outcomeWidth, notes } = stored as Record<string, unknown>;
+  const { mode, list, panel, panelWidth, listWidth, outcomeWidth, notes, foldedSteps } = stored as Record<string, unknown>;
   const known = MODES.includes(mode) ? (mode as EditorView["mode"]) : typeof mode === "string" ? OLD_MODES[mode] : undefined;
   return {
     ...(known ? { mode: known } : {}), ...(typeof list === "boolean" ? { list } : {}), ...(typeof panel === "boolean" ? { panel } : {}), ...(isWidth(panelWidth, PANEL) ? { panelWidth } : {}), ...(isWidth(listWidth, LIST) ? { listWidth } : {}), ...(isWidth(outcomeWidth, OUTCOME) ? { outcomeWidth } : {}),
-    ...(typeof notes === "boolean" ? { notes } : {}),
+    ...(typeof notes === "boolean" ? { notes } : {}), ...(Array.isArray(foldedSteps) ? { foldedSteps: foldedSteps.filter((id): id is string => typeof id === "string") } : {}),
   };
 }
 

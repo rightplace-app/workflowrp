@@ -11,7 +11,7 @@ import type { CatalogStep } from "../model/catalog.ts";
 import { draftSentence } from "../model/sentence.ts";
 import type { Atom, Ctx } from "../model/sentence.ts";
 import type { CanvasEditor } from "../state/editor.ts";
-import { exampleOf, stepGroups, stepsIn, valuesOf } from "./all-steps.ts";
+import { exampleOf, groupAfter, headId, SECTIONS, stepGroups, stepsIn, valuesOf } from "./all-steps.ts";
 import { Piece, whereOf } from "./canvas/AddList.tsx";
 import { editorKeyOf } from "./canvas/keys.ts";
 import type { EditorKeyId } from "./canvas/keys.ts";
@@ -29,6 +29,9 @@ export interface AllStepsProps {
   onAdd(entry: string): void;
   /** ⌘↩ and ⌘. count here, too. True when it did something. */
   onKey(key: EditorKeyId): boolean;
+  /** The headings that are folded. */
+  folded: ReadonlySet<string>;
+  onFold(id: string): void;
   onClose(): void;
 }
 
@@ -36,7 +39,7 @@ const rowId = (at: number): string => `wf-all-${at}`;
 /** So many rows go by with one press of Page Down. */
 const JUMP = 10;
 
-export function AllSteps({ ctx, onAdd, onKey, onClose }: AllStepsProps) {
+export function AllSteps({ ctx, onAdd, onKey, folded, onFold, onClose }: AllStepsProps) {
   const groups = useMemo(() => stepGroups(ctx.catalog), [ctx.catalog]);
   const count = groups.reduce((sum, group) => sum + group.count, 0);
   const [typed, setTyped] = useState("");
@@ -47,7 +50,7 @@ export function AllSteps({ ctx, onAdd, onKey, onClose }: AllStepsProps) {
 
   const text = typed.trim();
   const hits = useMemo(() => (text === "" ? null : find(ctx.catalog, text)), [ctx.catalog, text]);
-  const rows = hits ?? stepsIn(groups[shown]);
+  const rows = hits ?? stepsIn(groups[shown], folded);
   const at = Math.min(marked, rows.length - 1);
   const now = rows[at];
 
@@ -87,7 +90,7 @@ export function AllSteps({ ctx, onAdd, onKey, onClose }: AllStepsProps) {
     else if (event.key === "Enter") {
       if (event.repeat) return event.preventDefault();
       isInGroups ? setInGroups(false) : add(now);
-    } else if (by !== undefined && isInGroups) show(Math.max(0, Math.min(groups.length - 1, shown + by)));
+    } else if (by !== undefined && isInGroups) show(groupAfter(groups, folded, shown, by) ?? shown);
     else if (by !== undefined && rows.length > 0) setMarked(Math.abs(by) === 1 ? (at + by + rows.length) % rows.length : Math.max(0, Math.min(rows.length - 1, at + by)));
     // In a text these two go through its letters.
     else if (event.key === "ArrowLeft" && typed === "") setInGroups(true);
@@ -116,6 +119,10 @@ export function AllSteps({ ctx, onAdd, onKey, onClose }: AllStepsProps) {
     );
   };
 
+  const title = (id: string, name: string): ReactNode => (
+    <button type="button" className="wf-all__title wf-all__fold" aria-expanded={!folded.has(id)} onClick={() => onFold(id)}><Icon name={folded.has(id) ? "ChevronRight" : "ChevronDown"} size={14} />{name}</button>
+  );
+
   return (
     <Modal open onClose={onClose} aria-label="All steps" className="wf-all" maxWidth="min(980px, 100vw - 32px)" height="min(700px, 100vh - 32px)" maxHeight="none">
       {/* The card for the new step stays open below, with what was typed in it. */}
@@ -131,17 +138,14 @@ export function AllSteps({ ctx, onAdd, onKey, onClose }: AllStepsProps) {
         <div className="wf-all__body" {...KEEP_FOCUS}>
           <div className="wf-all__side">
             <div ref={left} className="wf-all__scroll" role="listbox" aria-label="Groups">
-              <div className="wf-all__title" role="presentation">Basic steps</div>
-              {groups.map((group, index) => !group.isModule && groupRow(group, index))}
-              <div className="wf-all__title" role="presentation">Modules</div>
-              {groups.map((group, index) => group.isModule && groupRow(group, index))}
+              {SECTIONS.map(({ id, name, has }) => <div key={id} role="group" aria-label={name}>{title(id, name)}{!folded.has(id) && groups.map((group, index) => has(group) && groupRow(group, index))}</div>)}
             </div>
             <Thumb />
           </div>
           <div className="wf-all__middle">
             <div ref={list} className="wf-all__scroll" role="listbox" id="wf-all-steps" aria-label="Steps">
               {hits ? (hits.length > 0 ? hits.map(row) : <div className="wf-all__none">Nothing is called “{text}”.</div>)
-                : groups[shown].heads.map(({ name, steps }) => <div key={name} role="group" aria-label={name || groups[shown].name}>{name && <div className="wf-all__title" role="presentation">{name}</div>}{steps.map(row)}</div>)}
+                : groups[shown].heads.map(({ name, steps }) => <div key={name} role="group" aria-label={name || groups[shown].name}>{name && title(headId(groups[shown].name, name), name)}{!folded.has(headId(groups[shown].name, name)) && steps.map(row)}</div>)}
             </div>
             <Thumb />
           </div>
@@ -163,11 +167,21 @@ export interface AllStepsDesk {
   root: RefObject<HTMLElement | null>;
   canvas: RefObject<CanvasControls | null>;
   onKey(key: EditorKeyId): boolean;
+  /** The headings the person had folded the last time, and where they are kept. */
+  folded: readonly string[];
+  onFolded(folded: string[]): void;
 }
 
 /** The window for the editor: `open` shows it. When nothing was added, the keys go back to where they were. */
-export function useAllSteps({ editor, root, canvas, onKey }: AllStepsDesk): { open(): void; window: ReactNode } {
+export function useAllSteps({ editor, root, canvas, onKey, folded: before, onFolded }: AllStepsDesk): { open(): void; window: ReactNode } {
   const [isOpen, setOpen] = useState(false);
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set(before));
+  const fold = (id: string) => {
+    const next = new Set(folded);
+    if (!next.delete(id)) next.add(id);
+    setFolded(next);
+    onFolded([...next]);
+  };
   const home = useRef<Element | null>(null);
   const open = useCallback(() => {
     home.current = document.activeElement;
@@ -189,7 +203,7 @@ export function useAllSteps({ editor, root, canvas, onKey }: AllStepsDesk): { op
     }
     if (editor.get().adding) editor.pick(entry);
   };
-  return { open, window: isOpen && <AllSteps ctx={editor.ctx()} onAdd={add} onKey={onKey} onClose={close} /> };
+  return { open, window: isOpen && <AllSteps ctx={editor.ctx()} onAdd={add} onKey={onKey} folded={folded} onFold={fold} onClose={close} /> };
 }
 
 /** What is marked is always to be seen, and the first one with the heading above it. */

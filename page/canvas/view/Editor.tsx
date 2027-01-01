@@ -77,6 +77,8 @@ export interface EditorLeft {
   listWidth?: number;
   /** The notes of a step are open in the panel. */
   notes?: boolean;
+  /** The headings that are folded in the window with all steps. */
+  foldedSteps?: readonly string[];
   /** The run stands in the place of the panel, or in the whole editor. Whether there still is one is another matter. */
   run?: boolean;
   full?: boolean;
@@ -313,7 +315,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   });
 
   const all = useAllSteps({
-    editor, root, canvas: ofCanvas,
+    editor, root, canvas: ofCanvas, folded: left.foldedSteps ?? [], onFolded: (foldedSteps) => onLeft?.({ foldedSteps }),
     onKey: (key) => {
       if (key === "run" && run) startRun();
       else if (key === "stop" && run && isGoing(run.get())) run.stop();

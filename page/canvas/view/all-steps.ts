@@ -71,7 +71,26 @@ export function stepGroups({ steps }: Catalog): StepGroup[] {
   }));
 }
 
-export const stepsIn = (group: StepGroup): CatalogStep[] => group.heads.flatMap((head) => head.steps);
+/** The headings on the left, which fold with the groups below them. */
+export const SECTIONS: readonly { id: string; name: string; has(group: StepGroup): boolean }[] = [
+  { id: "basic", name: "Basic steps", has: (group) => !group.isModule },
+  { id: "modules", name: "Modules", has: (group) => group.isModule },
+];
+/** How a heading among the steps of a group is kept when it is folded. */
+export const headId = (group: string, head: string): string => `${group}/${head}`;
+
+/** The steps of a group, without those below a folded heading. */
+export const stepsIn = (group: StepGroup, folded: ReadonlySet<string> = new Set()): CatalogStep[] => group.heads.flatMap((head) => (folded.has(headId(group.name, head.name)) ? [] : head.steps));
+
+/** Where the arrows come from one group to another: folded ones are passed over. `null`: there is none that way. */
+export function groupAfter(groups: readonly StepGroup[], folded: ReadonlySet<string>, from: number, by: number): number | null {
+  const open = groups.flatMap((group, index) => (SECTIONS.some(({ id, has }) => has(group) && folded.has(id)) ? [] : [index]));
+  if (open.length === 0) return null;
+  const at = open.indexOf(from);
+  // From one that is folded away the nearest in that direction comes next.
+  if (at < 0) return (by > 0 ? open.find((index) => index > from) : open.findLast((index) => index < from)) ?? null;
+  return open[Math.max(0, Math.min(open.length - 1, at + by))];
+}
 
 /** The values of the example of a step, by their keys; `null` when it has none. */
 export function exampleOf(step: CatalogStep): Record<string, string> | null {

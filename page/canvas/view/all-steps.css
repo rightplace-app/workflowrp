@@ -20,6 +20,8 @@
 .wf-all__side, .wf-all__middle { position: relative; min-width: 0; min-height: 0; border-right: 1px solid var(--border); }
 .wf-all__scroll { position: relative; height: 100%; padding: 6px 0; overflow: hidden auto; overscroll-behavior: contain; scrollbar-width: none; }
 .wf-all__title { padding: 5px 12px 3px; color: var(--muted-foreground); }
+.wf-all__fold { display: flex; align-items: center; gap: 4px; width: 100%; padding-left: 7px; text-align: left; }
+.wf-all__fold:hover { color: var(--foreground); }
 .wf-all__group, .wf-all__row { display: flex; align-items: center; gap: 9px; margin: 0 5px; border-radius: 6px; white-space: nowrap; }
 .wf-all__group { height: 25px; padding: 0 8px; }
 .wf-all__row { height: 32px; padding: 0 8px; }
