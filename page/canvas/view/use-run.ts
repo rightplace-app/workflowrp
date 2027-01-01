@@ -13,7 +13,7 @@ const never = () => () => undefined;
  * One thing of the last run. A run changes with every line of its log, up to once for each picture of the
  * screen, so whatever does not show the log asks for something that stays the same meanwhile.
  */
-export function useRun<T>(desk: RunDesk | undefined, pick: (run: Run | null) => T): T {
+export function useRun<T>(desk: Pick<RunDesk, "get" | "subscribe"> | undefined, pick: (run: Run | null) => T): T {
   const read = () => pick(desk?.get() ?? null);
   return useSyncExternalStore(desk?.subscribe ?? never, read, read);
 }
@@ -21,12 +21,15 @@ export function useRun<T>(desk: RunDesk | undefined, pick: (run: Run | null) => 
 /** What a step takes so long for is worth going there. */
 export const LASTS_MS = 500;
 
+const idOf = (run: Run | null) => run?.id ?? null;
 const placeOfRun = (run: Run | null) => run?.at ?? null;
 /** Where the run is in this script; `null` when it does not run. Whoever asks is drawn again with each step. */
 export function useRunPlace(desk: RunDesk | undefined, script: Script): RunPlace | null {
   const at = useRun(desk, placeOfRun);
   const told = useRun(desk, stepOfRun);
-  return useMemo(() => (at && desk ? placeIn(desk.get(), script) : null), [at, told, script]);
+  // Not before the run itself is shown.
+  const isSeen = useRun(desk?.seen, idOf) === idOf(desk?.get() ?? null);
+  return useMemo(() => (at && desk && isSeen ? placeIn(desk.get(), script) : null), [at, told, script, isSeen]);
 }
 
 /** It works: nothing can be changed. One that waits for an answer may take days, and does not hold anybody up. */

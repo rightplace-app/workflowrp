@@ -11,10 +11,12 @@ import type { LogLine } from "../../../lib/run/log.ts";
 import { failedStep, hasChanged } from "../../../lib/run/marks.ts";
 import type { Ways } from "../../../lib/run/program.ts";
 import type { Result } from "../../../lib/run/result.ts";
+import { CopyContextIcon } from "../../../lib/CopyContextIcon.js";
+import { spotOf, type Spot } from "../../../lib/run/spot.ts";
 import { isOver } from "../../../lib/run/types.ts";
 import type { Question, Run, RunState } from "../../../lib/run/types.ts";
 import {
-  APPROVE, ASK_OTHER, BESIDE, CHANGED, CUT_LINE, CUT_RESULT, fromWords, FULL, GO_TO_STEP, hiddenWords, isToGet, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, reachedWords, REFUSE, resultWords, RUN, stateWords, WHAT_FOLLOWS,
+  APPROVE, ASK_OTHER, BESIDE, CHANGED, COPY_ERROR, CUT_LINE, CUT_RESULT, fromWords, FULL, GO_TO_STEP, hiddenWords, isToGet, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, reachedWords, REFUSE, resultWords, RUN, stateWords, WHAT_FOLLOWS,
 } from "../../../lib/run/words.ts";
 import { inPart, numbersOf } from "../../model/names.ts";
 import type { Script } from "../../model/types.ts";
@@ -45,6 +47,8 @@ export interface RunPanelProps {
   /** It fills the whole place of the editor. */
   isFull: boolean;
   onFull(isFull: boolean): void;
+  /** Hands the error to an agent. */
+  onCopyRun?(run: Run): void;
   /** The names of the agents that can be asked. */
   agents?: readonly string[];
   /** The way to the program when it is not on this computer. */
@@ -53,10 +57,12 @@ export interface RunPanelProps {
   onReady?(): void;
 }
 
-export function RunPanel({ editor, desk, onStep, onLine, onClose, isFull, onFull, agents = [], program, onReady }: RunPanelProps) {
+export function RunPanel({ editor, desk, onStep, onLine, onClose, isFull, onFull, agents = [], program, onReady, onCopyRun }: RunPanelProps) {
   const from = performance.now();
-  const calm = useMemo(() => calmed(desk), [desk]);
-  const run = useSyncExternalStore(calm.subscribe, calm.get);
+  const calm = useMemo(() => calmed(desk.seen), [desk]);
+  const seen = useSyncExternalStore(calm.subscribe, calm.get);
+  // Of the first one there is nothing else to see until then.
+  const run = seen ?? desk.get();
   // The log below is in the page by then.
   useLayoutEffect(() => calm.drawn(performance.now() - from));
   const script = useEditorValue(editor, (state) => state.script);
@@ -94,7 +100,7 @@ export function RunPanel({ editor, desk, onStep, onLine, onClose, isFull, onFull
       </div>
       <div className="wf-panel__body wf-panel__body--run">
         <RunBody run={run} desk={desk} agents={agents}>
-          {isBad && <Wrong run={run} script={script} part={part} isOwn={desk.isOwn(run)} onStep={onStep} onLine={onLine} get={program && onReady && isToGet(run.problem!) && <Get key={run.id} ways={program} isComing={run.problem!.code === "downloading"} endedAt={run.endedAt} onReady={onReady} />} />}
+          {isBad && <Wrong run={run} script={script} part={part} isOwn={desk.isOwn(run)} onStep={onStep} onLine={onLine} onCopy={onCopyRun && (() => onCopyRun(run))} get={program && onReady && isToGet(run.problem!) && <Get key={run.id} ways={program} isComing={run.problem!.code === "downloading"} endedAt={run.endedAt} onReady={onReady} />} />}
           {about.length > 0 && <Section>{about.map((text) => <div key={text} className="wf-run-said">{text}</div>)}</Section>}
         </RunBody>
       </div>
@@ -117,24 +123,32 @@ export function RunBody({ run, desk, agents = [], children }: { run: Run; /** Fo
 }
 
 /** What went wrong and where. In the panel of the step itself `more` stands in the place of all that leads there. */
-export function Wrong({ run, script, part, isOwn, onStep, onLine, get, more }: { run: Run; script: Script; /** The part that is shown. */ part?: string; isOwn: boolean; onStep?(id: string): void; onLine?(line: number): void; /** The button for it. */ get?: ReactNode; more?: ReactNode }) {
-  if (!run.problem) return null;
-  const { text, reason } = problemWords(run.problem);
-  const { line } = run.problem;
+export function Wrong({ run, script, part, isOwn, onStep, onLine, onSpot, onCopy, get, more }: { run: Run; script: Script; /** The part that is shown. */ part?: string; isOwn: boolean; onStep?(id: string): void; onLine?(line: number): void; /** Where the script is not open: opens it there. */ onSpot?(spot: Spot): void; /** Hands it to an agent. */ onCopy?(): void; /** The button for it. */ get?: ReactNode; more?: ReactNode }) {
+  const { problem } = run;
+  const spot = useMemo(() => (run.script ? spotOf(run.script, problem) : (run.spot ?? null)), [run.script, run.spot, problem]);
+  if (!problem) return null;
+  const { text, reason } = problemWords(problem);
+  const { line } = problem;
   const step = failedStep(run, script, isOwn);
   // The line is one of the script that ran. After a change it says nothing about the step, which has moved.
   const isSame = !hasChanged(run, script);
-  const where = more ? "" : [step === null ? "" : `step ${numbersOf(script).get(step)} ${inPart(script, step, part)}`.trim(), line > 0 && (isSame || step === null) ? `line ${line}` : ""].filter(Boolean).join(", ");
+  const go = onSpot && spot ? () => onSpot(spot) : step !== null && onStep ? () => onStep(step) : isSame && line > 0 && onLine ? () => onLine(line) : undefined;
+  const where = more ? "" : onSpot ? [spot?.step ? `step ${spot.step}` : "", line > 0 ? `line ${line}` : ""].filter(Boolean).join(", ") : [step === null ? "" : `step ${numbersOf(script).get(step)} ${inPart(script, step, part)}`.trim(), line > 0 && (isSame || step === null) ? `line ${line}` : ""].filter(Boolean).join(", ");
   return (
     <Section>
-      <div className="wf-run-what"><Fail /><b>{text}</b></div>
+      <div className="wf-run-what">
+        <Fail /><b>{text}</b>
+        {onCopy && <><span className="wf-panel__space" /><button type="button" className="wf-head__button" title={COPY_ERROR} aria-label={COPY_ERROR} onClick={onCopy}><CopyContextIcon size={16} /></button></>}
+      </div>
       {reason && <div className="wf-run-why">{reason}</div>}
       {get}
+      {spot && !more && spot.code !== "" && (
+        <button type="button" className="wf-run-line" disabled={!go} title={go && GO_TO_STEP} onClick={go}><span>{spot.line}</span><span>{spot.code}</span></button>
+      )}
       {(where || more) && (
         <div className="wf-run-where">
           {where && <span>{where[0].toUpperCase() + where.slice(1)}</span>}
-          {more || (step !== null && onStep ? <button type="button" className="wf-link" onClick={() => onStep(step)}>{GO_TO_STEP}</button>
-            : isSame && line > 0 && onLine && <button type="button" className="wf-link" onClick={() => onLine(line)}>{OPEN_CODE}</button>)}
+          {more || (go && <button type="button" className="wf-link" onClick={go}>{onSpot || (step !== null && onStep) ? GO_TO_STEP : OPEN_CODE}</button>)}
         </div>
       )}
     </Section>

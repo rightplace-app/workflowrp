@@ -1,6 +1,7 @@
 import { useId } from "react";
 import * as RightPlaceUI from "@rightplace/ui";
-import { Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rightplace/ui";
+import { Checkbox, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue, Textarea } from "@rightplace/ui";
+import type { Ask } from "../../canvas/model/asks.ts";
 import { Icon } from "../../canvas/view/Icon.tsx";
 import { KINDS, withKind, wrongWith, type RunValue, type TypedValue, type ValueKind } from "../../lib/saved-runs.ts";
 import { valueWords } from "../../lib/saved-runs.ts";
@@ -21,9 +22,41 @@ export function ResourcePicker({ resources, value, label, onValue }: { resources
   );
 }
 
-/** The field for a value of this kind. */
-export function ValueInput({ typed, resources, wrong, onText, onEnter }: { typed: TypedValue; resources: Resources; wrong: string; onText(text: string): void; onEnter?(): void }) {
-  const label = `$${typed.name}`;
+const DATES: Record<string, string> = { date: "date", datetime: "datetime-local" };
+const chosenIn = (text: string): unknown[] => {
+  try {
+    const list: unknown = JSON.parse(text);
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
+  }
+};
+
+/** The field for a value of this kind. `ask`: what the workflow says of it. */
+export function ValueInput({ typed, ask, resources, wrong, onText, onEnter }: { typed: TypedValue; ask?: Ask; resources: Resources; wrong: string; onText(text: string): void; onEnter?(): void }) {
+  const label = ask?.label ?? `$${typed.name}`;
+  // Left empty, the value counts that the script gives it itself.
+  const initial = ask && typed.kind !== "text" && typed.kind !== "other" && ask.initial !== undefined ? String(ask.initial) : "";
+  const placeholder = ask?.placeholder || initial || (typed.kind === "other" ? '["a", "b"]' : "");
+  if (ask?.kind === "multiselect" && ask.choices.length > 0) {
+    const chosen = chosenIn(typed.text);
+    return (
+      <div className="comp-workflow-run-choices" role="group" aria-label={label}>
+        {ask.choices.map((one) => (
+          <label key={one}><Checkbox checked={chosen.includes(one)} onCheckedChange={(isOn) => onText(JSON.stringify(ask.choices.filter((other) => (other === one ? isOn === true : chosen.includes(other)))))} />{one}</label>
+        ))}
+      </div>
+    );
+  }
+  if (ask && typed.kind === "text" && ask.choices.length > 0) {
+    return (
+      <Select value={typed.text} onValueChange={onText}>
+        <SelectTrigger aria-label={label} aria-invalid={wrong !== ""}><SelectValue placeholder="Choose" /></SelectTrigger>
+        <SelectContent>{ask.choices.filter((one) => one !== "").map((one) => <SelectItem key={one} value={one}>{one}</SelectItem>)}</SelectContent>
+      </Select>
+    );
+  }
+  if (ask?.kind === "multiline" || (ask && typed.kind === "other")) return <Textarea aria-label={label} aria-invalid={wrong !== ""} rows={4} value={typed.text} placeholder={placeholder} onChange={(event) => onText(event.target.value)} />;
   if (typed.kind === "resource") return <ResourcePicker resources={resources} value={typed.text} label={label} onValue={onText} />;
   if (typed.kind === "yesno") {
     return (
@@ -35,30 +68,51 @@ export function ValueInput({ typed, resources, wrong, onText, onEnter }: { typed
   }
   return (
     <Input
-      aria-label={label} aria-invalid={wrong !== ""} value={typed.text} placeholder={typed.kind === "other" ? '["a", "b"]' : ""} inputMode={typed.kind === "number" ? "decimal" : undefined}
+      aria-label={label} aria-invalid={wrong !== ""} value={typed.text} placeholder={placeholder} type={DATES[ask?.kind ?? ""]} inputMode={typed.kind === "number" ? "decimal" : undefined}
       onChange={(event) => onText(event.target.value)} onKeyDown={(event) => event.key === "Enter" && !event.nativeEvent.isComposing && onEnter?.()}
     />
+  );
+}
+
+/** One value the workflow asks for: under its own label, with what the script says of it. */
+export function AskField({ ask, typed, ...field }: { ask: Ask; typed: TypedValue; resources: Resources; wrong: string; onText(text: string): void; onEnter?(): void }) {
+  return (
+    <div className="comp-workflow-run-ask">
+      <div className="comp-workflow-run-ask__head">
+        <b title={`$${ask.name}`}>{ask.label}</b>
+        {typed.kind !== "yesno" && <span>{ask.isRequired ? "Required" : "Optional"}</span>}
+      </div>
+      <ValueInput typed={typed} ask={ask} {...field} />
+      {field.wrong && <span className="comp-workflow-run-value__wrong">{field.wrong}</span>}
+      {(ask.help || ask.kind === "credential") && <span className="comp-workflow-run-value__note">{ask.help || "Only its name. Never put a password here."}</span>}
+    </div>
   );
 }
 
 export interface ValueFieldsProps {
   values: readonly TypedValue[];
   onValues(values: TypedValue[]): void;
-  /** The names the workflow needs: they stay. */
+  /** What the workflow asks for. */
+  asks: readonly Ask[];
+  /** The names it reads besides, and nobody gives a value: they stay. */
   wanted: readonly string[];
   /** The names it sets itself. */
   own: ReadonlySet<string>;
   resources: Resources;
   /** Everything that is wrong is said, also of fields nobody was in yet. */
   isChecked: boolean;
+  onEnter?(): void;
 }
 
 /** The values of a saved run, with their names and kinds. */
-export function ValueFields({ values, onValues, wanted, own, resources, isChecked }: ValueFieldsProps) {
+export function ValueFields({ values, onValues, asks, wanted, own, resources, isChecked, onEnter }: ValueFieldsProps) {
   const change = (at: number, next: TypedValue) => onValues(values.map((one, index) => (index === at ? next : one)));
   return (
     <>
       {values.map((typed, at) => {
+        const setText = (text: string) => change(at, { ...typed, text });
+        const ask = values.findIndex((one) => one.name === typed.name) === at ? asks.find((one) => one.name === typed.name) : undefined;
+        if (ask) return <AskField key={`ask ${ask.name}`} ask={ask} typed={typed} resources={resources} wrong={isChecked || typed.text !== "" ? wrongWith(typed, values, ask) : ""} onText={setText} onEnter={onEnter} />;
         // The first with this name: another one that is being named like it keeps its field.
         const isWanted = wanted.includes(typed.name) && values.findIndex((one) => one.name === typed.name) === at;
         const wrong = isChecked || typed.text !== "" ? wrongWith(typed, values) : "";
@@ -75,9 +129,10 @@ export function ValueFields({ values, onValues, wanted, own, resources, isChecke
               </div>
             </div>
             <div className="comp-workflow-run-value__field">
-              <ValueInput typed={typed} resources={resources} wrong={wrong} onText={(text) => change(at, { ...typed, text })} />
+              <ValueInput typed={typed} resources={resources} wrong={wrong} onText={setText} onEnter={onEnter} />
               {wrong ? <span className="comp-workflow-run-value__wrong">{wrong}</span>
-                : own.has(typed.name) && <span className="comp-workflow-run-value__note">The workflow sets ${typed.name} itself, so this counts only until then.</span>}
+                : own.has(typed.name) ? <span className="comp-workflow-run-value__note">The workflow sets ${typed.name} itself, so this counts only until then.</span>
+                : !isWanted && typed.name !== "" && <span className="comp-workflow-run-value__note">The workflow does not ask for ${typed.name}.</span>}
             </div>
             {!isWanted && <button type="button" className="comp-workflow-run-button" title="Leave this value out" aria-label={`Leave $${typed.name} out`} onClick={() => onValues(values.filter((_, index) => index !== at))}><Icon name="X" /></button>}
           </div>

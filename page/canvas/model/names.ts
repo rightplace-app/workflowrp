@@ -12,7 +12,7 @@
  */
 import { childrenOf } from "./edit-condition.ts";
 import { callsOf } from "./edit-names.ts";
-import { countSteps, listsOf, placeOfStep, textOf, walk } from "./read.ts";
+import { countSteps, isAsks, listsOf, placeOfStep, stepsOf, textOf, walk } from "./read.ts";
 import { calledBy, heardBy, isRoom, isShut, thoughtOf } from "./scopes.ts";
 import { tokensOf } from "./tokens.ts";
 import type { Expr, List, NameRef, Part, Place, Script, Step } from "./types.ts";
@@ -139,7 +139,7 @@ export function missingText(names: readonly string[]): string {
   const own = names.filter((name) => !sent.includes(name));
   const said = own.length === 0 ? [] : [own.length === 1 ? `${own[0]} has no value here yet.` : `${own.slice(0, -1).join(", ")} and ${own[own.length - 1]} have no value here yet.`];
   // "$5" is nearly always money.
-  for (const name of sent) said.push(`${name} is the ${nth(Number(name.slice(1)))} value sent along, and here is none. To write it as letters, put a backslash before it: \\${name}.`);
+  for (const name of sent) said.push(`${name} is ${name === "$0" ? "a" : `the ${nth(Number(name.slice(1)))}`} value sent along, and here is none. To write it as letters, put a backslash before it: \\${name}.`);
   return said.join(" ");
 }
 
@@ -552,13 +552,24 @@ function endOf(list: List, shut: boolean): "" | "round" | "part" {
 /** The names a part begins with. */
 function startOf(flow: Flow, part: Part): Env {
   const own: Names = new Map();
+  // What the workflow asks for is there before its first step.
+  const give = (names: Names) => {
+    const [main] = flow.script.parts;
+    for (const { name: plain, span } of flow.script.asks) {
+      const name = `$${plain}`;
+      const card = stepsOf(main.list).find((step) => isAsks(step) && step.text.from <= span.from && span.to <= step.text.to);
+      names.set(name, valueOf({ id: card?.id ?? main.id, how: "input", name, step: null, part: main, at: main.lines.from }, true));
+    }
+  };
   if (part.kind === "on") {
     // Nobody knows when the event is sent, so any step of main may have been there before, or not.
     const [main] = flow.script.parts;
+    give(own);
     walk(main, (step) => {
       for (const { name, how } of madeBy(step)) put(own, name, valueOf(defOf(flow, main, step, name, how), false));
     });
   }
+  if (part.kind === "main") give(own);
   for (const name of inputsOf(flow.script, part)) own.set(name, valueOf({ id: part.id, how: "input", name, step: null, part, at: part.lines.from }, true));
   return { up: null, own };
 }

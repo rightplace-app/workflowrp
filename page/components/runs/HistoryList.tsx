@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Past, PastWhole } from "../../lib/run/history.ts";
+import type { Run } from "../../lib/run/types.ts";
 import { tookWords } from "../../lib/run/words.ts";
 import { valueWords } from "../../lib/saved-runs.ts";
 import { StateIcon, whenWords } from "./RunOutcome.js";
@@ -27,10 +28,14 @@ export function useWhole({ history }: Runs, id: string | null): PastWhole | null
     history.whole(id).then((whole) => isLive && setFound(whole), () => undefined);
     return () => void (isLive = false);
   }, [history, id]);
-  return found?.id === id ? found : null;
+  // Until it is read, the one before stays: an empty place would flash.
+  return id === null ? null : found;
 }
 
-export function HistoryList({ all, chosen, resources, isNarrow = false, onChoose }: { all: readonly Past[] | undefined; chosen: string | null; resources: Resources; isNarrow?: boolean; onChoose(id: string): void }) {
+/** `live`: the run that goes on, or that ended just now and is not read from the history yet. */
+export function HistoryList({ all: stored, live = null, chosen, resources, isNarrow = false, onChoose }: { all: readonly Past[] | undefined; live?: Run | null; chosen: string | null; resources: Resources; isNarrow?: boolean; onChoose(id: string): void }) {
+  const isNew = live !== null && live.state !== "refused" && stored !== undefined && !stored.some((past) => past.id === live.id);
+  const all = isNew ? [{ ...live, saved: "", values: live.values ?? [] }, ...stored] : stored;
   if (!all) return <div className="comp-workflow-skeleton__bar" aria-label="Loading" />;
   if (all.length === 0) return <p className="comp-workflow-run-form__none">It has not run on this computer yet.</p>;
   return (
@@ -43,7 +48,7 @@ export function HistoryList({ all, chosen, resources, isNarrow = false, onChoose
             {!isNarrow && <span className="comp-workflow-run-cut">{past.values.map((one) => valueWords(one, resources.nameOf)).join(", ")}</span>}
             <span className="comp-workflow-runs__space" />
             {!isNarrow && past.by === "widget" && <span className="comp-workflow-run-quiet">Widget</span>}
-            <span className="comp-workflow-run-quiet">{tookWords(past.endedAt! - past.startedAt)}</span>
+            <span className="comp-workflow-run-quiet">{past.endedAt === null ? "" : tookWords(past.endedAt - past.startedAt)}</span>
           </button>
         </li>
       ))}

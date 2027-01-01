@@ -2,6 +2,9 @@
 
 export const PANEL = { usual: 360, least: 280 };
 export const LIST = { usual: 260, least: 180 };
+/** What came of a saved run, beside its history. */
+export const OUTCOME = { usual: 420, least: 260 };
+export const HISTORY_LEAST = 240;
 /** Wider than any screen shows it: a kept number that is larger is no width. */
 export const MOST = 4_000;
 /** The canvas, or the code in its place, has at least this. */

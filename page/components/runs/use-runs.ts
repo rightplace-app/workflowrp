@@ -8,7 +8,7 @@ import { createHistory, type History, type Past } from "../../lib/run/history.ts
 import type { Runner } from "../../lib/run/runner.ts";
 import type { Run } from "../../lib/run/types.ts";
 import type { Resources } from "./use-resources.js";
-import { runKey, titled, type RunValue, type SavedRun } from "../../lib/saved-runs.ts";
+import { readyOf, runKey, titled, type RunValue, type SavedRun } from "../../lib/saved-runs.ts";
 
 /** Another window, an agent or another computer may have written since. */
 const LOOK_MS = 15_000;
@@ -84,11 +84,20 @@ export function newerOf(live: Run | null, last: Past | undefined): Pick<Run, "id
   return live && (isGoing(live) || !last || live.startedAt >= last.startedAt) ? live : (last ?? null);
 }
 
+/** The workflow asks for something that this run does not have. */
+export class ValuesWanted extends Error {
+  constructor(labels: readonly string[]) {
+    super(`The workflow asks for ${labels.length > 1 ? `${labels.slice(0, -1).join(", ")} and ` : ""}${labels[labels.length - 1]}. Fill that in first.`);
+  }
+}
+
 /** Runs it with the script as it is now. Without `values` with those that are saved now: a list can be older than the last change. */
 export async function startRun(methods: Api, runner: Runner, run: Pick<SavedRun, "id" | "workflow">, values: readonly RunValue[] | null, resources: Resources, by: "page" | "widget"): Promise<void> {
   const saved = values ? null : (await methods.runs()).find((one) => one.id === run.id);
   if (saved === undefined) throw new Error("This saved run was deleted.");
   const { workflow } = saved ?? run;
   const script = await readWorkflow(methods, workflow);
-  runner.start(runKey(workflow, run.id), script, undefined, { values: titled(values ?? saved!.values, (id) => (resources.all ? resources.nameOf(id) : null)), by });
+  const ready = readyOf(values ?? saved!.values, script.asks);
+  if (ready.wrong.length > 0) throw new ValuesWanted(ready.wrong.map((ask) => ask.label));
+  runner.start(runKey(workflow, run.id), script, undefined, { values: titled(ready.values, (id) => (resources.all ? resources.nameOf(id) : null)), by });
 }

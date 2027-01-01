@@ -13,7 +13,8 @@
 .comp-workflow-runs__scroll { flex: 1; min-height: 0; overflow-y: auto; }
 .comp-workflow-runs__two { flex: 1; min-height: 0; display: flex; }
 .comp-workflow-runs__left { flex: 1; min-width: 0; overflow-y: auto; padding: 14px 16px; }
-.comp-workflow-runs__right { flex: none; width: 42%; min-width: 280px; max-width: 520px; display: flex; flex-direction: column; border-left: 0.5px solid var(--border); }
+/* As wide as it was pulled, as long as the history keeps its room (panel-width.ts). */
+.comp-workflow-runs__right { flex: none; width: var(--wf-run-width); max-width: calc(100% - 240px); display: flex; flex-direction: column; border-left: 0.5px solid var(--border); }
 .comp-workflow-runs__title { margin: 18px 0 6px; font-size: inherit; font-weight: 600; }
 .comp-workflow-runs__again { margin-top: 10px; }
 .comp-workflow-run-cut { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -28,8 +29,7 @@
 .comp-workflow-run-form__values > b { font-weight: 600; }
 .comp-workflow-run-form__values > span, .comp-workflow-run-form__none { color: var(--muted-foreground); }
 .comp-workflow-run-form__none { margin: 6px 0; }
-.comp-workflow-run-form__add { display: inline-flex; align-items: center; gap: 6px; margin-top: 6px; padding: 5px 8px 5px 6px; border-radius: 6px; }
-.comp-workflow-run-form__add:hover { background: var(--wf-hover); }
+.comp-workflow-run-form__example { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; color: var(--foreground); font: inherit; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
 .comp-workflow-run-form__error { margin-top: 12px; color: var(--destructive); }
 
 .comp-workflow-run-value { display: flex; align-items: flex-start; gap: 10px; padding: 5px 0; }
@@ -41,8 +41,17 @@
 .comp-workflow-run-value__wrong { color: var(--destructive); }
 .comp-workflow-run-value__note { color: var(--muted-foreground); }
 /* RightPlace draws it as the title of a page. Among the values it is a field like the others. */
-:is(.comp-workflow-run-value__field, .comp-workflow-run-widget__field) .comp-workflow-run-resource { width: 100%; max-width: none; height: 36px; justify-content: space-between; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: transparent; font-weight: 400; }
-:is(.comp-workflow-run-value__field, .comp-workflow-run-widget__field) .comp-workflow-run-resource:hover { background: var(--wf-hover); }
+:is(.comp-workflow-run-value__field, .comp-workflow-run-widget__field, .comp-workflow-run-ask) .comp-workflow-run-resource { width: 100%; max-width: none; height: 36px; justify-content: space-between; padding: 0 12px; border: 1px solid var(--border); border-radius: 8px; background: transparent; font-weight: 400; }
+:is(.comp-workflow-run-value__field, .comp-workflow-run-widget__field, .comp-workflow-run-ask) .comp-workflow-run-resource:hover { background: var(--wf-hover); }
+
+.comp-workflow-run-ask { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.comp-workflow-run-ask + .comp-workflow-run-ask, .comp-workflow-run-ask + .comp-workflow-run-value { margin-top: 14px; }
+.comp-workflow-run-ask__head { display: flex; align-items: baseline; gap: 8px; }
+.comp-workflow-run-ask__head > b { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.comp-workflow-run-ask__head > span { flex: none; color: var(--muted-foreground); }
+.comp-workflow-run-choices { display: flex; flex-wrap: wrap; gap: 6px 16px; }
+.comp-workflow-run-choices > label { display: inline-flex; align-items: center; gap: 7px; min-height: 26px; }
+.comp-workflow-run-widget__fields > .comp-workflow-run-ask + .comp-workflow-run-ask { margin-top: 2px; }
 
 .comp-workflow-run-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; padding: 0; list-style: none; }
 .comp-workflow-run-chips > li { display: flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 9px 3px 4px; border: 1px solid var(--border); border-radius: 6px; }

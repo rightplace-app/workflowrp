@@ -7,6 +7,8 @@
  * is still there afterwards, letter for letter.
  */
 
+import type { Ask } from "./asks.ts";
+
 /** A range of the script, in string positions; `to` is not part of it. */
 export interface Span { from: number; to: number }
 
@@ -99,7 +101,8 @@ export interface Step {
    * set: `set`, `assign` (`$x = 5`), `default`, `const`, `var` · call: `command`, `brackets` ·
    * emit: `emit`, `trigger` · if: `block`, `inline` (`if … then …`), `iftrue`, `iffalse` ·
    * repeat: `with` (`repeat 3 with … endwith`), `endrepeat` (many write it, but the language does not
-   * know it; `mendRepeat` in `edit-blocks.ts` writes it the right way) · try: `do`, `head`, `catch`.
+   * know it; `mendRepeat` in `edit-blocks.ts` writes it the right way) · try: `do`, `head`, `catch` ·
+   * code: `asks` (only `@type` lines, which belong to the workflow and to no step).
    */
   form: string;
   slots: Slot[];
@@ -188,6 +191,8 @@ export interface Script {
   eol: "\n" | "\r\n";
   /** One step of indentation, as this script uses it. */
   unit: string;
+  /** What main asks for before it runs, by its `@type` lines; of a name that is there twice the first. */
+  asks: readonly Ask[];
 }
 
 /* ------------------------------------------------------------------- edits */

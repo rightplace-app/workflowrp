@@ -46,6 +46,9 @@ import { Told } from "./Told.tsx";
 import { useGoAbout } from "./use-go-about.tsx";
 import { partLabel } from "./trail.ts";
 import type { CanvasControls } from "./use-go-about.tsx";
+import type { Ask } from "../model/asks.ts";
+import type { Run } from "../../lib/run/types.ts";
+import type { RunValue } from "../../lib/saved-runs.ts";
 import { useRunView } from "./use-run-view.ts";
 import "./values.css";
 import "./editor.css";
@@ -65,6 +68,8 @@ export interface EditorControls {
   openInCode(line: number): void;
   /** Shows the last run in the place of the panel. */
   showRun(): void;
+  /** Shows this step, also when it stands in a function. */
+  goToStep(id: string): void;
 }
 
 export interface EditorLeft {
@@ -100,6 +105,10 @@ export interface EditorProps {
   /** How the person left the editor, and what of it changes. */
   left?: EditorLeft;
   onLeft?(change: EditorLeft): void;
+  /** Hands the error of a run to an agent. */
+  onCopyRun?(run: Run): void;
+  /** The workflow asks for values before it runs. `begin` runs it with them. */
+  onAsk?(asks: readonly Ask[], begin: (values: readonly RunValue[]) => void): void;
   /** Who answers its questions: their names, and the list to manage them, which takes the place of the panel. */
   agents?: { choices: AgentChoices; list: ReactNode; isOn: boolean; onChange(isOn: boolean): void };
 }
@@ -107,7 +116,7 @@ export interface EditorProps {
 /** Alone they do nothing yet. */
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
 
-export function Editor({ editor, name, onName, saving, mode, onMode, places, onCopyContext, onCursor, begin, controls, run, program, left = {}, onLeft, agents }: EditorProps) {
+export function Editor({ editor, name, onName, saving, mode, onMode, places, onCopyContext, onCursor, begin, controls, run, program, left = {}, onLeft, agents, onAsk, onCopyRun }: EditorProps) {
   const script = useEditorValue(editor, (state) => state.script);
   const partId = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
@@ -204,7 +213,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
     if (mode === "edit") onMode("code");
   }, [mode, onMode]);
   const there = useCallback(() => setGoTo(null), []);
-  useImperativeHandle(controls, () => ({ openInCode, showRun: theRun.show }), [openInCode, theRun.show]);
+  useImperativeHandle(controls, () => ({ openInCode, showRun: theRun.show, goToStep: (id) => latest.current.goToStep(id) }), [openInCode, theRun.show]);
   const onView = useCallback((place: CanvasPlace) => places.keep(part, place), [places, part]);
 
   const [canvas, setCanvas] = useState<HTMLElement | null>(null);
@@ -236,8 +245,13 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
     const state = editor.get();
     // A value that was taken just now may have given the step another name.
     const at = from === undefined || findStep(state.script, from) ? from : (state.chosen[0] ?? from);
-    if (!isGoing(run.get())) run.start(state.script, leftOutOf(state), at);
-    theRun.show();
+    const begin = (values?: readonly RunValue[]) => {
+      if (!isGoing(run.get())) run.start(state.script, leftOutOf(state), at, values);
+      theRun.show();
+    };
+    // In the middle it goes on with what the last run was given.
+    if (at === undefined && onAsk && state.script.asks.length > 0 && !isGoing(run.get())) return onAsk(state.script.asks, begin);
+    begin();
     // A field that was closed for it may have had the cursor, and a press on the button gives it to nobody. ⌘. is only heard in here.
     setTimeout(() => {
       const { activeElement, body } = document;
@@ -301,8 +315,8 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
     },
   });
   // The canvas is not drawn again because these are made anew.
-  const latest = useRef({ showList, onCopyContext, listUses: about.listUses, whyNotFrom, startFrom });
-  latest.current = { showList, onCopyContext, listUses: about.listUses, whyNotFrom, startFrom };
+  const latest = useRef({ showList, onCopyContext, listUses: about.listUses, whyNotFrom, startFrom, goToStep });
+  latest.current = { showList, onCopyContext, listUses: about.listUses, whyNotFrom, startFrom, goToStep };
   const offers = useMemo<Offers>(() => ({
     onUses: (name) => latest.current.listUses(name),
     onFind: () => (latest.current.showList(), setSeek(true)), onAll: all.open, onCopyContext: (steps) => latest.current.onCopyContext(steps),
@@ -357,7 +371,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
 
   // Beside its values the step says why it failed, until the script is changed.
   const failedHere = theRun.failed && theRun.marks && chosen.length === 1 && chosen[0] === theRun.marks.step
-    && <Wrong run={theRun.failed} script={script} isOwn more={<button type="button" className="wf-link" onClick={theRun.show}>{SHOW_RUN}</button>} />;
+    && <Wrong run={theRun.failed} script={script} isOwn onCopy={onCopyRun && (() => onCopyRun(theRun.failed!))} more={<button type="button" className="wf-link" onClick={theRun.show}>{SHOW_RUN}</button>} />;
 
   const others = { list: isListOn && fit.list ? listWidth : 0, panel: fit.panel ? width : 0, both: mode === "both" };
   const [forPanel, forList] = [besidePanel(others), besideList(others)];
@@ -405,7 +419,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
             </div>
             <div className="wf-panel__body">{agents.list}</div>
           </aside>
-        ) : run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} isFull={isFull} onFull={setFull} program={program} onReady={() => startRun()} agents={agents?.choices.agents.map((agent) => agent.name)} />
+        ) : run && theRun.isOn ? <RunPanel editor={editor} desk={run} onStep={goToStep} onLine={openInCode} onClose={theRun.hide} isFull={isFull} onFull={setFull} onCopyRun={onCopyRun} program={program} onReady={() => startRun()} agents={agents?.choices.agents.map((agent) => agent.name)} />
           : lock ? <ProblemPanel editor={editor} script={script} missing={missing} onOpenCode={openInCode} onClose={() => (setAside(lock.text), focusWork())} onCopyContext={copyWhole} />
           : <Panel editor={editor} ctx={ctx} onOpenCode={openInCode} above={failedHere} offers={offers} notes={{ open: isNotesOpen, onOpen: keepNotes }} />)}
       </div>

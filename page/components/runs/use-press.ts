@@ -5,8 +5,8 @@ import { stepOfRun, useRun } from "../../canvas/view/use-run.ts";
 import type { RunDesk } from "../../lib/run/desk.ts";
 
 export function usePress(desk: RunDesk, onStart: () => void): { isOn: boolean; press(event: MouseEvent): void } {
-  const isOn = useRun(desk, isGoing);
-  const isStopping = useRun(desk, stepOfRun).endsWith(" stopping");
+  const isOn = useRun(desk.seen, isGoing);
+  const isStopping = useRun(desk.seen, stepOfRun).endsWith(" stopping");
   const turnedAt = useRef(-Infinity);
   useLayoutEffect(() => {
     if (isOn) return () => void (turnedAt.current = performance.now());

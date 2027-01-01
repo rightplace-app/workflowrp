@@ -7,6 +7,7 @@ import { calmed } from "../../lib/run/calm.ts";
 import type { RunDesk } from "../../lib/run/desk.ts";
 import type { PastWhole } from "../../lib/run/history.ts";
 import type { Ways } from "../../lib/run/program.ts";
+import type { Spot } from "../../lib/run/spot.ts";
 import type { Run, RunState } from "../../lib/run/types.ts";
 import { clockWords, isToGet, stateWords, tookWords } from "../../lib/run/words.ts";
 import { CircleCheck, CircleX, LoaderCircle, Square, UserCheck, Circle } from "lucide-react";
@@ -34,28 +35,36 @@ export function whenWords(at: number, now = Date.now(), isShort = false): string
 const NO_SCRIPT = readScript("");
 
 /** The run that goes on now, or the last one of this page: its questions, its result and its log. */
-export function LiveOutcome({ desk, agents, ways, onAgain }: { desk: RunDesk; agents?: readonly string[]; ways?: Ways; onAgain(): void }) {
-  const calm = useMemo(() => calmed(desk), [desk]);
+export interface OnError {
+  /** Opens the workflow where it went wrong. Not there when it was deleted. */
+  onSpot?(spot: Spot): void;
+  /** Hands the error to an agent. */
+  onCopy?(run: Run): void;
+}
+
+export function LiveOutcome({ desk, agents, ways, onAgain, onError }: { desk: RunDesk; agents?: readonly string[]; ways?: Ways; onAgain(): void; onError?: OnError }) {
+  const calm = useMemo(() => calmed(desk.seen), [desk]);
   const run = useSyncExternalStore(calm.subscribe, calm.get);
   const now = useClock(run);
   if (!run) return null;
   const get = ways && run.problem && isToGet(run.problem) && <Get key={run.id} ways={ways} isComing={run.problem.code === "downloading"} endedAt={run.endedAt} onReady={onAgain} />;
-  return <Outcome run={run} words={stateWords(run, now)} desk={desk} agents={agents} get={get} />;
+  return <Outcome run={run} words={stateWords(run, now)} desk={desk} agents={agents} get={get} onError={onError} />;
 }
 
 /** One from the history. */
-export function PastOutcome({ past, children }: { past: PastWhole; children?: ReactNode }) {
+export function PastOutcome({ past, onError, children }: { past: PastWhole; onError?: OnError; children?: ReactNode }) {
   const run = useMemo((): Run => ({ ...past, workflow: "", script: "", leftOut: { steps: 0, values: 0 } }), [past]);
-  return <Outcome run={run} words={`${NAMES[run.state]}, ${whenWords(run.startedAt)}, ${tookWords(run.endedAt! - run.startedAt)}`}>{children}</Outcome>;
+  return <Outcome run={run} words={`${NAMES[run.state]}, ${whenWords(run.startedAt)}, ${tookWords(run.endedAt! - run.startedAt)}`} onError={onError}>{children}</Outcome>;
 }
 
-function Outcome({ run, words, desk, agents, get, children }: { run: Run; words: string; desk?: RunDesk; agents?: readonly string[]; get?: ReactNode; children?: ReactNode }) {
+function Outcome({ run, words, desk, agents, get, onError, children }: { run: Run; words: string; desk?: RunDesk; agents?: readonly string[]; get?: ReactNode; onError?: OnError; children?: ReactNode }) {
+  const isOfScript = run.problem !== null && run.problem.line > 0;
   return (
     <div className="comp-workflow-run-outcome" aria-label="Run">
       <div className="comp-workflow-run-outcome__head"><StateIcon state={run.state} /><b>{words}</b></div>
       <div className="wf-panel__body wf-panel__body--run">
         <RunBody run={run} desk={desk} agents={agents}>
-          {run.problem && <Wrong run={run} script={NO_SCRIPT} isOwn={false} get={get} />}
+          {run.problem && <Wrong run={run} script={NO_SCRIPT} isOwn={false} get={get} onSpot={isOfScript ? onError?.onSpot : undefined} onCopy={onError?.onCopy && !get ? () => onError.onCopy!(run) : undefined} />}
           {children}
         </RunBody>
       </div>

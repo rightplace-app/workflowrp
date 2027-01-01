@@ -111,6 +111,12 @@ button.wf-panel__go:hover { background: var(--wf-hover); }
 .wf-run-ask > div { margin-top: 4px; }
 .wf-run-ask__buttons { display: flex; gap: 8px; margin: 12px 0 8px; }
 .wf-run-why { margin: 2px 0 0 24px; color: var(--muted-foreground); overflow-wrap: anywhere; }
+.wf-run-what > .wf-head__button { margin: -4px -4px -4px 0; }
+/* The line of the script it stopped at, as the code shows it. */
+.wf-run-line { display: flex; gap: 10px; width: calc(100% - 24px); margin: 8px 0 0 24px; padding: 5px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); text-align: left; }
+.wf-run-line:not(:disabled):hover { background: var(--wf-hover); }
+.wf-run-line > span:first-child { flex: none; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.wf-run-line > span:last-child { min-width: 0; max-height: 84px; overflow: hidden; overflow-wrap: anywhere; white-space: pre-wrap; }
 .wf-run-where { display: flex; align-items: center; gap: 12px; margin: 6px 0 0 24px; color: var(--muted-foreground); }
 .wf-run-where > .wf-link { color: var(--foreground); }
 .wf-run-said { color: var(--muted-foreground); }

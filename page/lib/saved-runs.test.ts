@@ -7,8 +7,8 @@ import { createHistory, endOfLog } from "./run/history.ts";
 import { createKeeper } from "./run/keeper.ts";
 import type { Store, Waiting } from "./run/keeper.ts";
 import type { Run } from "./run/types.ts";
-import { fieldsFor, ownOf, readKey, runKey, titled, typedOf, valueOf, valueWords, wantedOf, withKind, withTitles, wrongWith } from "./saved-runs.ts";
-import type { TypedValue } from "./saved-runs.ts";
+import { fieldsFor, keptOf, ownOf, readyOf, readKey, runKey, titled, typedOf, valueOf, valueWords, wantedOf, withKind, withTitles, wrongWith } from "./saved-runs.ts";
+import type { RunValue, TypedValue } from "./saved-runs.ts";
 
 test("a workflow says which values it needs, and which it gives itself", () => {
   const script = readScript("$count = 3\nlog $topic\nfor $a in $list\n  log `$a of $topic`\nendfor\nlog $count\ndef f $x\n  log $inner\nenddef\nf $args");
@@ -86,4 +86,27 @@ test("a run that waits is kept with the same statements", async () => {
   await keeper.drop("r", 5);
   await keeper.drop("r");
   assert.deepEqual(await keeper.load(), { open: [], left: [] });
+});
+
+test("what a workflow asks for: its own fields, with what is required and what is not", () => {
+  const { asks } = readScript('@type string $to "To" "" {required: true}\n@type string $subject "Subject" "Hello"\n@type number $count "Count" 3 {min: 1, max: 5}\n@type bool $loud "Loud"\n@type select $tone "Tone" "kind" {choices: ["kind", "short"]}\n@type date $day "Day"\n@type multiselect $tags "Tags" [] {required: true, choices: ["a", "b"]}\n@type resource $doc "Doc" 0\nlog $to\n');
+  const fields = fieldsFor([], [], asks);
+  assert.deepEqual(fields.map(({ name, kind, text }) => `${name} ${kind} ${text}`), ["to text ", "subject text Hello", "count number 3", "loud yesno no", "tone text kind", "day text ", "tags other []", "doc resource "]);
+  const wrong = (name: string, text: string) => wrongWith({ ...fields.find((one) => one.name === name)!, text }, fields, asks.find((one) => one.name === name));
+  assert.deepEqual([wrong("to", " "), wrong("to", "a"), wrong("subject", ""), wrong("count", ""), wrong("count", "0"), wrong("count", "9"), wrong("count", "5"), wrong("tone", "loud"), wrong("tone", ""), wrong("day", ""), wrong("tags", "[]"), wrong("doc", "")],
+    ["Fill this in", "", "", "", "Not less than 1", "Not more than 5", "", "Choose one of the list", "", "", "Choose one", ""]);
+  // Left empty: an empty text is a value, and of the others the script's own value counts.
+  const empty = fields.map((one) => (one.kind === "yesno" || one.name === "tags" ? one : { ...one, text: "" }));
+  assert.deepEqual(keptOf(empty, asks).map((one) => one.name), ["to", "subject", "loud"]);
+
+  const given: RunValue[] = [{ name: "to", kind: "text", value: "a" }, { name: "subject", kind: "text", value: "" }, { name: "tags", kind: "other", value: ["a"] }, { name: "doc", kind: "resource", value: "d1", title: "Docs" }, { name: "extra", kind: "number", value: 1 }];
+  const ready = readyOf(given, asks);
+  assert.deepEqual(ready.wrong, []);
+  assert.deepEqual(ready.values.map(({ name, value, title }) => [name, value, title]), [["to", "a", undefined], ["subject", "", undefined], ["count", 3, undefined], ["loud", false, undefined], ["tone", "kind", undefined], ["tags", ["a"], undefined], ["doc", "d1", "Docs"], ["extra", 1, undefined]]);
+  assert.deepEqual(readyOf([], asks).wrong.map((ask) => ask.label), ["To", "Tags"]);
+  // The script was changed since: what was a text is asked for as a number now.
+  assert.deepEqual(readyOf([...given, { name: "count", kind: "text", value: "4" }], asks).values.find((one) => one.name === "count"), { name: "count", kind: "number", value: 4 });
+  assert.deepEqual(readyOf([...given, { name: "count", kind: "text", value: "four" }], asks).wrong.map((ask) => ask.name), ["count"]);
+  // What it asks for is nothing that is missing in it.
+  assert.deepEqual(wantedOf(readScript('@type string $to "To"\nlog $to\nlog $other\n')), ["other"]);
 });

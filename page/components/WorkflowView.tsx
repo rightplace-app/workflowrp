@@ -10,7 +10,8 @@ import type { Agents } from "../lib/use-agents.js";
 import { focusWork } from "../lib/use-focus-back.js";
 import { useWorkflowDraft } from "../lib/use-workflow-draft.js";
 import type { Part } from "../lib/workflow-parts.js";
-import { WorkflowEditor, type NewPart } from "./WorkflowEditor.js";
+import type { Run } from "../lib/run/types.ts";
+import { WorkflowEditor, type LineAsked, type NewPart } from "./WorkflowEditor.js";
 
 export interface WorkflowViewProps {
   ctx: AppletCtx;
@@ -36,6 +37,11 @@ export interface WorkflowViewProps {
   agents: Agents;
   newPart: NewPart | null;
   onNewPart: () => void;
+  /** A line somebody wants to see. */
+  lineAsked: LineAsked | null;
+  onLineShown: () => void;
+  /** Hands the error of a run to an agent. */
+  onCopyRun: (workflow: WorkflowRow, run: Run) => void;
   /** Gives a text to the clipboard. */
   onCopyText: (text: string) => void;
   /** Leaves a workflow that is gone. */
@@ -43,7 +49,7 @@ export interface WorkflowViewProps {
 }
 
 /** One workflow: what is wrong with saving it, if anything is, and its editor. */
-export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange, part, onPart, onParts, flushRef, onCopyContext, onDetails, runner, agents, newPart, onNewPart, onCopyText, onClose }: WorkflowViewProps) {
+export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange, part, onPart, onParts, flushRef, onCopyContext, onDetails, runner, agents, newPart, onNewPart, lineAsked, onLineShown, onCopyRun, onCopyText, onClose }: WorkflowViewProps) {
   const draft = useWorkflowDraft(ctx, methods, id);
   const { shown, flush } = draft;
   const scriptRef = useRef<(() => string) | null>(null);
@@ -116,6 +122,9 @@ export function WorkflowView({ ctx, methods, id, rows, view, views, onViewChange
           methods={methods}
           newPart={newPart}
           onNewPart={onNewPart}
+          lineAsked={lineAsked}
+          onLineShown={onLineShown}
+          onCopyRun={(run) => onCopyRun(shown, run)}
         />
       </div>
     </section>

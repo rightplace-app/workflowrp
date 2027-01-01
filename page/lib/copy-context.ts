@@ -2,6 +2,11 @@
 // `reuse` matches on kind, text and references, so `text` holds only ids: a
 // renamed workflow keeps its rpid.
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
+import type { PastWhole } from "./run/history.ts";
+import { spotOf, type Spot } from "./run/spot.ts";
+import type { Run } from "./run/types.ts";
+import { problemWords } from "./run/words.ts";
+import { valueWords } from "./saved-runs.ts";
 
 const TTL_SECONDS = 30 * 86_400;
 
@@ -73,11 +78,49 @@ export function stepsContext(place: Place, workflow: { id: string; name: string 
   };
 }
 
+/** What is said after it was copied. `why`: what `copy…Context` answered. */
+export const copiedWords = (why: string | null): { title: string; message: string; severity: "success" | "warning" } =>
+  why === null ? { title: "Context copied", message: "Paste it into your agent's chat.", severity: "success" } : { title: "Copied without an rpid", message: why, severity: "warning" };
+
+/** So much of the log goes along. */
+const LINES = 20;
+const short = (text: string, most: number): string => (text.length > most ? `${text.slice(0, most)}…` : text);
+
+/** What went wrong in a run, with all an agent needs to look into it. `saved`: the saved run it was. */
+export function errorContext(place: Place, workflow: { id: string; name: string }, run: Pick<Run, "problem" | "startedAt" | "lines" | "values">, spot: Spot | null, saved?: string) {
+  const { text, reason } = problemWords(run.problem!);
+  const { message, code } = run.problem!;
+  const whole = workflowContext(place, workflow);
+  const logged = run.lines.slice(-LINES);
+  return {
+    ...whole,
+    kind: "workflow.error",
+    title: `Error in ${workflow.name}`.slice(0, 100),
+    text: [
+      `A run of a RobinPath workflow stopped with an error${saved ? ` (the saved run “${saved}”)` : ""}, ${new Date(run.startedAt).toISOString()}. The person wants to know why, and how to repair it.`,
+      `What the person reads: ${[text, reason].filter(Boolean).join(". ")}`,
+      ...(message && message !== text ? [`What the program said: ${short(message, 500)} (${code})`] : []),
+      ...(spot ? [`Where: line ${spot.line}${spot.step && `, step ${spot.step}`}, in the script as it ran:`, "```", spot.code, "```"] : []),
+      ...(run.values?.length ? ["It began with these values:", ...run.values.map((one) => `- $${one.name}: ${short(valueWords(one, () => null), 200)}`)] : []),
+      ...(logged.length > 0 ? [`The end of its log:`, "```", ...logged.map((line) => short(line.text, 200)), "```"] : []),
+      "The script may have been changed since. Read it before you change it.",
+      whole.text,
+    ].join("\n"),
+  };
+}
+
 /** Copies the line; answers why there is no rpid in it, or null when there is one. */
 export async function copyWorkflowContext(ctx: AppletCtx, workflow: { id: string; name: string }, chosen?: ChosenSteps): Promise<string | null> {
-  if (!ctx.sdk.clipboard) throw new Error("This page cannot use the clipboard.");
   const request = chosen ? stepsContext(placeOf(ctx), workflow, chosen) : workflowContext(placeOf(ctx), workflow);
-  const words = chosen ? `“${workflow.name}”, ${chosen.title}` : `“${workflow.name}”`;
+  return copyRequest(ctx, workflow.id, request, chosen ? `“${workflow.name}”, ${chosen.title}` : `“${workflow.name}”`);
+}
+
+/** The same for the error of a run. */
+export const copyErrorContext = (ctx: AppletCtx, workflow: { id: string; name: string }, run: Run | PastWhole, saved?: string): Promise<string | null> =>
+  copyRequest(ctx, workflow.id, errorContext(placeOf(ctx), workflow, run, "script" in run && run.script ? spotOf(run.script, run.problem) : (run.spot ?? null), saved), `The error in “${workflow.name}”`);
+
+async function copyRequest(ctx: AppletCtx, workflow: string, request: ReturnType<typeof workflowContext>, words: string): Promise<string | null> {
+  if (!ctx.sdk.clipboard) throw new Error("This page cannot use the clipboard.");
   let why = "this RightPlace cannot make one";
   try {
     const made = await ctx.sdk.contextIds?.create(request);
@@ -88,6 +131,6 @@ export async function copyWorkflowContext(ctx: AppletCtx, workflow: { id: string
   } catch (error) {
     why = error instanceof Error ? error.message : String(error);
   }
-  await ctx.sdk.clipboard.write(`${words} (workflow ${workflow.id})\n${request.text}`);
+  await ctx.sdk.clipboard.write(`${words} (workflow ${workflow})\n${request.text}`);
   return why;
 }

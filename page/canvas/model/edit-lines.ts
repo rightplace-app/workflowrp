@@ -12,7 +12,7 @@ import { applySplices } from "./edit-splices.ts";
 import { thingsOf, wordsOf } from "./identity.ts";
 import type { Thing } from "./identity.ts";
 import { doneTo } from "./names.ts";
-import { findStep, listsOf, placeOfStep, stepsOf, textOf } from "./read.ts";
+import { findStep, isAsks, listsOf, placeOfStep, stepsOf, textOf } from "./read.ts";
 import type { Edit, Item, List, Place, Script, Span, Splice, Step } from "./types.ts";
 
 const LOOSE_MARKS = 'The lines with "@" there belong to no step yet and would go to the next one. Nothing was changed.';
@@ -41,8 +41,8 @@ export function withInside(script: Script, roots: readonly { id: string }[]): st
   return [...ids];
 }
 
-/** `@` lines at the end of a list with no step below them. They would go to whatever is put there. */
-export const isLoose = (script: Script, item: Item): boolean => item.type === "step" && item.kind === "code" && /^@(?!\w+\/)/.test(textOf(script, item.text));
+/** `@` lines at the end of a list with no step below them. They would go to whatever is put there. Those that say what the workflow asks for stay what they are. */
+export const isLoose = (script: Script, item: Item): boolean => item.type === "step" && item.kind === "code" && !isAsks(item) && /^@(?!\w+\/)/.test(textOf(script, item.text));
 
 /** What has to happen before each of these steps has lines of its own. */
 const freeing = (script: Script, roots: readonly Step[]): Turn[] => roots.flatMap((root) => ownLine(script, root.id));

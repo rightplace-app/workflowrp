@@ -95,7 +95,10 @@ const ModeButton = ({ label, title, isOn, onPress }: { label: string; title: str
 
 /** Beside "Run again", as long as there is a last run to go on from. */
 function RunFromButton({ run, onPress }: { run: RunDesk; onPress(): void }) {
-  const canBegin = useRun(run, () => run.canBegin());
+  // While a short run goes on, the button stays.
+  const was = useRef(false);
+  const canBegin = useRun(run.seen, (seen) => (seen?.id === run.get()?.id ? run.canBegin() : was.current));
+  useLayoutEffect(() => void (was.current = canBegin), [canBegin]);
   if (!canBegin) return null;
   return (
     <HeaderTooltip label={RUN_FROM} description={FROM_WHAT} shortcut={shown(RUN_FROM_KEYS)}>
@@ -109,8 +112,8 @@ function RunFromButton({ run, onPress }: { run: RunDesk; onPress(): void }) {
 
 /** One button for all of it: Run, then Stop, then Run again. */
 function RunButton({ run, onRun }: { run: RunDesk; onRun(): void }) {
-  const words = useRun(run, buttonWords);
-  const told = useRun(run, stepOfRun);
+  const words = useRun(run.seen, buttonWords);
+  const told = useRun(run.seen, stepOfRun);
   const isStop = words === STOP;
   const isStopping = told.endsWith(" stopping");
   const turnedAt = useRef(-Infinity);
@@ -135,7 +138,7 @@ function RunButton({ run, onRun }: { run: RunDesk; onRun(): void }) {
           <span className="wf-run__words">{words}</span>
         </button>
       </HeaderTooltip>
-      <span className="wf-run__told" role="status">{toldWords(run.get())}</span>
+      <span className="wf-run__told" role="status">{toldWords(run.seen.get())}</span>
     </>
   );
 }

@@ -40,6 +40,24 @@ installed there. A RightPlace without that page asks in a window of its own afte
 The step list and the panel can be pulled wider at their edges, with RightPlace's own handle (`page/canvas/view/Edge.tsx`).
 The run can also fill the whole place of the editor, and Escape brings it back.
 
+A workflow can ask for values before it runs. A line for each at the top of its script says which, in the form of
+RobinPath's own run form (`page/canvas/model/asks.ts`):
+
+```
+@type string $email "Email" "" {required: true, placeholder: "name@example.com", help: "Who gets it"}
+@type number $count "How many" 3 {min: 1, max: 10}
+@type select $tone "Tone" "kind" {choices: ["kind", "short"]}
+```
+
+The kind, the name, the label, the value it has when nobody fills it in, and more in `{ }`. The kinds are `string`, `multiline`,
+`number`, `bool`, `select`, `multiselect`, `date`, `datetime`, `json`, `array`, `resource` (the id of a Resource) and `credential` (its name,
+never a password); any other is a text. Without `required: true` a value is optional. Saved runs, the widget and Run in the editor show
+these fields and nothing else; a run does not begin while a required one is empty. On the canvas the lines are one card of
+their own, and no step takes them with it. For the language they do nothing: the program gets the values as its variables. A start value can
+not be a list: the language does not read one there.
+
+A run that is over in a moment is drawn once, when it is over (`page/lib/run/seen.ts`).
+
 While it runs, the step it is at has a blue line around it on the canvas, and is marked in the step list and in the code
 (dashed while it waits for an answer). Nothing can be changed until it is over or waits. "Run from here" (⌘⇧↩, the header, the
 menu of a step) begins with the chosen step: the steps before it are gone through once more in silence, with the answers of

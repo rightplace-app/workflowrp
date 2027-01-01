@@ -3,6 +3,7 @@ import type { RunValue } from "../saved-runs.ts";
 import type { RunError } from "./frames.ts";
 import type { LogLine } from "./log.ts";
 import type { Result } from "./result.ts";
+import type { Spot } from "./spot.ts";
 
 /** `waiting`: it stopped at a question to a person and goes on with the answer. Meanwhile the program knows nothing of it. `refused`: it did not begin, so no step of it ran. `failed`: it began, and ended with an error. */
 export type RunState = "starting" | "running" | "stopping" | "waiting" | "done" | "failed" | "stopped" | "refused";
@@ -59,6 +60,8 @@ export interface Run {
   problem: Problem | null;
   /** Where it is, while it goes on or waits, as the program counts. */
   at?: { line: number; column: number } | null;
+  /** Of one from the history, whose script is not kept: where it went wrong. */
+  spot?: Spot | null;
   /** It began with this step, and the steps before it kept what they had given. */
   from?: string | null;
   /** The values it began with, and where it was begun: only for a saved run. */

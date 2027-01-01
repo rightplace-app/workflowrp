@@ -35,8 +35,8 @@ export function WorkflowFooter({ ctx, editor, name, cursor, failed, run: desk, o
   const state = useEditorValue(editor, (now) => now);
   const { notice, script, part } = state;
   // Asked for anew only when the run goes over into another state, and with every second of it: not with each line it writes.
-  useRun(desk, stepOfRun);
-  const run = desk.get();
+  useRun(desk.seen, stepOfRun);
+  const run = desk.seen.get();
   const now = useClock(run);
   useEffect(() => {
     if (!notice) return;

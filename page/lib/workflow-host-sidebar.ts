@@ -1,5 +1,6 @@
 // The Applet's menu in RightPlace's left sidebar (`ctx.sdk.workspaces.setSidebar`):
-// each workflow, and under it its parts (main, functions, events).
+// the saved runs and the workflows, each under a heading that folds and has its own "+", and
+// under a workflow its parts (main, functions, events).
 // Pure builder: the page owns the state, RightPlace draws the rows.
 import type { SidebarItem, SidebarModel } from "@rightplace/applet-sdk/v2";
 import type { WorkflowRow } from "../api.js";
@@ -13,6 +14,8 @@ export const NEW_WORKFLOW = "newWorkflow";
 export const APPROVALS_BLOCK = "approvals";
 export const APPROVALS_ROW = "approvals";
 export const RUNS_BLOCK = "runs";
+export const RUNS_SECTION = "runsSection";
+export const WORKFLOWS_SECTION = "workflowsSection";
 export const NEW_RUN = "newRun";
 export const AGENTS_ROW = "agents";
 const LOADING_ROWS = 4;
@@ -40,6 +43,8 @@ export interface SidebarInput {
   runs: { all: readonly RunRow[] | undefined; openId: string | null; isOpen: boolean };
   /** Agents that wait to be connected, and whether their list is shown. */
   agents: { waiting: number; isOpen: boolean };
+  /** The sections that are folded. */
+  folded: ReadonlySet<string>;
   /** `capabilities.sidebarFeatures` of the host. */
   features: readonly string[];
 }
@@ -76,32 +81,32 @@ const signOfRun = (state: RunState | null, isMissing: boolean): Pick<SidebarItem
 
 const PART_ICONS: Record<Part["kind"], string> = { main: "House", function: "SquareFunction", event: "Zap" };
 
-export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, parts, broken, unsaved, expanded, place, approvals, agents, runs, features }: SidebarInput): SidebarModel {
-  const toolbar: SidebarModel["toolbar"] = { items: [{ type: "button", id: NEW_WORKFLOW, icon: "Plus", label: "New workflow" }] };
+export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, parts, broken, unsaved, expanded, place, approvals, agents, runs, folded, features }: SidebarInput): SidebarModel {
   if (!rows) {
-    if (failed) return { toolbar, body: [{ type: "empty", id: "failed", text: "The workflows could not be read." }] };
-    return { toolbar, body: [{ type: "list", id: LIST_BLOCK, items: [], ...(features.includes("listLoading") ? { loadingRows: LOADING_ROWS } : {}) }] };
+    if (failed) return { body: [{ type: "empty", id: "failed", text: "The workflows could not be read." }] };
+    return { body: [{ type: "list", id: LIST_BLOCK, items: [], ...(features.includes("listLoading") ? { loadingRows: LOADING_ROWS } : {}) }] };
   }
   if (rows.length === 0) {
-    return { toolbar, body: [{ type: "empty", id: "none", text: "No workflows yet.", action: { id: NEW_WORKFLOW, label: "New workflow" } }] };
+    return { body: [{ type: "empty", id: "none", text: "No workflows yet.", action: { id: NEW_WORKFLOW, label: "New workflow" } }] };
   }
   const partRow = (row: WorkflowRow, part: Part): SidebarItem => ({
     id: rowId(row.id, part.id),
     label: part.label,
     icon: PART_ICONS[part.kind],
   });
+  const fold = (id: string) => ({ collapsible: true, collapsed: folded.has(id) });
+  const line = (id: string) => (features.includes("blockDivider") ? [{ type: "divider" as const, id }] : []);
   return {
-    toolbar,
     body: [
       {
-        type: "section" as const, id: "runsSection", label: "Runs", emptyText: runs.all ? "A workflow with its values, ready to run" : "", ...(!runs.all && features.includes("sectionLoading") ? { loading: true } : {}),
+        type: "section" as const, id: RUNS_SECTION, label: "Runs", ...fold(RUNS_SECTION), emptyText: runs.all ? "A workflow with its values, ready to run" : "", ...(!runs.all && features.includes("sectionLoading") ? { loading: true } : {}),
         actions: [{ type: "button" as const, id: NEW_RUN, icon: "Plus", label: "New run" }],
         content: {
           type: "list" as const, id: RUNS_BLOCK, selected: runs.isOpen && runs.openId ? [runs.openId] : [],
           items: (runs.all ?? []).map(({ id, name, state, isMissing }) => ({ id, label: name, icon: "Play", ...signOfRun(state, isMissing) })),
         },
       },
-      ...(features.includes("blockDivider") ? [{ type: "divider" as const, id: "afterRuns" }] : []),
+      ...line("afterRuns"),
       {
         type: "list" as const,
         id: APPROVALS_BLOCK,
@@ -110,21 +115,26 @@ export function buildWorkflowSidebarModel({ rows, failed, openId, openPart, part
         items: [...(approvals.count > 0 || approvals.isOpen ? [{ id: APPROVALS_ROW, label: APPROVALS, icon: "UserCheck", ...(approvals.count > 0 ? { badges: [{ text: String(approvals.count), tone: "amber" as const, title: "Waiting for your approval" }] } : {}) }] : []),
           { id: AGENTS_ROW, label: "Agents", icon: "Bot", ...(agents.waiting > 0 ? { badges: [{ text: String(agents.waiting), tone: "amber" as const, title: "Waits to be connected" }] } : {}) }],
       },
+      ...line("beforeWorkflows"),
       {
-        type: "tree",
-        id: LIST_BLOCK,
-        multiSelect: false,
-        selected: openId && !approvals.isOpen && !agents.isOpen && !runs.isOpen ? [expanded.has(openId) && parts[openId] ? rowId(openId, openPart) : openId] : [],
-        expanded: rows.filter((row) => expanded.has(row.id)).map((row) => row.id),
-        items: rows.map((row) => ({
-          id: row.id,
-          label: row.name,
-          kind: "group",
-          icon: iconName(row),
-          ...signOf(row.id, broken, unsaved),
-          context: workflowContext(place, row),
-          children: parts[row.id]?.map((part) => partRow(row, part)),
-        })),
+        type: "section", id: WORKFLOWS_SECTION, label: "Workflows", ...fold(WORKFLOWS_SECTION),
+        actions: [{ type: "button", id: NEW_WORKFLOW, icon: "Plus", label: "New workflow" }],
+        content: {
+          type: "tree",
+          id: LIST_BLOCK,
+          multiSelect: false,
+          selected: openId && !approvals.isOpen && !agents.isOpen && !runs.isOpen ? [expanded.has(openId) && parts[openId] ? rowId(openId, openPart) : openId] : [],
+          expanded: rows.filter((row) => expanded.has(row.id)).map((row) => row.id),
+          items: rows.map((row) => ({
+            id: row.id,
+            label: row.name,
+            kind: "group",
+            icon: iconName(row),
+            ...signOf(row.id, broken, unsaved),
+            context: workflowContext(place, row),
+            children: parts[row.id]?.map((part) => partRow(row, part)),
+          })),
+        },
       },
     ],
   };

@@ -1,4 +1,4 @@
-import { isWidth, LIST, PANEL } from "../canvas/view/panel-width.ts";
+import { isWidth, LIST, OUTCOME, PANEL } from "../canvas/view/panel-width.ts";
 
 // How the person likes the editor: steps, code or both, and whether the step
 // list and the panel are open, and how wide they are.
@@ -9,6 +9,8 @@ export interface EditorView {
   /** How wide the panel was pulled. */
   panelWidth?: number;
   listWidth?: number;
+  /** How wide the outcome of a saved run was pulled. */
+  outcomeWidth?: number;
   /** The notes of a step are open in the panel. */
   notes?: boolean;
 }
@@ -20,10 +22,10 @@ const MODES: readonly unknown[] = ["edit", "both", "code"];
 /** Reads what was kept, also by the editor before this one; its widths and styles mean nothing any more. */
 export function readView(stored: unknown): EditorView {
   if (typeof stored !== "object" || stored === null) return {};
-  const { mode, list, panel, panelWidth, listWidth, notes } = stored as Record<string, unknown>;
+  const { mode, list, panel, panelWidth, listWidth, outcomeWidth, notes } = stored as Record<string, unknown>;
   const known = MODES.includes(mode) ? (mode as EditorView["mode"]) : typeof mode === "string" ? OLD_MODES[mode] : undefined;
   return {
-    ...(known ? { mode: known } : {}), ...(typeof list === "boolean" ? { list } : {}), ...(typeof panel === "boolean" ? { panel } : {}), ...(isWidth(panelWidth, PANEL) ? { panelWidth } : {}), ...(isWidth(listWidth, LIST) ? { listWidth } : {}),
+    ...(known ? { mode: known } : {}), ...(typeof list === "boolean" ? { list } : {}), ...(typeof panel === "boolean" ? { panel } : {}), ...(isWidth(panelWidth, PANEL) ? { panelWidth } : {}), ...(isWidth(listWidth, LIST) ? { listWidth } : {}), ...(isWidth(outcomeWidth, OUTCOME) ? { outcomeWidth } : {}),
     ...(typeof notes === "boolean" ? { notes } : {}),
   };
 }

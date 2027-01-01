@@ -2,10 +2,11 @@
 import { readKey } from "../saved-runs.ts";
 import type { RunValue } from "../saved-runs.ts";
 import type { Store } from "./keeper.ts";
+import { spotOf } from "./spot.ts";
 import type { Run } from "./types.ts";
 
 /** A run that is over. `saved`: whose it is. */
-export type Past = Pick<Run, "id" | "state" | "startedAt" | "endedAt" | "result" | "problem" | "by"> & { saved: string; values: readonly RunValue[] };
+export type Past = Pick<Run, "id" | "state" | "startedAt" | "endedAt" | "result" | "problem" | "spot" | "by"> & { saved: string; values: readonly RunValue[] };
 /** With its log. */
 export type PastWhole = Past & Pick<Run, "lines" | "hidden">;
 
@@ -37,7 +38,7 @@ export function createHistory(store: Store): History {
       const { saved } = readKey(run.workflow);
       if (saved === null || run.endedAt === null || run.state === "refused") return;
       const { id, state, startedAt, endedAt, result, problem, by, values = [] } = run;
-      const kept: PastWhole = { id, saved, state, startedAt, endedAt, result, problem, by, values, ...endOfLog(run) };
+      const kept: PastWhole = { id, saved, state, startedAt, endedAt, result, problem, spot: spotOf(run.script, problem), by, values, ...endOfLog(run) };
       await store.execute("INSERT OR REPLACE INTO history (id, saved, ended_at, record) VALUES (?, ?, ?, ?)", [id, saved, endedAt, JSON.stringify(kept)]);
       await store.execute("DELETE FROM history WHERE saved = ? AND id NOT IN (SELECT id FROM history WHERE saved = ? ORDER BY ended_at DESC LIMIT 100)", [saved, saved]);
     },

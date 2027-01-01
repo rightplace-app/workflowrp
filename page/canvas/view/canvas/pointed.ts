@@ -57,6 +57,7 @@ function tipOfName(ctx: Ctx, id: string, name: string, isMade: boolean): string 
   if (by.length === 0) return "No step before makes it";
   const given = by.find(({ how }) => how === "input");
   const makers = by.filter(({ how }) => how !== "input");
+  if (makers.length === 0 && !script.parts.some((part) => part.kind !== "main" && part.id === given!.id)) return "Asked for before the workflow runs";
   if (makers.length === 0) return `Given to this ${script.parts.find((part) => part.id === given!.id)?.kind === "on" ? "event" : "function"}`;
   return `Made by ${steps(script, makers.map((maker) => maker.id))}`;
 }

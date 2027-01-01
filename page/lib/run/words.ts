@@ -19,6 +19,7 @@ export const fromWords = (step: string): string => `Began with step ${step}. The
 export const FULL = "Show the run in full";
 export const BESIDE = "Back beside the steps";
 export const OPEN_CODE = "Open in Code";
+export const COPY_ERROR = "Copy context: this error, for your agent";
 export const CHANGED = "Changed since this run";
 export const APPROVALS = "Approvals";
 export const WAITS = "Waiting for your approval";
@@ -161,6 +162,10 @@ const OF_SCRIPT = new Set(["syntax_error", "script_error", "fatal_error", "not_s
  * something about: `not_verified`, `storage`, …
  */
 export function problemWords({ code, message }: Problem): { text: string; reason: string } {
+  const unknown = OF_SCRIPT.has(code) ? /^Undefined variable: (\$\w+)/.exec(message) : null;
+  // The language says this only where a part of the value is asked for: `$order.total`, and also `$0.50`.
+  if (unknown && /^\$\d/.test(unknown[1])) return { text: `${unknown[1]} has no value`, reason: `“${unknown[1]}” stands for a value that was sent along, and none was. To write an amount of money, put a backslash before it: \\${unknown[1]}` };
+  if (unknown) return { text: `${unknown[1]} has no value`, reason: "No step before this one gives it a value. Look at how the name is written, or let an earlier step set it." };
   if (OF_SCRIPT.has(code) && message) return { text: plain(message), reason: "" };
   if (Object.hasOwn(WORDS, code)) return { text: WORDS[code], reason: "" };
   return { text: "Workflows can not run right now.", reason: (message || code).replace(/^sidecar_unavailable: /, "").replaceAll("_", " ") };

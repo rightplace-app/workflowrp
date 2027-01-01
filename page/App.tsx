@@ -9,27 +9,28 @@ import { DetailsModal, type Details } from "./components/DetailsModal.js";
 import { ApprovalsView } from "./components/ApprovalsView.js";
 import { AgentsView } from "./components/AgentsList.js";
 import { WorkflowMenu } from "./components/WorkflowMenu.js";
-import type { NewPart } from "./components/WorkflowEditor.js";
+import type { LineAsked, NewPart } from "./components/WorkflowEditor.js";
 import { WorkflowSkeleton, WorkflowView } from "./components/WorkflowView.js";
 import { setParts, setPlace, setWorkflows, type CanvasViews } from "./lib/canvas-views.js";
 import { useCanvasViews } from "./lib/use-canvas-views.js";
-import { copyWorkflowContext, placeOf, type ChosenSteps } from "./lib/copy-context.js";
+import { copiedWords, copyErrorContext, copyWorkflowContext, placeOf, type ChosenSteps } from "./lib/copy-context.js";
 import { CopyContextIcon } from "./lib/CopyContextIcon.js";
 import { isHeld, onHeld } from "./lib/draft.ts";
 import { useAgents } from "./lib/use-agents.js";
 import { useEditorView } from "./lib/use-editor-view.js";
 import { useRowsLeft } from "./lib/use-rows-left.js";
-import { approvalOf, runOf, useForgetGone, useRunner } from "./lib/use-runner.js";
+import { approvalOf, lineOf, runOf, useForgetGone, useRunner } from "./lib/use-runner.js";
 import { RunForm } from "./components/runs/RunForm.js";
 import { RunPage } from "./components/runs/RunPage.js";
-import { lookAnew, newerOf, startRun, useRuns } from "./components/runs/use-runs.js";
+import { lookAnew, newerOf, startRun, useRuns, ValuesWanted } from "./components/runs/use-runs.js";
 import { useResources } from "./components/runs/use-resources.js";
 import { readKey, runKey, type RunValue, type SavedRun } from "./lib/saved-runs.ts";
 import type { Shown } from "./lib/rows-left.js";
 import { draftKey } from "./lib/use-workflow-draft.js";
 import { readScript } from "./canvas/model/read.ts";
-import type { RunState } from "./lib/run/types.ts";
-import { AGENTS_ROW, APPROVALS_BLOCK, buildWorkflowSidebarModel, LIST_BLOCK, NEW_RUN, NEW_WORKFLOW, readRowId, RUNS_BLOCK } from "./lib/workflow-host-sidebar.js";
+import { seenOf } from "./lib/run/seen.ts";
+import type { Run, RunState } from "./lib/run/types.ts";
+import { AGENTS_ROW, APPROVALS_BLOCK, buildWorkflowSidebarModel, LIST_BLOCK, NEW_RUN, NEW_WORKFLOW, readRowId, RUNS_BLOCK, RUNS_SECTION, WORKFLOWS_SECTION } from "./lib/workflow-host-sidebar.js";
 import { MAIN, partsOf, type Part } from "./lib/workflow-parts.js";
 
 /** How long RightPlace may take to show the menu before the page draws its own. */
@@ -64,6 +65,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   useEffect(() => {
     const next = shownBy(address);
     if (next) setShown(next);
+    if (lineOf(address)) setLineAsked(lineOf(address));
   }, [address]);
   const shownRun = shown?.startsWith("run:") ? shown.slice(4) : null;
   /** Goes up when the form for a new run is asked for with another workflow. */
@@ -76,12 +78,14 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   const agentsRow = useMemo(() => ({ waiting: waitingAgents, isOpen: shown === "agents" }), [waitingAgents, shown]);
   const approvals = useMemo(() => ({ count: waiting.length, isOpen: isApprovals }), [waiting.length, isApprovals]);
   // Which of them runs now, or how it ended, for its row.
-  const liveStates = useSyncExternalStore(runner.subscribe, () => (runs.all ?? []).map((run) => newerOf(runner.get(runKey(run.workflow, run.id)), runs.last.get(run.id))?.state ?? "").join());
+  const liveStates = useSyncExternalStore(seenOf(runner).subscribe, () => (runs.all ?? []).map((run) => newerOf(seenOf(runner).get(runKey(run.workflow, run.id)), runs.last.get(run.id))?.state ?? "").join());
   const runRows = useMemo(() => {
     const live = liveStates.split(",");
     return runs.all?.map((run, at) => ({ id: run.id, name: run.name, state: (live[at] || null) as RunState | null, isMissing: rows !== undefined && !rows.some((row) => row.id === run.workflow) }));
   }, [runs.all, liveStates, rows]);
   const [naming, setNaming] = useState<"new" | WorkflowRow | null>(null);
+  /** A line of a workflow that somebody asked for. Its editor goes there, as soon as it is there. */
+  const [lineAsked, setLineAsked] = useState<LineAsked | null>(() => lineOf(address));
   /** The part of the open workflow that is shown. */
   const [chosenPart, setPart] = useState<string | null>(null);
   /** A function or event the menu of a workflow asked for. The editor of that workflow makes it, as soon as it is there. */
@@ -93,6 +97,15 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
     if (openId) views?.change(setPlace(openId, { part: next }));
   }, [openId, views]);
   const [expanded, setExpanded] = useState<ReadonlySet<string>>(new Set());
+  /** The sections of the sidebar that are folded. What is made new is shown, so its section opens. */
+  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const fold = useCallback((id: string, isFolded: boolean) => setFolded((now) => {
+    if (now.has(id) === isFolded) return now;
+    const next = new Set(now);
+    if (isFolded) next.add(id);
+    else next.delete(id);
+    return next;
+  }), []);
   /** Rows the host lists beside the sidebar (the pointer rests on them while they are closed). */
   const [pointed, setPointed] = useState<ReadonlySet<string>>(new Set());
   const withParts = useMemo(() => new Set([...expanded, ...pointed]), [expanded, pointed]);
@@ -116,15 +129,23 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
     if (id !== openId) setOpenId(id, next);
     else if (next) showPart(next);
   };
+  // Its workflow is opened for it, whatever was open the last time.
+  const isLinked = useRef(lineAsked !== null);
+  useEffect(() => {
+    if (!lineAsked || !rows || openId === undefined) return;
+    if (rows.some((row) => row.id === lineAsked.workflow)) open(lineAsked.workflow);
+    else setLineAsked(null);
+  }, [lineAsked, rows, openId]);
   // What was open in the sidebar, and which page of it. A link that brings one to an approval counts more.
   useEffect(() => {
     if (!rowsLeft?.isKept) return;
     setExpanded(new Set(rowsLeft.expanded));
-    setShown((now) => now ?? rowsLeft.shown);
+    setFolded(new Set(rowsLeft.folded));
+    setShown((now) => now ?? (isLinked.current ? null : rowsLeft.shown));
   }, [rowsLeft]);
   useEffect(() => {
-    if (rowsLeft && rows) keepRows({ expanded: rows.map((row) => row.id).filter((id) => expanded.has(id)), shown });
-  }, [rowsLeft, keepRows, rows, expanded, shown]);
+    if (rowsLeft && rows) keepRows({ expanded: rows.map((row) => row.id).filter((id) => expanded.has(id)), shown, folded: [...folded] });
+  }, [rowsLeft, keepRows, rows, expanded, shown, folded]);
 
   // A workflow that is opened shows its parts. The one that is open from the last time is as it was left.
   const isFirst = useRef(true);
@@ -144,14 +165,14 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   // Keep something open: the kept workflow, else the newest one. One that was deleted elsewhere while somebody
   // was at work in it stays: it says so itself, and gives back what was typed.
   useEffect(() => {
-    if (openId === undefined || !rows) return;
+    if (openId === undefined || !rows || (lineAsked && rows.some((row) => row.id === lineAsked.workflow))) return;
     const listed = rows.some((row) => row.id === openId);
     if (listed && justMade.current === openId) justMade.current = null;
     if (listed) wasThere.current = openId;
     if (listed || (openId !== null && openId === wasThere.current) || (openId !== null && openId === justMade.current)) return;
     const next = rows[0]?.id ?? null;
     if (next !== openId) setOpenId(next);
-  }, [rows, openId, setOpenId]);
+  }, [rows, openId, setOpenId, lineAsked]);
 
   const create = async (details: Details) => {
     const made = await methods.create(details);
@@ -159,6 +180,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
     setOpenId(made.id);
     setShown(null);
     setNaming(null);
+    fold(WORKFLOWS_SECTION, false);
   };
   const begin = (row: WorkflowRow, kind: NewPart) => {
     open(row.id);
@@ -202,9 +224,14 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   };
   const copyContext = async (row: WorkflowRow, steps?: ChosenSteps) => {
     try {
-      const why = await copyWorkflowContext(ctx, row, steps);
-      if (why === null) toast({ title: "Context copied", message: "Paste it into your agent's chat.", severity: "success" });
-      else toast({ title: "Copied without an rpid", message: why, severity: "warning" });
+      toast(copiedWords(await copyWorkflowContext(ctx, row, steps)));
+    } catch (failed) {
+      toast({ title: "Not copied", message: messageOf(failed), severity: "error" });
+    }
+  };
+  const copyError = async (row: Pick<WorkflowRow, "id" | "name">, run: Run, saved?: string) => {
+    try {
+      toast(copiedWords(await copyErrorContext(ctx, row, run, saved)));
     } catch (failed) {
       toast({ title: "Not copied", message: messageOf(failed), severity: "error" });
     }
@@ -226,6 +253,8 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
       if (!isSaved || isHeld(draftKey(ctx, run.workflow))) throw new Error("The last changes of this workflow are not saved. Open it first.");
       await startRun(methods, runner, run, values, resources, "page");
     } catch (failed) {
+      // The form shows what is asked for.
+      if (failed instanceof ValuesWanted) setEditing(run.id);
       toast({ title: "Not run", message: messageOf(failed), severity: "error" });
     }
   };
@@ -276,14 +305,15 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   const runsRow = useMemo(() => ({ all: runRows, openId: shownRun, isOpen: shownRun !== null }), [runRows, shownRun]);
   const features = ctx.sdk.workspaces?.capabilities?.sidebarFeatures ?? NO_FEATURES;
   const model = useMemo(
-    () => buildWorkflowSidebarModel({ rows, failed: Boolean(error), openId: openId ?? null, openPart: part, parts, broken, unsaved, expanded, place, approvals, agents: agentsRow, runs: runsRow, features }),
-    [rows, error, openId, part, parts, broken, unsaved, expanded, place, approvals, agentsRow, runsRow, features],
+    () => buildWorkflowSidebarModel({ rows, failed: Boolean(error), openId: openId ?? null, openPart: part, parts, broken, unsaved, expanded, place, approvals, agents: agentsRow, runs: runsRow, folded, features }),
+    [rows, error, openId, part, parts, broken, unsaved, expanded, place, approvals, agentsRow, runsRow, folded, features],
   );
   const { hostSidebar } = useSidebarHost({
     ctx,
     model,
     onAction: (action: SidebarAction, host) => {
-      if ((action.type === "toolbar" || action.type === "emptyAction") && action.id === NEW_WORKFLOW) setNaming("new");
+      if ((action.type === "sectionAction" || action.type === "emptyAction") && action.id === NEW_WORKFLOW) setNaming("new");
+      else if (action.type === "sectionToggle") fold(action.id, action.collapsed);
       else if (action.type === "sectionAction" && action.id === NEW_RUN) setShown("run:new");
       else if (action.type === "select" && action.blockId === RUNS_BLOCK) {
         setEditing(null);
@@ -329,6 +359,8 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
           onRun={(id) => (setEditing(null), setShown(`run:${id}`))}
           onNewRun={() => setShown("run:new")}
           runMenuOf={runMenuOf}
+          folded={folded}
+          onFold={fold}
           isAgents={shown === "agents"}
           onAgents={() => setShown("agents")}
           onOpen={open}
@@ -355,6 +387,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
             <RunForm
               key={shownRun === "new" ? `new ${form}` : shownRun} methods={methods} rows={rows} resources={resources} run={run} workflow={openId}
               onDone={async (saved, isRun) => {
+                fold(RUNS_SECTION, false);
                 await runs.again();
                 setEditing(null);
                 setShown(`run:${saved.id}`);
@@ -365,6 +398,11 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
           ) : (
             <RunPage
               key={shownRun} run={run!} runs={runs} runner={runner} row={rows.find((row) => row.id === run!.workflow)} resources={resources} ways={ways} agents={agents.agents.filter((agent) => agent.isAllowed).map((agent) => agent.name)}
+              width={view?.outcomeWidth} onWidth={(outcomeWidth) => keepView({ outcomeWidth })}
+              onError={{
+                ...(rows.some((row) => row.id === run!.workflow) ? { onSpot: ({ line, code }) => setLineAsked({ workflow: run!.workflow, line, code }) } : {}),
+                onCopy: (one) => void copyError(rows.find((row) => row.id === run!.workflow) ?? { id: run!.workflow, name: run!.name }, one, run!.name),
+              }}
               onStart={(values) => void start(run!, values)} onEdit={() => setEditing(shownRun)} onOpen={() => open(run!.workflow)}
             />
           )
@@ -390,6 +428,9 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
             agents={agents}
             newPart={newPart?.workflow === openId ? newPart.kind : null}
             onNewPart={() => setNewPart(null)}
+            lineAsked={lineAsked?.workflow === openId ? lineAsked : null}
+            onLineShown={() => setLineAsked(null)}
+            onCopyRun={(row, one) => void copyError(row, one)}
             onCopyText={(text) => void copyText(text)}
             onClose={() => setOpenId(rows[0]?.id ?? null)}
           />

@@ -10,6 +10,9 @@ import { chosenSteps } from "../lib/chosen-steps.js";
 import type { ChosenSteps } from "../lib/copy-context.js";
 import { firstMode, type EditorView } from "../lib/editor-view.js";
 import { deskOf } from "../lib/run/desk.ts";
+import { lineNow } from "../lib/run/spot.ts";
+import type { Run } from "../lib/run/types.ts";
+import { stepAt } from "../lib/run/where.ts";
 import type { Runner } from "../lib/run/runner.ts";
 import { withTyped } from "../lib/typed-with.ts";
 import type { WorkflowDraft } from "../lib/use-workflow-draft.js";
@@ -20,6 +23,9 @@ import type { Agents } from "../lib/use-agents.js";
 import type { AgentChoices } from "../canvas/view/values/AgentPicker.tsx";
 import { AgentFace, programName } from "./AgentFace.js";
 import { AgentsList, AgentState } from "./AgentsList.js";
+import type { Ask } from "../canvas/model/asks.ts";
+import type { RunValue } from "../lib/saved-runs.ts";
+import { RunValues } from "./runs/RunValues.js";
 import { WorkflowFooter } from "./WorkflowFooter.js";
 
 export interface WorkflowEditorProps {
@@ -51,12 +57,18 @@ export interface WorkflowEditorProps {
   /** The sidebar asks for a new function or event of this workflow. It is made here, where its name is typed. */
   newPart: NewPart | null;
   onNewPart(): void;
+  lineAsked: LineAsked | null;
+  onLineShown(): void;
+  onCopyRun(run: Run): void;
 }
+
+/** `code`: what the line said when the run stopped there. Without it the number alone counts. */
+export interface LineAsked { workflow: string; line: number; code?: string }
 
 export type NewPart = "function" | "event";
 
 /** The one place where the editor meets the page: the workflow's name and saving above it, its footer below it. */
-export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, scriptRef, onCopyContext, onDetails, others, readScript, runner, agents, methods, newPart, onNewPart }: WorkflowEditorProps) {
+export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, scriptRef, onCopyContext, onDetails, others, readScript, runner, agents, methods, newPart, onNewPart, lineAsked, onLineShown, onCopyRun }: WorkflowEditorProps) {
   const toast = useToast();
   const { edit, flush, isSaved } = draft;
   const onScript = useCallback((script: string, seen: number) => edit({ script }, seen), [edit]);
@@ -117,6 +129,7 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
   const controls = useRef<EditorControls>(null);
   const run = useMemo(() => deskOf(runner, id), [runner, id]);
   const [cursor, setCursor] = useState<CodeCursor | null>(null);
+  const [asking, setAsking] = useState<{ asks: readonly Ask[]; begin(values: readonly RunValue[]): void } | null>(null);
 
   /* ------------------------------------------- how it was saved, and an empty one */
 
@@ -173,6 +186,17 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
     if (editor.get().adding) editor.pick(newPart === "event" ? "on" : "def");
   }, [newPart]);
 
+  useEffect(() => {
+    if (lineAsked === null) return;
+    onLineShown();
+    const { script } = editor.get();
+    const { line, isSure } = lineAsked.code === undefined ? { line: lineAsked.line, isSure: true } : lineNow(script, { line: lineAsked.line, code: lineAsked.code });
+    const step = isSure && !script.problems.some((problem) => problem.locks) ? stepAt(script, line, 0) : null;
+    if (step && mode !== "code") controls.current?.goToStep(step);
+    else controls.current?.openInCode(line);
+    if (!isSure) toast({ title: "The workflow was changed since", message: `The run stopped at line ${lineAsked.line}. Something else may stand there now.`, severity: "info" });
+  }, [lineAsked]);
+
   const copyContext = (ids: readonly string[] | null) => {
     if (ids === null) return onCopyContext();
     const { script, part: at } = editor.get();
@@ -197,9 +221,21 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
         run={run}
         program={ways}
         left={left}
+        onCopyRun={onCopyRun}
+        onAsk={(asks, begin) => setAsking({ asks, begin })}
         onLeft={onLeft}
         agents={{ choices, isOn: agentsAre !== null, onChange: (isOn) => setAgents(isOn ? "list" : null), list: <AgentsList key={agentsAre} ctx={ctx} methods={methods} agents={agents} isNarrow isConnecting={agentsAre === "connect"} /> }}
       />
+      {asking && (
+        <RunValues
+          ctx={ctx} name={shown.name} asks={asking.asks} last={views.of(id)?.place?.values ?? []} onClose={() => setAsking(null)}
+          onRun={(values) => {
+            setAsking(null);
+            views.change(setPlace(id, { values }));
+            asking.begin(values);
+          }}
+        />
+      )}
       <WorkflowFooter ctx={ctx} editor={editor} name={shown.name} cursor={mode === "edit" ? null : cursor} failed={draft.state === "failed" && !draft.missing && !draft.conflict ? draft.error : null} run={run} onRetry={draft.again} onRun={() => controls.current?.showRun()} onSteps={showSteps} onLine={(line) => controls.current?.openInCode(line)} />
     </>
   );

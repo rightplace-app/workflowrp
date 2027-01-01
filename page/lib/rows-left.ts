@@ -5,13 +5,16 @@ export interface RowsLeft {
   /** The ids of the workflows whose parts are shown. */
   expanded: string[];
   shown: Shown;
+  /** The sections of the sidebar that are folded. */
+  folded: string[];
   /** Something was kept: then an open workflow that was closed in the sidebar stays closed. */
   isKept: boolean;
 }
 
 export function readRowsLeft(stored: unknown): RowsLeft {
   const isKept = typeof stored === "object" && stored !== null && Array.isArray((stored as RowsLeft).expanded);
-  if (!isKept) return { expanded: [], shown: null, isKept };
-  const { expanded, shown } = stored as { expanded: unknown[]; shown: unknown };
-  return { expanded: expanded.filter((id): id is string => typeof id === "string"), shown: shown === "approvals" || shown === "agents" || (typeof shown === "string" && /^run:[\w-]+$/.test(shown) && shown !== "run:new") ? (shown as Shown) : null, isKept };
+  if (!isKept) return { expanded: [], shown: null, folded: [], isKept };
+  const { expanded, shown, folded } = stored as { expanded: unknown[]; shown: unknown; folded?: unknown };
+  const texts = (list: unknown): string[] => (Array.isArray(list) ? list.filter((id): id is string => typeof id === "string") : []);
+  return { expanded: texts(expanded), folded: texts(folded), shown: shown === "approvals" || shown === "agents" || (typeof shown === "string" && /^run:[\w-]+$/.test(shown) && shown !== "run:new") ? (shown as Shown) : null, isKept };
 }

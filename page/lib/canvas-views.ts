@@ -3,6 +3,7 @@
 // finished. One row of Applet State holds it for all workflows of the Resource,
 // because a row can be written but not deleted: what is gone is taken out of it.
 import type { Kept as EditorKept } from "../canvas/state/kept.ts";
+import { KINDS, type RunValue } from "./saved-runs.ts";
 import type { Part } from "./workflow-parts.ts";
 
 export interface CanvasView { x: number; y: number; zoom: number }
@@ -16,6 +17,8 @@ export interface WorkflowPlace {
   full?: boolean;
   /** The agents did. */
   agents?: boolean;
+  /** What was filled in for the last run, when the workflow asks for values. */
+  values?: readonly RunValue[];
 }
 const FLAGS = ["run", "full", "agents"] as const;
 /** What is kept of one workflow. `views` is by the part's id. */
@@ -51,6 +54,7 @@ function placeIn(value: unknown): WorkflowPlace | null {
   const place: WorkflowPlace = {
     ...(value.mode === "edit" || value.mode === "both" || value.mode === "code" ? { mode: value.mode } : {}),
     ...(typeof value.part === "string" && value.part !== "" ? { part: value.part } : {}),
+    ...(Array.isArray(value.values) && value.values.length > 0 && value.values.every((one) => isRecord(one) && typeof one.name === "string" && KINDS.some(({ kind }) => kind === one.kind) && "value" in one) ? { values: value.values as RunValue[] } : {}),
     ...Object.fromEntries(FLAGS.flatMap((flag) => (value[flag] === true ? [[flag, true]] : []))),
   };
   return Object.keys(place).length > 0 ? place : null;

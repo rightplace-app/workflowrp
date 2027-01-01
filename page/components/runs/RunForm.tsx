@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@rightplace/ui";
 import { messageOf, type Api, type WorkflowRow } from "../../api.js";
 import { Icon } from "../../canvas/view/Icon.tsx";
-import { fieldsFor, ownOf, typedOf, valueOf, wantedOf, wrongWith, type SavedRun, type TypedValue } from "../../lib/saved-runs.ts";
+import type { Ask } from "../../canvas/model/asks.ts";
+import { fieldsFor, keptOf, ownOf, typedOf, wantedOf, wrongWith, type SavedRun, type TypedValue } from "../../lib/saved-runs.ts";
 import { NAME_MAX } from "../DetailsModal.js";
 import type { Resources } from "./use-resources.js";
 import { readWorkflow } from "./use-runs.js";
@@ -24,7 +25,7 @@ export function RunForm({ methods, rows, resources, run, workflow: first, onDone
   const [workflow, setWorkflow] = useState(run?.workflow ?? first ?? rows[0]?.id ?? "");
   const [name, setName] = useState(run?.name ?? "");
   const [values, setValues] = useState<TypedValue[]>(() => run?.values.map(typedOf) ?? []);
-  const [script, setScript] = useState<{ wanted: readonly string[]; own: ReadonlySet<string> } | null>(null);
+  const [script, setScript] = useState<{ asks: readonly Ask[]; wanted: readonly string[]; own: ReadonlySet<string> } | null>(null);
   const [isChecked, setChecked] = useState(false);
   const [isBusy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -38,23 +39,27 @@ export function RunForm({ methods, rows, resources, run, workflow: first, onDone
     readWorkflow(methods, workflow).then((read) => {
       if (now.current !== workflow) return;
       const wanted = wantedOf(read);
-      setScript({ wanted, own: ownOf(read) });
-      // Those the workflow before needed and nobody filled in go with it.
+      const { asks } = read;
+      setScript({ asks, wanted, own: ownOf(read) });
+      // The fields of the workflow before go with it, unless this one has the same.
       const before = asked.current;
-      asked.current = wanted;
-      setValues((had) => fieldsFor(wanted, had.filter((one) => one.text !== "" || !before.includes(one.name) || wanted.includes(one.name))));
+      const names = [...asks.map((ask) => ask.name), ...wanted];
+      asked.current = names;
+      setValues((had) => fieldsFor(wanted, had.filter((one) => !before.includes(one.name) || names.includes(one.name)), asks));
     }, (failed: unknown) => now.current === workflow && setError(messageOf(failed)));
   }, [methods, workflow]);
   const title = rows.find((row) => row.id === workflow)?.name ?? "";
 
+  const askOf = (of: string) => script?.asks.find((ask) => ask.name === of);
+
   const save = async (isRun: boolean) => {
     if (isBusy || !script) return;
     setChecked(true);
-    if (values.some((one) => wrongWith(one, values) !== "")) return;
+    if (values.some((one) => wrongWith(one, values, askOf(one.name)) !== "")) return;
     setBusy(true);
     setError("");
     try {
-      const saved = await methods.saveRun({ ...(run ? { id: run.id } : {}), name: name.trim() || title, ...(run ? {} : { workflow }), values: values.map(valueOf) });
+      const saved = await methods.saveRun({ ...(run ? { id: run.id } : {}), name: name.trim() || title, ...(run ? {} : { workflow }), values: keptOf(values, script.asks) });
       await onDone(saved, isRun);
     } catch (failed) {
       setError(messageOf(failed));
@@ -83,16 +88,22 @@ export function RunForm({ methods, rows, resources, run, workflow: first, onDone
             <span>Name</span>
             <Input value={name} maxLength={NAME_MAX} placeholder={title} onChange={(event) => setName(event.target.value)} />
           </label>
-          <div className="comp-workflow-run-form__values">
-            <b>Values</b>
-            <span>Set at the top when it runs. The workflow itself stays as it is.</span>
-          </div>
-          {script && values.length === 0 && <p className="comp-workflow-run-form__none">This workflow needs no values. You can still set one: it can be read under its name in the workflow.</p>}
-          <ValueFields values={values} onValues={setValues} wanted={script?.wanted ?? []} own={script?.own ?? NOTHING} resources={resources} isChecked={isChecked} />
-          <button type="button" className="comp-workflow-run-form__add" onClick={() => setValues([...values, { name: "", kind: "text", text: "" }])}><Icon name="Plus" size={14} />Add a value</button>
+          {values.length > 0 && <div className="comp-workflow-run-form__values"><b>Values</b><span>What this run begins with. The workflow itself stays as it is.</span></div>}
+          {script && values.length === 0 && <NoValues />}
+          <ValueFields values={values} onValues={setValues} asks={script?.asks ?? []} wanted={script?.wanted ?? []} own={script?.own ?? NOTHING} resources={resources} isChecked={isChecked} />
           {error && <p className="comp-workflow-run-form__error" role="alert">{error}</p>}
         </div>
       </div>
     </section>
+  );
+}
+
+/** How a workflow gets fields of its own. */
+function NoValues() {
+  return (
+    <div className="comp-workflow-run-form__none">
+      <p>This workflow asks for no values. To let it ask, write a line for each at the top of its script:</p>
+      <pre className="comp-workflow-run-form__example">{'@type string $email "Email" "" {required: true}\n@type number $count "How many" 3'}</pre>
+    </div>
   );
 }

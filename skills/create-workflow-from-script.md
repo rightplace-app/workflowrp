@@ -28,6 +28,21 @@ same purpose exists, ask whether to change that one instead.
   `rprp call @rightplace/workflow.create --resource <resourceId> --set-str name="…" --set-file script=<file>`.
 - `icon`: optional, `{ "name": "Zap", "color": "#f59e0b" }`. Leave it out unless the person asked for one.
 
+When the workflow needs something from the person each time it runs, such as an address or a number, let it ask. Write one line for each at
+the top of the script, above the first step:
+
+```
+@type string $email "Email" "" {required: true, placeholder: "name@example.com", help: "Who gets it"}
+@type number $count "How many" 3 {min: 1, max: 10}
+@type select $tone "Tone" "kind" {choices: ["kind", "short"]}
+@type bool $urgent "Urgent" false
+@type resource $doc "Document"
+```
+
+In this order: the kind (`string`, `multiline`, `number`, `bool`, `select`, `multiselect`, `date`, `datetime`, `json`, `resource`), the
+name as the script reads it, the label the person sees, the value it has when nobody fills it in, and the rest in `{ }`. Without
+`required: true` it is optional. The person gets exactly these fields before a run. Do not ask for a password this way.
+
 The answer is the new record with its `id`. The script is kept as given: nobody checked it.
 
 ## Check

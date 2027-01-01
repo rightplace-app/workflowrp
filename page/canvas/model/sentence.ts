@@ -16,7 +16,7 @@ import { plainLines } from "./edit-values.ts";
 import { readValue } from "./expr.ts";
 import { isGap } from "./gap.ts";
 import { callersOf, inputsOf, numbersOf } from "./names.ts";
-import { countSteps, placeOfStep, stepsOf, textOf, walk } from "./read.ts";
+import { asksIn, countSteps, isAsks, placeOfStep, stepsOf, textOf, walk } from "./read.ts";
 import type { Expr, NameRef, Part, Script, Slot, Step, Way } from "./types.ts";
 import { isBuiltIn, parseTemplate, STEP_WORDS } from "./words.ts";
 
@@ -409,6 +409,7 @@ function sayStep(step: Step, ctx: Ctx): Sentence {
 
   switch (step.kind) {
     case "code": {
+      if (isAsks(step)) return { ...base, icon: "ListChecks", atoms: [b("Ask for values first")], body: asksIn(script, step).map(({ label, isRequired }) => (isRequired ? label : `${label} (optional)`)).join(", ") || textOf(script, step.text) };
       const lines = textOf(script, step.text).split(/\r?\n/);
       const more = lines.length - 1;
       return { ...base, icon: "FileCode", atoms: [b("Script")], body: lines[0].trimEnd(), ...(more > 0 ? { more: `+${more} ${more === 1 ? "line" : "lines"}` } : {}) };

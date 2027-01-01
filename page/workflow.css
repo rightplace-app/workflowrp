@@ -48,6 +48,7 @@
 
 .comp-workflow-menu { flex: none; width: 240px; overflow-y: auto; padding: 0 6px 6px; border-right: 0.5px solid var(--border); }
 .comp-workflow-menu__head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 0 8px; }
+.comp-workflow-menu__fold { display: flex; align-items: center; gap: 4px; min-width: 0; flex: 1; height: 100%; text-align: left; }
 .comp-workflow-menu__row { display: flex; align-items: center; border-radius: 6px; }
 .comp-workflow-menu__row:hover, .comp-workflow-menu__row--active { background: var(--accent); color: var(--accent-foreground); }
 .comp-workflow-menu__row--part { padding-left: 18px; }

@@ -1,5 +1,6 @@
 /** A saved run: a workflow, and the values that are set when it begins. The workflow itself stays as it is. */
 import { askedWithout, makesOf, missing } from "../canvas/model/names.ts";
+import type { Ask } from "../canvas/model/asks.ts";
 import { walk } from "../canvas/model/read.ts";
 import type { Script } from "../canvas/model/types.ts";
 
@@ -45,15 +46,37 @@ export function ownOf(script: Script): Set<string> {
   return names;
 }
 
+const KIND_OF: Record<string, ValueKind> = { number: "number", bool: "yesno", boolean: "yesno", resource: "resource", json: "other", array: "other", multiselect: "other" };
+/** The kinds of the language's own form, as a saved run keeps them. One that is not known here is a text, as it is there. */
+export const kindOfAsk = ({ kind }: Ask): ValueKind => KIND_OF[kind] ?? "text";
+/** An empty text is a value of its own. An empty date or choice is none. */
+const canBeEmpty = (ask: Ask): boolean => kindOfAsk(ask) === "text" && ask.choices.length === 0 && ask.kind !== "date" && ask.kind !== "datetime";
+
+/** What the field for it begins with. */
+function firstOf(ask: Ask): TypedValue {
+  const { name, initial } = ask;
+  const kind = kindOfAsk(ask);
+  if (kind === "yesno") return { name, kind, text: initial === true ? "yes" : "no" };
+  const fits = kind === "number" ? typeof initial === "number" : kind === "other" ? initial !== undefined : initial !== undefined && typeof initial !== "object" && (kind === "text" || typeof initial === "string");
+  return { name, kind, text: !fits ? "" : kind === "other" ? JSON.stringify(initial) : String(initial) };
+}
+const isLeftOut = (ask: Ask, { kind, text }: TypedValue): boolean => kind !== "yesno" && (text.trim() === "" || (ask.kind === "multiselect" && text === "[]"));
+
 const NAME = /^[A-Za-z_]\w{0,63}$/;
 
-/** What is wrong with a value as it is typed; "" when nothing is. */
-export function wrongWith(typed: TypedValue, all: readonly TypedValue[]): string {
+/** What is wrong with a value as it is typed; "" when nothing is. `ask`: what the workflow says of it. */
+export function wrongWith(typed: TypedValue, all: readonly TypedValue[], ask?: Ask): string {
+  if (ask && isLeftOut(ask, typed)) return !ask.isRequired ? "" : typed.kind === "resource" ? "Choose a Resource" : ask.choices.length > 0 || ask.kind === "date" || ask.kind === "datetime" ? "Choose one" : "Fill this in";
   if (typed.name === "") return "Give it the name it has in the workflow";
   if (!NAME.test(typed.name)) return "A name has letters, digits and _, and begins with no digit";
   if (all.filter((one) => one.name === typed.name).length > 1) return `$${typed.name} is there twice`;
   if (typed.kind === "resource" && typed.text === "") return "Choose a Resource";
   if (typed.kind === "number" && (typed.text.trim() === "" || !Number.isFinite(Number(typed.text)))) return "This is no number";
+  if (ask && typed.kind === "number") {
+    if (ask.min !== null && Number(typed.text) < ask.min) return `Not less than ${ask.min}`;
+    if (ask.max !== null && Number(typed.text) > ask.max) return `Not more than ${ask.max}`;
+  }
+  if (ask && typed.kind === "text" && ask.choices.length > 0 && !ask.choices.includes(typed.text)) return "Choose one of the list";
   if (typed.kind === "other") {
     try {
       if (JSON.parse(typed.text) === null) return "Leave it out instead";
@@ -70,9 +93,32 @@ export const typedOf = ({ name, kind, value }: RunValue): TypedValue => ({ name,
 /** Another kind keeps what was typed where that can still be meant. */
 export const withKind = (typed: TypedValue, kind: ValueKind): TypedValue => ({ ...typed, kind, text: kind === "yesno" ? "yes" : kind === "resource" || typed.kind === "resource" || typed.kind === "yesno" ? "" : typed.text });
 
-/** The fields for a workflow: those it needs first, then what was there besides. */
-export function fieldsFor(wanted: readonly string[], had: readonly TypedValue[]): TypedValue[] {
-  return [...wanted.map((name) => had.find((one) => one.name === name) ?? { name, kind: "text" as const, text: "" }), ...had.filter((one) => !wanted.includes(one.name))];
+/** The fields for a workflow: what it asks for, then what it reads and nobody gives, then what was there besides. */
+export function fieldsFor(wanted: readonly string[], had: readonly TypedValue[], asks: readonly Ask[] = []): TypedValue[] {
+  const ofAsk = (ask: Ask): TypedValue => {
+    const old = had.find((one) => one.name === ask.name);
+    const kind = kindOfAsk(ask);
+    return !old ? firstOf(ask) : old.kind === kind ? old : withKind(old, kind);
+  };
+  const isNamed = (name: string) => wanted.includes(name) || asks.some((ask) => ask.name === name);
+  return [...asks.map(ofAsk), ...wanted.map((name) => had.find((one) => one.name === name) ?? { name, kind: "text" as const, text: "" }), ...had.filter((one) => !isNamed(one.name))];
+}
+
+/** What is saved of the fields, when nothing is wrong with them: one that was left empty is left out. */
+export const keptOf = (values: readonly TypedValue[], asks: readonly Ask[]): RunValue[] => values.filter((typed) => {
+  const ask = asks.find((one) => one.name === typed.name);
+  return !ask || !isLeftOut(ask, typed) || canBeEmpty(ask);
+}).map(valueOf);
+
+/**
+ * What a run begins with: the given values, and for what is not among them what the script says itself.
+ * `wrong`: what it asks for and can not begin without, or what does not fit what it asks for any more.
+ */
+export function readyOf(values: readonly RunValue[], asks: readonly Ask[]): { values: RunValue[]; wrong: Ask[] } {
+  const had = values.map(typedOf);
+  const all = fieldsFor([], had, asks);
+  const wrong = asks.filter((ask) => wrongWith(all.find((one) => one.name === ask.name)!, all, ask) !== "");
+  return { wrong, values: wrong.length > 0 ? [...values] : keptOf(all, asks).map((one) => (values.find((given) => given.name === one.name && given.kind === one.kind) ?? one)) };
 }
 
 /** As the program takes them. */

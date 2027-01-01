@@ -28,7 +28,7 @@ export function useRunView(editor: CanvasEditor, desk: RunDesk | undefined, /** 
   const isPanelOn = useEditorValue(editor, (state) => state.panel);
   const isTyping = useEditorValue(editor, (state) => state.typing !== null);
   const id = useRun(desk, (run) => run?.id ?? null);
-  const failed = useRun(desk, (run) => (run?.problem ? run : null));
+  const failed = useRun(desk?.seen, (run) => (run?.problem ? run : null));
   const marks = useMemo(() => marksOf(failed, script), [failed, script]);
 
   // What was chosen when the run was asked for. Another choice asks for that step.

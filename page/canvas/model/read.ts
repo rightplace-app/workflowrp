@@ -12,6 +12,8 @@
  */
 import { cursor, peek, readCallName, readExpr, readTarget, takeSign, unquoted, valueIn } from "./expr.ts";
 import type { Cursor } from "./expr.ts";
+import { ASK, readAsk } from "./asks.ts";
+import type { Ask } from "./asks.ts";
 import { KEYWORDS, tokensOf } from "./tokens.ts";
 import type { Token } from "./tokens.ts";
 import type { Definition, Expr, Item, List, Mark, NameRef, Note, Part, Problem, Script, Section, Slot, Span, Step, StepKind, Way } from "./types.ts";
@@ -130,6 +132,7 @@ interface Reading {
   /** Lists without a line of their own, and the white space of the block around them. */
   bare: { list: List; around: string }[];
   units: Map<string, number>;
+  asks: Ask[];
 }
 
 /** Deeper than this a block is shown as text. It keeps a broken script from filling the memory. */
@@ -760,6 +763,9 @@ interface Above {
   between: [number, number] | null;
 }
 
+/** `@type` lines: they say what the workflow asks for, and belong to no step. */
+const isAsking = ({ marks }: Above): boolean => marks.length > 0 && marks.every((mark) => mark.name === ASK);
+
 const nothing = (): Above => ({ from: -1, note: null, marks: [], between: null });
 
 function noteOf(r: Reading, [from, to]: [number, number]): Note {
@@ -816,7 +822,7 @@ function readList(r: Reading, id: string, from: number, to: number, inside: Span
       while (rows[end - 1].kind === "empty") end--;
       const text = { from: marks[0].span.from, to: marks[marks.length - 1].span.to };
       const isAbove = note !== null && rows[note[0]].from < text.from;
-      items.push(asCode(r, text, { from: rows[start].from, to: rows[end - 1].to }, { ...nothing(), note: isAbove ? note : null }));
+      items.push(asCode(r, text, { from: rows[start].from, to: rows[end - 1].to }, { ...nothing(), note: isAbove ? note : null }, null, isAsking(above) ? "asks" : ""));
       if (between) section(between);
     } else if (note) section(note);
     above = nothing();
@@ -829,6 +835,7 @@ function readList(r: Reading, id: string, from: number, to: number, inside: Span
       if (above.marks.length === 0) flush(index);
       index++;
     } else if (row.kind === "comment") {
+      if (isAsking(above)) flush(index);
       if (above.from < 0) above.from = index;
       const block = above.marks.length > 0 ? above.between : above.note;
       const next: [number, number] = [block && block[1] === index - 1 ? block[0] : index, index];
@@ -836,12 +843,17 @@ function readList(r: Reading, id: string, from: number, to: number, inside: Span
       else above.note = next;
       index++;
     } else if (row.kind === "mark") {
+      const mark = markOf(r, row);
+      if (mark.name !== ASK && isAsking(above)) flush(index);
       if (above.from < 0) above.from = index;
-      above.marks.push(markOf(r, row));
+      above.marks.push(mark);
+      const ask = mark.name === ASK ? readAsk(mark.args, mark.span) : null;
+      if (ask && id === "main" && !r.asks.some((one) => one.name === ask.name)) r.asks.push(ask);
       above.note ??= above.between;
       above.between = null;
       index++;
     } else {
+      if (isAsking(above)) flush(index);
       const next = afterStep(r, index, row.first);
       items.push(readItem(r, row.first, index, next, above, false));
       above = nothing();
@@ -859,12 +871,12 @@ function afterStep(r: Reading, row: number, at: number): number {
 }
 
 /** A step that is only text. */
-function asCode(r: Reading, text: Span, lines: Span, above: Above, tail: Span | null = null): Step {
+function asCode(r: Reading, text: Span, lines: Span, above: Above, tail: Span | null = null, form = ""): Step {
   const first = /^\S+/.exec(r.text.slice(text.from, Math.min(text.to, text.from + 80)))?.[0] ?? "";
   const word = /^@?\w+/.exec(first)?.[0] ?? first;
   return {
     type: "step", id: freshId(r), kind: "code", lines, text, head: text, note: above.note ? noteOf(r, above.note) : null, marks: above.marks, tail,
-    word: { from: text.from, to: text.from + word.length }, name: word.toLowerCase(), form: "", slots: [], result: null, makes: [], ways: [], end: null,
+    word: { from: text.from, to: text.from + word.length }, name: word.toLowerCase(), form, slots: [], result: null, makes: [], ways: [], end: null,
   };
 }
 
@@ -1271,7 +1283,7 @@ function readPart(r: Reading, block: Block, base: Base): Definition | null {
 
 export function readScript(text: string): Script {
   const tokens = tokensOf(text);
-  const r: Reading = { text, tokens, rows: rowsOf(text, tokens), blocks: new Map(), parts: [], problems: [], starts: startsOf(text), ids: 0, deep: 0, bare: [], units: new Map() };
+  const r: Reading = { text, tokens, rows: rowsOf(text, tokens), blocks: new Map(), parts: [], problems: [], starts: startsOf(text), ids: 0, deep: 0, bare: [], units: new Map(), asks: [] };
   findOpenPieces(r);
   match(r);
   const whole = { from: 0, to: text.length };
@@ -1285,7 +1297,7 @@ export function readScript(text: string): Script {
   r.parts.sort((a, b) => a.lines.from - b.lines.from);
   r.problems.sort((a, b) => a.span.from - b.span.from);
   const line = text.indexOf("\n");
-  const script: Script = { text, parts: [main, ...r.parts], problems: r.problems, eol: line > 0 && text[line - 1] === "\r" ? "\r\n" : "\n", unit };
+  const script: Script = { text, parts: [main, ...r.parts], problems: r.problems, eol: line > 0 && text[line - 1] === "\r" ? "\r\n" : "\n", unit, asks: r.asks };
   lineStarts.set(script, r.starts);
   return script;
 }
@@ -1302,6 +1314,10 @@ export function lineAt(script: Script, position: number): number {
   if (!starts) lineStarts.set(script, (starts = startsOf(script.text)));
   return lineOf(starts, position);
 }
+
+/** Only `@type` lines: what the workflow asks for. It stands in the list of steps, but nothing runs there. */
+export const isAsks = (step: Step): boolean => step.kind === "code" && step.form === "asks";
+export const asksIn = (script: Script, { text }: Step): Ask[] => script.asks.filter(({ span }) => text.from <= span.from && span.to <= text.to);
 
 /** The steps of this list itself, without headings and definitions and without the steps inside them. */
 export const stepsOf = (list: List): Step[] => list.items.filter((item): item is Step => item.type === "step");

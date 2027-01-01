@@ -30,8 +30,11 @@ export function NamesFrom({ editor, ctx, step }: Props) {
   if (all.length === 0) return null;
   const here = placeOfStep(ctx.script, step.id)?.part.id;
   // What a function or an event gets has no step. These names stand together in one line.
-  const given = all.filter(({ by }) => by.every((one) => one.how === "input"));
-  const made = all.filter((one) => !given.includes(one));
+  const inputs = all.filter(({ by }) => by.every((one) => one.how === "input"));
+  const isPart = (id: string) => ctx.script.parts.some((part) => part.kind !== "main" && part.id === id);
+  const asked = inputs.filter(({ name, by }) => ctx.script.asks.some((ask) => `$${ask.name}` === name) && !isPart(by[0].id));
+  const given = inputs.filter((one) => !asked.includes(one));
+  const made = all.filter((one) => !inputs.includes(one));
   const giver = ctx.script.parts.find((one) => one.id === given[0]?.by[0].id);
   return (
     <Section title="Where its names come from">
@@ -39,6 +42,12 @@ export function NamesFrom({ editor, ctx, step }: Props) {
         <div className="wf-panel__given">
           {given.map(({ name }) => <Pill key={name} name={name} />)}
           <button type="button" className="wf-link wf-value-quiet" onClick={() => editor.choose(giver.id)}>given to this {giver.kind === "on" ? "event" : "function"}</button>
+        </div>
+      )}
+      {asked.length > 0 && (
+        <div className="wf-panel__given">
+          {asked.map(({ name }) => <Pill key={name} name={name} />)}
+          <button type="button" className="wf-link wf-value-quiet" onClick={() => editor.choose(asked[0].by[0].id)}>asked for before the workflow runs</button>
         </div>
       )}
       {made.map(({ name, by }) => {

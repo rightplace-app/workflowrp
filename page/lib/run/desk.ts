@@ -1,14 +1,18 @@
 /** The runs of one workflow, as its editor needs them. */
 import type { Script } from "../../canvas/model/types.ts";
+import type { RunValue } from "../saved-runs.ts";
 import type { Asked, Runner } from "./runner.ts";
+import { seenOf } from "./seen.ts";
 import type { LeftOut, Run } from "./types.ts";
 
 export interface RunDesk {
   /** The last run. The same object while nothing changed. */
   get(): Run | null;
   subscribe(listener: () => void): () => void;
+  /** What is drawn: a run that is over in a moment does not flash (`seen.ts`). */
+  seen: Pick<RunDesk, "get" | "subscribe">;
   /** False while it still runs. */
-  start(script: Script, leftOut: LeftOut, from?: string): boolean;
+  start(script: Script, leftOut: LeftOut, from?: string, values?: readonly RunValue[]): boolean;
   /** A run can begin with a step in the middle: the last one has what the steps before it gave. */
   canBegin(): boolean;
   stop(): void;
@@ -29,9 +33,10 @@ export function deskOf(runner: Runner, workflow: string): RunDesk {
   return {
     get,
     subscribe: runner.subscribe,
+    seen: { get: () => seenOf(runner).get(workflow), subscribe: seenOf(runner).subscribe },
     canBegin: () => runner.hasLast(workflow),
-    start(script, leftOut, from) {
-      if (!runner.start(workflow, script, leftOut, from === undefined ? {} : { from })) return false;
+    start(script, leftOut, from, values) {
+      if (!runner.start(workflow, script, leftOut, { ...(from === undefined ? {} : { from }), ...(values ? { values } : {}) })) return false;
       own.clear();
       own.add(get()!.id);
       return true;
