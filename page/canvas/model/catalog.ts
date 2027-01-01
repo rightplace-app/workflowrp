@@ -6,6 +6,7 @@
 import type { Step } from "./types.ts";
 import { isBuiltIn, MODULES, parseTemplate, STEP_WORDS } from "./words.ts";
 import type { StepWords, ValueWords } from "./words.ts";
+import type { ToolFacts } from "./tool-steps.ts";
 
 export type ValueType = "any" | "text" | "number" | "flag" | "list" | "object" | "name" | "condition" | "date";
 
@@ -30,6 +31,8 @@ export interface CatalogValue {
   default?: string;
   /** The language takes it as it is written: a text in quotes, or what else its `type` says, but no name and no calculation. */
   written?: true;
+  /** It is the id of a Resource of one of these types. With none of them named, of any. */
+  resource?: readonly string[];
 }
 
 export interface CatalogStep {
@@ -39,7 +42,7 @@ export interface CatalogStep {
   name: string;
   /** The bold words of its sentence: "Add". */
   verb: string;
-  /** `math`; `core` for the language itself; `own` for a function of this workflow. */
+  /** `math`; `core` for the language itself; `own` for a function of this workflow; `applet` for a tool of an installed Applet. */
   module: string;
   /** The heading in the add list. */
   group: string;
@@ -68,6 +71,8 @@ export interface CatalogStep {
   isOld?: true;
   /** A second name for this step. The add list offers it only to who asks for it by name. */
   sameAs?: string;
+  /** Of a tool of an Applet. */
+  tool?: ToolFacts;
 }
 
 export interface Catalog {
@@ -75,7 +80,12 @@ export interface Catalog {
   byId: Map<string, CatalogStep>;
   /** For `find`: the steps in the order in which equal hits are shown, with their words cut up. */
   rows: Row[];
+  /** What the steps say of the Resources. They are a part of the catalog, for what is drawn with it is drawn anew with another one. */
+  resources?: ResourceNames;
 }
+
+export interface ResourceNames { nameOf(id: string): string | null; all: readonly { id: string; name: string; type: string }[] }
+export const withResources = (catalog: Catalog, resources: ResourceNames): Catalog => ({ ...catalog, resources });
 
 /** The description of the modules, as `nativeModules` of the editor's source has it. */
 export type Modules = Record<string, { moduleMetadata?: unknown; functionMetadata?: Record<string, unknown> }>;
@@ -171,8 +181,8 @@ const CORE: readonly [group: string, steps: Record<string, CoreStep>][] = [
       ],
     },
     approve: {
-      name: "Wait for approval", icon: "UserCheck", sentence: "*Wait* for approval {question}[: {detail}]", help: "Waits until a person allows it.", words: "approve allow confirm permission human",
-      values: [value("question", "Question", "text", "What the person allows", { ...fixed, example: "\"Send 3 invoices\"" }), value("detail", "Detail", "text", "What helps to decide", { ...maybe, ...fixed })],
+      name: "Wait for approval", icon: "UserCheck", sentence: "*Wait* for approval {question}[: {detail}][, choosing from {choose}]", help: "Waits until a person allows it. The person can also choose where the steps inside work, such as the Docs to save in.", words: "approve allow confirm permission human choose pick select resource",
+      values: [value("question", "Question", "text", "What the person allows", { ...fixed, example: "\"Send 3 invoices\"" }), value("detail", "Detail", "text", "What helps to decide", { ...maybe, ...fixed }), value("choose", "The person also chooses", "text", "A Resource of this kind, for the steps inside", { ...maybe, ...fixed, example: "\"docs\"" })],
     },
     think: {
       isOld: true, name: "Ask the model", icon: "Sparkles", sentence: "*Ask* the model[ {model}]: {text}", help: "Gives an instruction to the AI model and takes its answer.", words: "think ai llm prompt claude gpt generate summarize write", result: "answer", returns: "The answer of the model",
@@ -242,8 +252,11 @@ export function withFunctions(catalog: Catalog, functions: readonly { name: stri
     values: params.map((param, i) => ({ key: `arg:${i}`, label: param.replace(/^\$/, ""), type: "any", required: true, help: "" })),
   }));
   const from = (core: boolean) => catalog.steps.filter((step) => step.module !== "own" && (step.module === "core") === core);
-  return catalogOf([...from(true), ...own, ...from(false)]);
+  return { ...catalogOf([...from(true), ...own, ...from(false)]), ...(catalog.resources ? { resources: catalog.resources } : {}) };
 }
+
+/** The catalog with these tools of Applets in the place of those it had. */
+export const withTools = (catalog: Catalog, tools: readonly CatalogStep[]): Catalog => catalogOf([...catalog.steps.filter((step) => step.module !== "applet"), ...tools]);
 
 /** The entry for a step of a script; null when there is none, and the step has to be shown with its own words. */
 export function entryOf(catalog: Catalog, step: Pick<Step, "kind" | "name" | "form">): CatalogStep | null {
@@ -301,7 +314,7 @@ function plainWords(data: StepData, word: string): StepWords {
 }
 
 /** `expectedType` as "Expected type". */
-const plainLabel = (name: string): string => {
+export const plainLabel = (name: string): string => {
   const words = name.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/_/g, " ").toLowerCase();
   return words.charAt(0).toUpperCase() + words.slice(1);
 };

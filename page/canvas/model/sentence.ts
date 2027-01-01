@@ -396,6 +396,7 @@ function sayStep(step: Step, ctx: Ctx): Sentence {
     if (key === "alias") return [{ t: "w", s: raw, key }];
     // `emit order`: the name of the event may stand without quotes.
     if (key === "event" && slot.expr.type === "code") return [{ t: "v", s: `"${raw}"`, key, code: raw }];
+    if (slot.expr.type === "text" && entry && valueAt(entry, key)?.resource) return [{ t: "v", s: slot.expr.value === "" ? "no Resource" : ctx.catalog.resources?.nameOf(slot.expr.value) ?? "A Resource that is not here", key, code: raw }];
     return [valueAtom(text, slot.expr, key)];
   };
   const written = [...step.slots.filter((slot) => !isEmpty(slot)).map((slot) => slot.key), ...(step.result ? ["name"] : []), ...(loop ? ["item", "key"].slice(0, step.makes.length) : [])];

@@ -11,6 +11,7 @@ import { createKeeper, LEFT_LOOKS } from "./keeper.ts";
 import type { Store, Waiting } from "./keeper.ts";
 import { createRunner } from "./runner.ts";
 import type { Asker, Runner } from "./runner.ts";
+import type { ToolCall, ToolCaller, ToolSaid } from "./tools.ts";
 import { readScript, walk } from "../../canvas/model/read.ts";
 import type { Step } from "../../canvas/model/types.ts";
 import { placeIn } from "./marks.ts";
@@ -107,6 +108,24 @@ test("an answer, and the next turn, count only for the agent the question is wit
   assert.equal(await one.change(to("Tom", 2)), false);
 });
 
+test("a run that takes long says so, and no other window takes it up; one that was left is taken up as soon as any", async () => {
+  const { keeper } = disk();
+  const [one, two] = [keeper(), keeper()];
+  await one.save(record());
+  await one.take("r1", { askedAt: 5 }, "d-1");
+  for (let look = 1; look < 3 * LEFT_LOOKS; look++) {
+    if (look % 6 === 0) await one.renew("r1");
+    assert.equal((await two.load()).left.length, 0, `look ${look}`);
+  }
+  for (let look = 1; look < LEFT_LOOKS; look++) await two.load();
+  const [mine] = (await two.load()).left;
+  assert.equal(await mine.claim(), true);
+  // Who had it before does not keep it from the one who has it now.
+  await one.renew("r1");
+  await two.renew("r1");
+  assert.equal((await one.load()).left.length, 0);
+});
+
 const HOST = process.env.ROBINPATH_HOST;
 const real = { skip: HOST ? false : "ROBINPATH_HOST is not set" };
 
@@ -125,8 +144,9 @@ function rightplace() {
     return { running: true, processKey: "p" };
   };
   const listen = async (hear: (payload: unknown) => void) => (heard.add(hear), () => void heard.delete(hear));
-  const page = (keeper: ReturnType<typeof createKeeper>, asker?: Asker, confirmPerson?: () => Promise<unknown>): Runner => createRunner({
+  const page = (keeper: ReturnType<typeof createKeeper>, asker?: Asker, confirmPerson?: () => Promise<unknown>, tools?: ToolCaller): Runner => createRunner({
     keeper,
+    tools,
     confirmPerson,
     asker,
     call,
@@ -720,5 +740,123 @@ test("a run that asks while it is looked for unknown ones stays in its page", re
   });
   assert.equal(stateOf(page), "waiting");
   page.stop("w");
+  app.quit();
+});
+
+/** The tools of RightPlace: `say` answers each call, and `seen` has them all. */
+function applets(say: (call: ToolCall, ask: boolean) => ToolSaid | Promise<ToolSaid>) {
+  const seen: { run: string; n: number; name: string; fields: unknown; ask: boolean }[] = [];
+  const tools: ToolCaller = {
+    nameOf: (id) => (id === "d-1" ? "Team docs" : null),
+    call: async ({ id }, n, call, ask) => (seen.push({ run: id, n, name: call.name, fields: call.fields, ask }), say(call, ask)),
+  };
+  return { tools, seen };
+}
+const SAVE = "@rightplace/docs.createFromData";
+
+test("what an agent wrote is saved with the tool of an Applet, where the person chose, also when RightPlace was closed meanwhile", real, async () => {
+  const { keeper } = disk();
+  const script = readScript([
+    'ask "Material on bees" from "Kai" into $text',
+    'approve "Save this document?" "$text" choose "docs" into $docs',
+    `  ${SAVE} $docs {items: [{type: "text", value: $text, label: "Bees"}]} into $saved`,
+    "  log `Saved as $saved.path`",
+    "endapprove",
+    'approve "And now, with $docs?"',
+    '  log "end"',
+    "endapprove",
+  ].join("\n"));
+  const kai: Asker = { ask: async () => "sent", answers: async (ids) => Object.fromEntries(ids.map((id) => [id, "# Bees"])), drop: async () => undefined };
+  const { tools, seen } = applets(() => ({ state: "done", answer: { path: "Bees.md" } }));
+  const one = rightplace();
+  const first = one.page(keeper(), kai, undefined, tools);
+  first.start("w", script);
+  await until("the person is asked", () => stateOf(first) === "waiting" && !first.get("w")!.question!.to);
+  assert.deepEqual([first.get("w")!.question!.choose, first.get("w")!.question!.detail], ["docs", "# Bees"]);
+  assert.equal(seen.length, 0);
+  first.close();
+  one.quit();
+
+  const two = rightplace();
+  const second = two.page(keeper(), kai, undefined, tools);
+  await second.recall();
+  assert.equal(second.get("w")!.question!.choose, "docs");
+  await second.answer("w", shownOf(second), "d-1");
+  await until("the next question", () => second.get("w")?.question?.text === "And now, with Team docs?");
+  assert.deepEqual(linesOf(second), ["Saved as Bees.md"]);
+  await answer(second, true);
+  await until("the end", () => stateOf(second) === "done");
+  assert.deepEqual(linesOf(second), ["Saved as Bees.md", "end"]);
+  // Once, although the script was begun anew after each answer.
+  assert.deepEqual(seen.map(({ n, name, fields, ask }) => ({ n, name, fields, ask })), [{ n: 2, name: SAVE, ask: true, fields: { items: [{ type: "text", value: "# Bees", label: "Bees" }], resourceId: "d-1" } }]);
+  second.close();
+  two.quit();
+});
+
+test("RightPlace asks for a tool once, and the run waits for that; a no is an error the script can catch", real, async () => {
+  const { keeper } = disk();
+  const script = readScript(`do\n  ${SAVE} "d-1" {items: [1]} into $saved\n  log $saved.path\ncatch $e\n  log $e\nenddo`);
+  for (const isAllowed of [true, false]) {
+    let looks = 0;
+    const { tools, seen } = applets((_, ask) => (ask || ++looks < 2 ? { state: "waiting" } : isAllowed ? { state: "done", answer: { path: "a.md" } } : { state: "refused" }));
+    const app = rightplace();
+    const page = app.page(keeper(), undefined, undefined, tools);
+    page.start("w", script);
+    await until("it says that RightPlace asks", () => page.get("w")?.tool?.asks === true);
+    assert.equal(stateOf(page), "running");
+    await until("the end", () => stateOf(page) === "done");
+    assert.deepEqual(seen.map(({ n, ask }) => [n, ask]), [[0, true], [0, false], [0, false]]);
+    assert.equal(linesOf(page)[0], isAllowed ? "a.md" : `${SAVE}: You did not allow this tool for this workflow`);
+    assert.equal(page.get("w")!.tool ?? null, null);
+    page.close();
+    app.quit();
+  }
+});
+
+test("what a tool says when it fails ends the run there, a large answer is told, and Stop says what may still happen", real, async () => {
+  const { keeper } = disk();
+  const app = rightplace();
+  let say: () => ToolSaid | Promise<ToolSaid> = () => { throw Object.assign(new Error("That file name can't be used"), { code: "TOOL_FAILED" }); };
+  const { tools } = applets(() => say());
+  const page = app.page(keeper(), undefined, undefined, tools);
+  const script = readScript(`log 1\n${SAVE} "d-1" {items: [1]} into $saved\nlog $saved`);
+  page.start("w", script);
+  await until("it failed", () => stateOf(page) === "failed");
+  assert.deepEqual([page.get("w")!.problem!.line, page.get("w")!.problem!.message], [2, `${SAVE}: That file name can't be used`]);
+
+  say = () => ({ state: "done", answer: null, tooLarge: true });
+  page.start("w", script);
+  await until("the end", () => stateOf(page) === "done");
+  assert.match(linesOf(page)[1], /too large/);
+
+  say = () => new Promise(() => undefined);
+  page.start("w", script);
+  await until("it works", () => Boolean(page.get("w")?.tool));
+  page.stop("w");
+  await until("stopped", () => stateOf(page) === "stopped");
+  assert.match(linesOf(page).at(-1)!, /may still finish/);
+
+  assert.equal(page.get("w")!.tool, null);
+
+  // Stopped while RightPlace asks: the question is not shown any more.
+  say = () => ({ state: "waiting" });
+  page.start("w", script);
+  await until("RightPlace asks", () => page.get("w")?.tool?.asks === true);
+  page.stop("w");
+  await until("stopped", () => stateOf(page) === "stopped");
+  assert.equal(page.get("w")!.tool, null);
+
+  // Stopped right before the tool: nothing is called.
+  say = () => assert.fail("nothing is called after Stop");
+  page.start("w", readScript(`wait 300\n${SAVE} "d-1" {items: [1]}`));
+  await until("it runs", () => stateOf(page) === "running");
+  page.stop("w");
+  await until("stopped", () => stateOf(page) === "stopped");
+
+  // A step without its Resource reaches no tool.
+  say = () => assert.fail("nothing is called");
+  page.start("w", readScript(`${SAVE} $nothing {items: [1]}`.replace("$nothing", "null")));
+  await until("it failed", () => stateOf(page) === "failed");
+  page.close();
   app.quit();
 });

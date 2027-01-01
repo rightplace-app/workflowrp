@@ -43,6 +43,27 @@ In this order: the kind (`string`, `multiline`, `number`, `bool`, `select`, `mul
 name as the script reads it, the label the person sees, the value it has when nobody fills it in, and the rest in `{ }`. Without
 `required: true` it is optional. The person gets exactly these fields before a run. Do not ask for a password this way.
 
+### Tools of other Applets as steps
+
+Every tool an installed Applet has can be a step. Write it with its full name, then the id of the Resource it works on, then one object
+with its fields, as `rprp tool get <tool>` shows them without `resourceId`:
+
+```
+ask "Collect material on $topic. Answer with a Markdown document." from "Kai" into $text
+approve "Save this document?" "$text" choose "docs" into $docs
+  @rightplace/docs.createFromData $docs {items: [{type: "text", value: $text, label: $topic}]} into $saved
+  log `Saved as $saved.path`
+endapprove
+```
+
+- A tool with no Resource of its own (`scope` is `global`) takes only the object.
+- `choose "<resource type>" into $name` behind an `approve` lets the person choose the Resource. Use it when you do not know which one
+  they want. Otherwise write the id in quotes.
+- RightPlace asks the person once whether this workflow may use the tool on that Resource, and again after an agent changed the
+  workflow. You can not answer that, and only a person can start such a run.
+- Tools tagged `safety:destructive` can not be steps.
+- What a tool says when it fails is an error of its step. `do … catch $e … enddo` goes on after it.
+
 The answer is the new record with its `id`. The script is kept as given: nobody checked it.
 
 ## Check

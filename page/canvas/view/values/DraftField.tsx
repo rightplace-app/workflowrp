@@ -16,6 +16,7 @@ import { Condition } from "./Condition.tsx";
 import { OneValue } from "./OneValue.tsx";
 import { asideOf, emptyWords, Label } from "./ValueField.tsx";
 import { typingAt, unsavedAt } from "./spots.ts";
+import { KindOfResource, ResourceField } from "./ToolFields.tsx";
 
 export interface DraftFieldsProps { editor: CanvasEditor; ctx: Ctx; unfinished: Unfinished; fields: readonly Field[] }
 
@@ -34,6 +35,8 @@ export function DraftFields({ editor, ctx, unfinished, fields }: DraftFieldsProp
         <div className="wf-value-many">{own.map((one, index) => <DraftRow key={one.key} editor={editor} ctx={ctx} unfinished={unfinished} field={one} name={own.length > 1 ? `${one.label} ${index + 1}` : one.label} />)}</div>
       </div>
     );
+    if (field.resource) return <ResourceField key={field.key} editor={editor} step={unfinished.id} field={field}>{typed}</ResourceField>;
+    if (unfinished.entry === "approve" && field.key === "choose") return <KindOfResource key={field.key} editor={editor} step={unfinished.id} field={field}>{typed}</KindOfResource>;
     if (!isAsk) return typed;
     return (
       <AskField key={field.key} editor={editor} step={unfinished.id} field={field} form={{ as: unfinished.values.as ?? "", like: unfinished.values.like ?? "" }}>

@@ -17,6 +17,7 @@ import { asName, asWritten, BAD_NAME, isPlainName, whyNoPlainName, whyNot } from
 import { at, bare, both, CANNOT, fill, labelOf, nameOf, write } from "./edit-write.ts";
 import type { Said } from "./edit-write.ts";
 import { readValue } from "./expr.ts";
+import { freeNameIn } from "./names.ts";
 import { findStep, textOf } from "./read.ts";
 import type { Edit, Script, Slot, Span, Splice, Step } from "./types.ts";
 
@@ -168,7 +169,7 @@ function whyNotHere(step: Step, key: string, text: string): string | null {
   if (key === "event") return type === "text" || isPlainName(text) ? null : (whyNot(text) ?? "The name of an event is a text. Put quotes around it.");
   const why = whyNot(text);
   if (why) return why;
-  const onlyText = key === "path" || key === "title" || ((step.kind === "ask" || step.kind === "approve") && (key === "question" || key === "detail" || key === "agent")) || ((step.kind === "remember" || step.kind === "forget") && key === "key");
+  const onlyText = key === "path" || key === "title" || ((step.kind === "ask" || step.kind === "approve") && (key === "question" || key === "detail" || key === "agent" || key === "choose")) || ((step.kind === "remember" || step.kind === "forget") && key === "key");
   if (onlyText && type !== "text") return "The language takes only a text in quotes here.";
   if (step.kind === "ask" && key === "like" && type !== "object" && type !== "list") return "The example is an object or a list.";
   return null;
@@ -253,6 +254,13 @@ function beforeInto(script: Script, step: Step): number {
   return into ? step.word.to + into.index : step.head.to;
 }
 
+/** The name for what is chosen with an approval: `$docs` for "docs". */
+export function nameOfChoice(script: Script, text: string): string {
+  const expr = readValue(text);
+  const word = (expr?.type === "text" ? expr.value : "").split(".").at(-1)!.replace(/\W+/g, "_");
+  return freeNameIn(script, /^[A-Za-z_]\w*$/.test(word) ? word : "chosen");
+}
+
 /** Writes a value that the statement can have but does not have yet. */
 function newValue(script: Script, step: Step, key: string, text: string): Edit {
   const label = `Value of ${called(step)} changed`;
@@ -285,6 +293,13 @@ function newValue(script: Script, step: Step, key: string, text: string): Edit {
   if (kind === "ask" && key === "as") return save([[at(behind(step, "agent", "question")!, ` as ${text}`)]]);
   if (kind === "ask" && key === "like") return put(behind(step, "as", "agent", "question"), "like ");
   if (kind === "approve" && key === "detail") return put(behind(step, "question"));
+  if (kind === "approve" && key === "choose") {
+    const name = nameOfChoice(script, text);
+    return write(script, step, label, [[at(behind(step, "detail", "question")!, ` choose ${text} into ${name}`)]], (saying) => {
+      saying.values.push([key, text]);
+      saying.result = name;
+    });
+  }
   if (kind === "import" && key === "alias") return save([[at(behind(step, "path")!, ` as ${text}`)]]);
   if (kind === "think" && (key === "model" || key === "text")) return put(key === "text" ? (behind(step, "model") ?? word.to) : word.to);
   if (kind === "think" && key === "stream") return save([[at(beforeInto(script, step), " stream")]]);
@@ -303,8 +318,16 @@ export function removeValue(script: Script, stepId: string, key: string): Edit {
   const { kind, form } = step;
   const free =
     (kind === "set" && (key === "fallback" || (key === "value" && form === "var"))) || (kind === "count" && key === "by") || (kind === "return" && key === "value") ||
-    (kind === "ask" && (key === "agent" || key === "as" || key === "like")) || (kind === "approve" && key === "detail") || (kind === "import" && key === "alias") || (kind === "think" && key !== "text");
+    (kind === "ask" && (key === "agent" || key === "as" || key === "like")) || (kind === "approve" && (key === "detail" || key === "choose")) || (kind === "import" && key === "alias") || (kind === "think" && key !== "text");
   if (!free) return refuse("This step can not do without this value.");
+  if (kind === "approve" && key === "choose") {
+    const lead = /\s+choose\s+$/i.exec(script.text.slice(step.text.from, slot.span.from));
+    if (!lead || !step.result) return refuse(CANNOT);
+    return write(script, step, `Value removed from ${called(step)}`, [[{ span: { from: step.text.from + lead.index, to: step.result.span.to }, text: "" }]], (saying) => {
+      saying.values = saying.values.filter(([name]) => name !== key);
+      saying.result = "";
+    });
+  }
   const before = script.text.slice(step.text.from, slot.span.from);
   const lead = key === "agent" ? /\s+from\s+$/i : key === "like" ? /\s+like\s+$/i : key === "as" ? /\s+as\s*:?\s*$/i : key === "by" ? /\s+(?:by|step)\s+$/i : key === "alias" ? /\s+as\s+$/i : key === "value" && kind === "set" ? /\s*(?:=|\sas|\sto)?\s*$/i : kind === "think" && !["model", "stream"].includes(key) ? /\s+(?:as|memory|fallback|observe|guard|tools)(?:\s*:)?\s*$/i : /\s+$/;
   const found = lead.exec(before);

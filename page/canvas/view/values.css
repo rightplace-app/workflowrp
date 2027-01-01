@@ -268,3 +268,16 @@ button.wf-value-kind:hover { background: var(--wf-hover); color: var(--foregroun
 .wf-editor .wf-like { width: 100%; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: inherit; font: inherit; line-height: 18px; resize: vertical; }
 .wf-editor .wf-like:focus { outline: 2px solid var(--ring); outline-offset: -1px; }
 .wf-editor .wf-like::placeholder { color: var(--muted-foreground); }
+
+/* The fields of a tool of an Applet. */
+.wf-tool { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.wf-tool > .wf-value-field { margin-top: 0; }
+.wf-tool > .wf-value-add { justify-self: start; }
+.wf-tool__other { margin-top: 5px; }
+.wf-tool__begin, .wf-tool__foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 28px; }
+.wf-tool__items { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.wf-tool__item { padding: 4px 9px 11px; border: 1px solid var(--border); border-radius: 7px; }
+.wf-tool__item-head { display: flex; align-items: center; justify-content: space-between; height: 26px; margin-right: -5px; color: var(--muted-foreground); font-variant-numeric: tabular-nums; }
+.wf-tool__inside { display: flex; align-items: flex-start; gap: 3px; padding-left: 9px; border-left: 1px solid var(--border); }
+.wf-tool__inside > .wf-tool { flex: 1; min-width: 0; }
+.wf-tool__missing > .wf-value-box:not(.is-active) { border-style: dashed; }

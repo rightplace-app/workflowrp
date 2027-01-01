@@ -5,8 +5,8 @@ import { atomKey, draftSentence } from "../model/sentence.ts";
 export interface StepGroup {
   name: string;
   icon: string;
-  /** Of a module, and not of the language itself. */
-  isModule: boolean;
+  /** Whose steps they are: of the language itself, of its modules, or of an installed Applet. */
+  section: "basic" | "modules" | "applets";
   count: number;
   /** `name` is empty where a group needs no headings. */
   heads: { name: string; steps: CatalogStep[] }[];
@@ -51,6 +51,10 @@ const HEADS: Record<string, [string, string][]> = {
 };
 
 function headsOf(group: string, steps: CatalogStep[]): StepGroup["heads"] {
+  if (steps[0]?.tool) {
+    const names = [...new Set(steps.map((step) => step.tool!.heading))];
+    return names.map((name) => ({ name: names.length > 1 ? name : "", steps: steps.filter((step) => step.tool!.heading === name) }));
+  }
   if (!HEADS[group]) return [{ name: "", steps }];
   const left = new Map(steps.map((step) => [step.id, step]));
   const heads = HEADS[group].map(([name, ids]) => ({ name, steps: ids.split(" ").flatMap((id) => {
@@ -61,20 +65,21 @@ function headsOf(group: string, steps: CatalogStep[]): StepGroup["heads"] {
   return [...heads, { name: "More", steps: [...left.values()] }].filter((head) => head.steps.length > 0);
 }
 
-/** The steps of the language, then your own functions, then the modules. A second name for a step is found by typing it, and is not listed. */
+/** The steps of the language, then your own functions, then the modules, then the tools of the Applets. A second name for a step is found by typing it, and is not listed. */
 export function stepGroups({ steps }: Catalog): StepGroup[] {
   const groups = new Map<string, CatalogStep[]>();
   for (const step of steps) if (!step.sameAs && !step.isOld) groups.set(step.group, [...(groups.get(step.group) ?? []), step]);
-  const rank = ({ module }: CatalogStep): number => (module === "core" ? 0 : module === "own" ? 1 : 2);
+  const rank = ({ module }: CatalogStep): number => (module === "core" ? 0 : module === "own" ? 1 : module === "applet" ? 3 : 2);
   return [...groups].sort(([, a], [, b]) => rank(a[0]) - rank(b[0])).map(([name, some]) => ({
-    name, icon: PICTURES[name] ?? some[0].icon, isModule: rank(some[0]) === 2, count: some.length, heads: headsOf(name, some),
+    name, icon: PICTURES[name] ?? some[0].icon, section: (["basic", "basic", "modules", "applets"] as const)[rank(some[0])], count: some.length, heads: headsOf(name, some),
   }));
 }
 
 /** The headings on the left, which fold with the groups below them. */
 export const SECTIONS: readonly { id: string; name: string; has(group: StepGroup): boolean }[] = [
-  { id: "basic", name: "Basic steps", has: (group) => !group.isModule },
-  { id: "modules", name: "Modules", has: (group) => group.isModule },
+  { id: "basic", name: "Basic steps", has: (group) => group.section === "basic" },
+  { id: "modules", name: "Modules", has: (group) => group.section === "modules" },
+  { id: "applets", name: "Applets", has: (group) => group.section === "applets" },
 ];
 /** How a heading among the steps of a group is kept when it is folded. */
 export const headId = (group: string, head: string): string => `${group}/${head}`;
@@ -103,6 +108,8 @@ export function valuesOf(step: CatalogStep): (Pick<CatalogValue, "key" | "help" 
   const gaps = draftSentence(step, {}).atoms.filter((atom) => atom.t === "g");
   const at = ({ key }: CatalogValue): number => gaps.findIndex((gap) => gap.key === key || gap.key === atomKey(step, key));
   const small = (label: string): string => (/^[A-Z][a-z]/.test(label) ? label[0].toLowerCase() + label.slice(1) : label);
-  return step.values.map((value) => ({ value, at: at(value) })).sort((a, b) => (a.at < 0 ? Infinity : a.at) - (b.at < 0 ? Infinity : b.at) || 0)
-    .map(({ value: { key, label, help, required }, at: index }) => ({ key, help, required, name: gaps[index]?.s ?? small(label) }));
+  // The fields of a tool are told one by one, and not as the one object that they are.
+  const own = (step.tool?.fields ?? []).map(({ name, label, help, required }) => ({ key: `field:${name}`, name: small(label), help, required }));
+  return [...step.values.filter((value) => value.key !== step.tool?.fieldsKey).map((value) => ({ value, at: at(value) })).sort((a, b) => (a.at < 0 ? Infinity : a.at) - (b.at < 0 ? Infinity : b.at) || 0)
+    .map(({ value: { key, label, help, required }, at: index }) => ({ key, help, required, name: gaps[index]?.s ?? small(label) })), ...own];
 }

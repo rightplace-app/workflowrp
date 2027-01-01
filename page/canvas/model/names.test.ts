@@ -344,3 +344,10 @@ function sizeOf(script: Script): number {
   for (const { list } of listsOf(script).values()) count += list.items.length;
   return count;
 }
+
+test("what a person chooses with an approval is there for the steps inside, and after it only perhaps", () => {
+  const script = read("$text = 1", "approve \"Save?\" choose \"docs\" into $docs", "  log $docs", "endapprove");
+  assert.equal(missing(script).size, 0);
+  const without = read("approve \"Save?\"", "  log $docs", "endapprove");
+  assert.equal(missing(without).size, 1);
+});

@@ -17,6 +17,7 @@ import type { Ctx } from "../model/sentence.ts";
 import type { Edit, Script } from "../model/types.ts";
 import type { Unfinished } from "./types.ts";
 import { isSaid } from "./values.ts";
+import { nameOfChoice } from "../model/edit-values.ts";
 
 export const isWrap = (id: string): id is WrapKind => ["if", "for", "count", "while", "repeat", "group", "try", "together"].includes(id);
 
@@ -88,7 +89,9 @@ export function finishEdit(ctx: Ctx, draft: Unfinished): Edit {
     }
   }
   if (around.length > 0 && isWrap(entry.id)) return wrap(script, around, { kind: entry.id, values: byCatalog(entry, values) });
-  const statement = statementFor(entry, values, result);
+  // The statement is made on its own. Which names are free only the script itself can tell.
+  const chosen = entry.id === "approve" && values.choose ? nameOfChoice(script, values.choose) : null;
+  const statement = statementFor(entry, values, result ?? chosen);
   return "why" in statement ? refuse(statement.why) : insert(script, place, statement.text);
 }
 

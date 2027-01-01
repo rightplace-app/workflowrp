@@ -18,6 +18,7 @@ mod pieces;
 mod run;
 mod saved;
 mod store;
+mod tools;
 mod values;
 
 #[cfg(test)]
@@ -28,6 +29,8 @@ mod run_tests;
 mod saved_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod tools_tests;
 
 use agents::{answer_question, answers, ask_agent, change_agent, take_agent, confirm_person, connect_agent, drop_question, get_question, list_agents, remove_agent};
 use model::{check_script, clean_description, clean_name, copy_name, fail, icon_param, limit_param, object, opt_str, opt_time, req_str, sort_newest_first, Icon, Meta};
@@ -36,6 +39,7 @@ use saved::{call_person, delete_run, kept_runs, list_runs, save_run};
 use run::{runner_program, runner_status, send_to_runner, start_runner, stop_runner};
 use serde_json::{json, Map, Value};
 use store::Folder;
+use tools::{call_tool, close_call, list_tools, open_call};
 
 rp_applet_guest::methods! {
     health => health,
@@ -68,6 +72,10 @@ rp_applet_guest::methods! {
     deleteRun => delete_run,
     keptRuns => kept_runs,
     callPerson => call_person,
+    listTools => list_tools,
+    callTool => call_tool,
+    openCall => open_call,
+    closeCall => close_call,
 }
 
 type R = Result<Value, MethodError>;
@@ -201,7 +209,9 @@ fn update(ctx: &Ctx, params: Value) -> R {
     meta.updated_at = now().max(meta.updated_at + 1);
     let script = match script {
         Some(script) => {
+            let before = store::read_script(ctx, &folder, &id)?;
             store::write_script(ctx, &folder, &id, &script)?;
+            tools::follow(ctx, &id, &before, &script);
             script
         }
         None => store::read_script(ctx, &folder, &id)?,
@@ -218,6 +228,7 @@ fn delete(ctx: &Ctx, params: Value) -> R {
     // Only a folder that holds a workflow record is removed.
     store::read_meta(ctx, &folder, &id)?;
     store::remove(ctx, &folder, &id)?;
+    tools::forget(ctx, &id);
     Ok(json!({ "deleted": true, "id": id }))
 }
 

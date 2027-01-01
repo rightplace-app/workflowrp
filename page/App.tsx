@@ -17,6 +17,7 @@ import { copiedWords, copyErrorContext, copyWorkflowContext, placeOf, type Chose
 import { CopyContextIcon } from "./lib/CopyContextIcon.js";
 import { isHeld, onHeld } from "./lib/draft.ts";
 import { useAgents } from "./lib/use-agents.js";
+import { useTools } from "./lib/use-tools.js";
 import { useEditorView } from "./lib/use-editor-view.js";
 import { useRowsLeft } from "./lib/use-rows-left.js";
 import { approvalOf, lineOf, runOf, useForgetGone, useRunner } from "./lib/use-runner.js";
@@ -24,6 +25,7 @@ import { RunForm } from "./components/runs/RunForm.js";
 import { RunPage } from "./components/runs/RunPage.js";
 import { lookAnew, newerOf, startRun, useRuns, ValuesWanted } from "./components/runs/use-runs.js";
 import { useResources } from "./components/runs/use-resources.js";
+import { ToolPlaces } from "./components/ToolPlaces.js";
 import { readKey, runKey, type RunValue, type SavedRun } from "./lib/saved-runs.ts";
 import type { Shown } from "./lib/rows-left.js";
 import { draftKey } from "./lib/use-workflow-draft.js";
@@ -56,7 +58,16 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
     // One whose workflow was deleted is not gone on with.
     return saved === null || !row ? row?.name : runs.all?.find((run) => run.id === saved)?.name;
   }, [rows, runs.all]);
-  const runner = useRunner(ctx, { nameOf, look: () => lookAnew(methods, runs), isReady: rows !== undefined && runs.all !== undefined, onEnd: runs.onEnd });
+  const flushOpen = useRef<(() => Promise<boolean>) | null>(null);
+  const openNow = useRef(openId);
+  openNow.current = openId;
+  const tools = useTools(methods, resources);
+  const toolsOfRun = {
+    factsOf: (name: string) => tools.catalog.byId.get(name)?.tool,
+    nameOf: resources.nameOf,
+    save: async (workflow: string) => void (workflow === openNow.current && (await flushOpen.current?.())),
+  };
+  const runner = useRunner(ctx, { nameOf, look: () => lookAnew(methods, runs), isReady: rows !== undefined && runs.all !== undefined, onEnd: runs.onEnd, tools: toolsOfRun });
   useForgetGone(runner, rows, runs.all, openId ?? null);
   const allWaiting = useSyncExternalStore(runner.subscribe, runner.waiting, runner.waiting);
   const waiting = useMemo(() => allWaiting.filter((run) => !run.question!.to), [allWaiting]);
@@ -114,7 +125,6 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   const { parts, broken, keepParts } = useParts(methods, rows, withParts, openId ?? null, views);
   /** A click on a workflow's row also turns it open or closed; the one that opened it leaves it open. */
   const justOpened = useRef<{ id: string; at: number } | null>(null);
-  const flushOpen = useRef<(() => Promise<boolean>) | null>(null);
   /** Made here and not in the list yet. */
   const justMade = useRef<string | null>(null);
   /** The open workflow, once it was in the list. */
@@ -357,6 +367,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
 
   const run = shownRun === null ? undefined : runs.all?.find((one) => one.id === shownRun);
   return (
+    <ToolPlaces tools={tools} resources={resources}>
     <div className="page-workflow">
       {ownMenu && rows && rows.length > 0 && (
         <WorkflowMenu
@@ -441,6 +452,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
             onDetails={setNaming}
             runner={runner}
             agents={agents}
+            tools={tools}
             newPart={newPart?.workflow === openId ? newPart.kind : null}
             onNewPart={() => setNewPart(null)}
             lineAsked={lineAsked?.workflow === openId ? lineAsked : null}
@@ -464,6 +476,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
       {naming === "new" && <DetailsModal title="New workflow" action="Create" onSubmit={create} onClose={() => setNaming(null)} />}
       {naming && naming !== "new" && <DetailsModal title="Name and description" action="Save" initial={naming} onSubmit={(details) => change(naming, details)} onClose={() => setNaming(null)} />}
     </div>
+    </ToolPlaces>
   );
 }
 

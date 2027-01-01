@@ -23,7 +23,7 @@ pub fn project(folder: &str) -> (Files, Rc<RefCell<Vec<String>>>) {
     let (fs, seen, folder) = (files.clone(), touched.clone(), folder.to_owned());
     set_op_handler(move |name, params| {
         let path = params["path"].as_str().unwrap_or_default().to_owned();
-        if name != "resources.get" {
+        if name != "resources.get" && !name.starts_with("resourceDb.") {
             seen.borrow_mut().push(path.clone());
         }
         let mut fs = fs.borrow_mut();

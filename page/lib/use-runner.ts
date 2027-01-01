@@ -5,6 +5,7 @@ import { api } from "../api.js";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { EVENT } from "./run/frames.ts";
 import { createKeeper, type Bell, type Keeper } from "./run/keeper.ts";
+import type { ToolCaller } from "./run/tools.ts";
 import type { Run } from "./run/types.ts";
 import { readKey, runKey, type SavedRun } from "./saved-runs.ts";
 import { createRunner, type Asker, type Runner, type Verb } from "./run/runner.ts";
@@ -43,10 +44,11 @@ const askerOf = (ctx: () => AppletCtx, nameOf: (workflow: string) => string): As
   drop: (id) => api(ctx()).dropQuestion(id),
 });
 
-function makeRunner(ctx: () => AppletCtx, nameOf: (workflow: string) => string, onEnd: (run: Run) => void): Runner {
+function makeRunner(ctx: () => AppletCtx, nameOf: (workflow: string) => string, onEnd: (run: Run) => void, tools: ToolCaller): Runner {
   return createRunner({
     keeper: keeperOf(ctx, nameOf),
     asker: askerOf(ctx, nameOf),
+    tools,
     confirmPerson: () => api(ctx()).confirmPerson(),
     onEnd,
     call: (verb: Verb, params) => {
@@ -69,6 +71,8 @@ export interface RunnerPage {
   /** The names are known. */
   isReady: boolean;
   onEnd?(run: Run): void;
+  /** What is known of a tool, and what has to be saved before one is called: the backend reads the stored script. */
+  tools?: Pick<ToolCaller, "factsOf" | "nameOf"> & { save?(workflow: string): Promise<unknown> };
 }
 
 /** The runs of a workflow or a saved run that is not there any more are let go; see `useForgetGone`. */
@@ -81,7 +85,17 @@ export function useRunner(ctx: AppletCtx, page: RunnerPage): Runner {
     const { workflow, saved } = readKey(key);
     return latest.current.nameOf(workflow, saved);
   };
-  const [runner] = useState(() => makeRunner(() => now.current, (key) => nameOf(key) ?? "Workflow", (run) => latest.current.onEnd?.(run)));
+  const [runner] = useState(() => makeRunner(() => now.current, (key) => nameOf(key) ?? "Workflow", (run) => latest.current.onEnd?.(run), {
+    factsOf: (name) => latest.current.tools?.factsOf?.(name),
+    nameOf: (id) => latest.current.tools?.nameOf?.(id) ?? null,
+    call: async ({ id, workflow: key }, n, call, ask, isGone) => {
+      const { workflow } = readKey(key);
+      if (ask) await latest.current.tools?.save?.(workflow);
+      // It was stopped while the workflow was saved.
+      if (isGone()) return { state: "refused" };
+      return api(now.current).callTool({ workflow, run: id, n, ...call, ask });
+    },
+  }));
 
   // The names of the workflows are there by then, for what is said of them.
   const hasRows = page.isReady;

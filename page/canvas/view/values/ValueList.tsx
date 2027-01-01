@@ -138,7 +138,7 @@ const isEmpty = ({ text }: Typing): boolean => text.trim() === "";
 function hintOf(typing: Typing, held: Held, rows: readonly ValueRow[]): string {
   if (isNamePlace(held)) return typing.text.trim() === "" ? "Type a name, for example total" : rows.length === 0 ? "A name has letters, digits and “_”, and begins with a letter." : "";
   if (!isEmpty(typing)) return "";
-  if (held.type === "flag" || held.choices.length > 0) return "Choose one of these";
+  if (held.type === "flag" || held.choices.length > 0 || held.named.length > 0) return "Choose one of these";
   if (held.written) return held.type === "list" ? "Type a list, for example [\"Yes\", \"No\"]" : "Type a text";
   if (held.type === "list") return "Choose a list";
   if (held.type === "condition") return "Type a condition, for example $count > 0";

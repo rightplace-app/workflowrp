@@ -1,4 +1,6 @@
+import type { AppletTools } from "./canvas/model/tool-steps.ts";
 import type { Store } from "./lib/run/keeper.ts";
+import type { ToolSaid } from "./lib/run/tools.ts";
 import type { RunValue, SavedRun } from "./lib/saved-runs.ts";
 import type { ProgramState } from "./lib/run/program.ts";
 import type { AppletCtx } from "@rightplace/applet-sdk/v2";
@@ -56,6 +58,15 @@ export function api(ctx: AppletCtx) {
     runs: async () => (await call<{ runs: SavedRun[] }>("listRuns")).runs,
     saveRun: (run: { id?: string; name?: string; workflow?: string; values?: readonly RunValue[] }) => call<SavedRun>("saveRun", run),
     deleteRun: (id: string) => call("deleteRun", { id }),
+    /** The tools of the installed Applets. */
+    tools: async () => (await call<{ applets: AppletTools[] }>("listTools", { resourceId: undefined })).applets,
+    /** The call with the number `n` of a run. `waiting`: RightPlace asks the person. */
+    callTool: (one: { workflow: string; run: string; n: number; name: string; resource: string | null; fields: Record<string, unknown>; ask: boolean }) => {
+      const method = (ctx.methods as unknown as Record<string, ((p: unknown, options: { errorPresentation: "caller" }) => Promise<unknown>) | undefined>)["@rightplace/workflow.callTool"];
+      if (!method) return Promise.reject(new Error("callTool is not available"));
+      // What goes wrong is an error of the step.
+      return method({ workflows: ctx.resourceId, ...one }, { errorPresentation: "caller" }) as Promise<ToolSaid>;
+    },
     /** The database of this computer: the runs that wait, and what came of the saved ones. The backend knows each question it may be asked. */
     kept: (): Store => ({
       query: async <T>(sql: string, params: unknown[] = []) => (await call<{ rows: T[] }>("keptRuns", { sql, params })).rows,

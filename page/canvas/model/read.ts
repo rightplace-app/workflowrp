@@ -622,15 +622,27 @@ function eventName(c: Cursor): { name: string; expr: Expr } | null {
 /** What may stand behind the prompt of `ask`, each once and with a word before it. */
 const OF_ASK: Record<string, string> = { from: "agent", as: "as", like: "like" };
 
-/** `ask "Read this: $mail" from "Kai" as json like {"sum": 1} into $info`, `approve "Send it?" "3 invoices"`. */
+/** `ask "Read this: $mail" from "Kai" as json like {"sum": 1} into $info`, `approve "Save it?" "$text" choose "docs" into $docs`. */
 function question(c: Cursor, token: Token): Said | null {
   c.at++;
   const first = readExpr(c);
   if (!first) return null;
   const slots = [slot("question", first)];
   let result: NameRef | null = null;
+  const isApprove = token.word === "approve";
   while (c.at < c.end) {
-    if (isWord(c, "into") && !result) {
+    // What is chosen with the yes, and its name: none stands without the other.
+    if (isApprove && isWord(c, "choose") && !result) {
+      c.at++;
+      const what = c.at < c.end && c.tokens[c.at].kind === "text" ? readExpr(c) : null;
+      if (!what || !isWord(c, "into")) return null;
+      c.at++;
+      result = readTarget(c);
+      if (!result || c.at < c.end) return null;
+      slots.push(slot("choose", what));
+      continue;
+    }
+    if (!isApprove && isWord(c, "into") && !result) {
       c.at++;
       result = readTarget(c);
       if (!result) return null;

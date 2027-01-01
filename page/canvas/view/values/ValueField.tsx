@@ -7,9 +7,11 @@
  */
 import { useMemo } from "react";
 import type { ReactNode } from "react";
+import { entryOf } from "../../model/catalog.ts";
 import { fieldsOf, problemsOf } from "../../model/fields.ts";
 import type { Field } from "../../model/fields.ts";
 import type { Ctx } from "../../model/sentence.ts";
+import type { ToolField } from "../../model/tool-steps.ts";
 import type { Step } from "../../model/types.ts";
 import type { CanvasEditor } from "../../state/editor.ts";
 import type { ValueAt } from "../../state/types.ts";
@@ -29,6 +31,7 @@ import { kindAt, OneValue } from "./OneValue.tsx";
 import { partAt } from "./pieces.ts";
 import { countOf, Rows } from "./Rows.tsx";
 import { focusRows, typingAt, unsavedAt } from "./spots.ts";
+import { KindOfResource, ResourceField, ToolFields } from "./ToolFields.tsx";
 import { waits, WAITS } from "./whole.ts";
 
 export interface ValueFieldProps { editor: CanvasEditor; ctx: Ctx; step: Step; field: Field }
@@ -63,12 +66,27 @@ function Single(props: ValueFieldProps) {
   const { editor, ctx, step, field } = props;
   useEditor(editor);
   const warnings = useMemo(() => problemsOf(step, ctx).filter((one) => one.key === field.key).map(({ text }) => <Message key={text} kind="warn">{withEnd(text)}</Message>), [step, ctx, field.key]);
+  const tool = step.kind === "call" ? entryOf(ctx.catalog, step)?.tool : undefined;
+  const isObject = field.text.trim() === "" || partAt(field.text, [])?.type === "object";
+  if (tool && field.key === tool.fieldsKey && isObject && !isWholeText(editor, { step: step.id, key: field.key })) return <ToolForm editor={editor} ctx={ctx} step={step.id} field={field} fields={tool.fields} />;
+  if (field.resource) return <ResourceField editor={editor} step={step.id} field={field} warnings={warnings}><OneField {...props} /></ResourceField>;
+  if (step.kind === "approve" && field.key === "choose") return <KindOfResource editor={editor} step={step.id} field={field}><OneField {...props} /></KindOfResource>;
   if (step.kind !== "ask") return <OneField {...props} />;
   const written = (key: string): string => {
     const slot = step.slots.find((one) => one.key === key);
     return slot ? ctx.script.text.slice(slot.span.from, slot.span.to) : "";
   };
   return <AskField editor={editor} step={step.id} field={field} form={{ as: written("as"), like: written("like") }} warnings={warnings}><OneField {...props} /></AskField>;
+}
+
+/** All fields of a tool, and the way to write them at once. */
+function ToolForm({ editor, ctx, step, field, fields }: { editor: CanvasEditor; ctx: Ctx; step: string; field: Field; fields: readonly ToolField[] }) {
+  return (
+    <div className="wf-value-field">
+      <ToolFields editor={editor} ctx={ctx} step={step} slot={field.key} whole={field.text.trim()} names={[]} fields={fields} />
+      <div className="wf-value-after"><button type="button" className="wf-value-link" onClick={() => editor.startTyping({ step, key: field.key }, "panel")}>{field.text === "" ? "Write all fields as text" : "Edit as text"}</button></div>
+    </div>
+  );
 }
 
 function OneField({ editor, ctx, step, field }: ValueFieldProps) {

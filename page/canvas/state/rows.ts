@@ -56,7 +56,7 @@ export function valueRows(desk: Desk, typing: Typing): ValueRow[] {
 
 /** The values a field offers by itself: yes and no, or what the step knows. */
 const offers = (held: Held): [label: string, text: string][] =>
-  held.type === "flag" ? [["Yes", "true"], ["No", "false"]] : held.choices.map((one) => [one, held.type === "number" ? one : asText(one)]);
+  held.type === "flag" ? [["Yes", "true"], ["No", "false"]] : held.named.length > 0 ? held.named.map(({ name, text }) => [name, text]) : held.choices.map((one) => [one, held.type === "number" ? one : asText(one)]);
 
 function offered(held: Held, words: string): [label: string, text: string][] {
   const some = offers(held);
@@ -74,7 +74,7 @@ function typedRows({ text: typed, fresh }: Typing, held: Held): ValueRow[] {
   for (const [label, text] of offered(held, fresh ? "" : typed.trim().toLowerCase())) add(held.type === "flag" ? "flag" : held.type === "number" ? "number" : "text", label, text);
   if (!isNothing(typed, held) && !onlyName(typed)) {
     // Where only a few words can stand, another text is no choice.
-    const isKnown = (text: string) => held.choices.length === 0 || held.choices.some((one) => asText(one) === text);
+    const isKnown = (text: string) => held.named.length > 0 ? held.named.some((one) => one.text === text) : held.choices.length === 0 || held.choices.some((one) => asText(one) === text);
     const list = readings(typed, held).list.filter(({ kind, text }) => kind !== "text" || isKnown(text));
     // Yes in a field for anything: its other side is one press away, too.
     if (list[0]?.kind === "flag") for (const text of list[0].text === "true" ? ["true", "false"] : ["false", "true"]) add("flag", text === "true" ? "Yes" : "No", text);

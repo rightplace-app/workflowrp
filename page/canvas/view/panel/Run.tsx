@@ -2,7 +2,7 @@
  * The run in the place of the panel: how it goes, what went wrong, the last value, and its log. It says
  * only what the program told, and all its words come from `words.ts`.
  */
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { memo, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { KeyboardEvent, ReactNode } from "react";
 import { Button, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@rightplace/ui";
 import { calmed } from "../../../lib/run/calm.ts";
@@ -16,7 +16,7 @@ import { spotOf, type Spot } from "../../../lib/run/spot.ts";
 import { isOver } from "../../../lib/run/types.ts";
 import type { Question, Run, RunState } from "../../../lib/run/types.ts";
 import {
-  APPROVE, ASK_OTHER, BESIDE, CHANGED, COPY_ERROR, CUT_LINE, CUT_RESULT, fromWords, FULL, GO_TO_STEP, hiddenWords, isToGet, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, reachedWords, REFUSE, resultWords, RUN, stateWords, WHAT_FOLLOWS,
+  APPROVE, ASK_OTHER, askedForTool, BESIDE, CHANGED, CHOOSE, CHOOSE_FIRST, CHOOSE_HERE, COPY_ERROR, CUT_LINE, CUT_RESULT, fromWords, FULL, GO_TO_STEP, hiddenWords, isToGet, LAST_VALUE, leftOutWords, LOG, NOTHING_LOGGED, NOTHING_YET, OPEN_CODE, problemWords, reachedWords, REFUSE, resultWords, RUN, stateWords, WHAT_FOLLOWS,
 } from "../../../lib/run/words.ts";
 import { inPart, numbersOf } from "../../model/names.ts";
 import type { Script } from "../../model/types.ts";
@@ -25,6 +25,7 @@ import { useEditorValue } from "../../state/use-editor.ts";
 import { Fail } from "../canvas/Card.tsx";
 import { Icon } from "../Icon.tsx";
 import { Thumb } from "../Thumb.tsx";
+import { ResourceChoiceContext } from "../values/ToolFields.tsx";
 import { useClock } from "../use-run.ts";
 import { chunksOf } from "./chunks.ts";
 import type { Chunk } from "./chunks.ts";
@@ -115,6 +116,7 @@ export function RunBody({ run, desk, agents = [], children }: { run: Run; /** Fo
     <>
       {desk && question?.to && <AgentAsked key={`${run.id} ${question.askedAt}`} run={run} desk={desk} agents={agents} />}
       {desk && question && !question.to && <Asked key={`${run.id} ${question.askedAt}`} question={question} onAnswer={(yes, askedAt) => desk.answer({ run: run.id, askedAt }, yes)} />}
+      {run.tool?.asks && <Section><div className="wf-run-ask"><b>{askedForTool(run.tool.words)}</b></div></Section>}
       {children}
       {run.result && <LastValue key={run.id} result={run.result} />}
       {run.state !== "refused" && <Log key={`log ${run.id}`} run={run} />}
@@ -159,16 +161,18 @@ export function Wrong({ run, script, part, isOwn, onStep, onLine, onSpot, onCopy
 const LOOK_FIRST_MS = 700;
 
 /** What a step asks the person. The run waits for the button. Give it a `key` of its own for each question. */
-export function Asked({ question: { text, detail, askedAt }, around = "", onAnswer }: { question: Question; /** What stands around it. When that changes, another question may have moved under the pointer. */ around?: string; onAnswer(yes: boolean, askedAt: number): Promise<boolean> }) {
+export function Asked({ question: { text, detail, askedAt, choose }, around = "", onAnswer }: { question: Question; /** What stands around it. When that changes, another question may have moved under the pointer. */ around?: string; onAnswer(answer: boolean | string, askedAt: number): Promise<boolean> }) {
   // A press that was meant for the question before must not answer this one, and one press is enough.
   const [isReady, setReady] = useState(false);
+  const draw = useContext(ResourceChoiceContext);
+  const [chosen, setChosen] = useState("");
   // Before it is drawn at its new place.
   useLayoutEffect(() => {
     setReady(false);
     const timer = setTimeout(() => setReady(true), LOOK_FIRST_MS);
     return () => clearTimeout(timer);
   }, [around]);
-  const answer = (yes: boolean) => {
+  const answer = (yes: boolean | string) => {
     setReady(false);
     // It is still here when it could not be saved.
     void onAnswer(yes, askedAt).then((isTaken) => isTaken || setReady(true));
@@ -176,8 +180,9 @@ export function Asked({ question: { text, detail, askedAt }, around = "", onAnsw
   return (
     <Section>
       <div className="wf-run-ask"><b>{text}</b>{detail && <div>{detail}</div>}</div>
+      {choose !== undefined && <div className="wf-run-ask__choose">{draw ? draw({ value: chosen, types: [choose], label: CHOOSE, onValue: setChosen }) : CHOOSE_HERE}</div>}
       <div className="wf-run-ask__buttons">
-        <Button disabled={!isReady} onClick={() => answer(true)}>{APPROVE}</Button>
+        <Button disabled={!isReady || (choose !== undefined && chosen === "")} title={choose !== undefined && chosen === "" ? CHOOSE_FIRST : undefined} onClick={() => answer(choose === undefined ? true : chosen)}>{APPROVE}</Button>
         <Button variant="outline" disabled={!isReady} onClick={() => answer(false)}>{REFUSE}</Button>
       </div>
       <div className="wf-run-said">{WHAT_FOLLOWS}</div>

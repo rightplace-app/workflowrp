@@ -13,10 +13,12 @@ import type { Run } from "../../lib/run/types.ts";
 import type { Ask } from "../../canvas/model/asks.ts";
 import { fieldsFor, keptOf, runKey, typedOf, valueWords, wantedOf, wrongWith, type RunValue, type SavedRun } from "../../lib/saved-runs.ts";
 import { useAgents } from "../../lib/use-agents.js";
+import { useTools } from "../../lib/use-tools.js";
 import { useRunner } from "../../lib/use-runner.js";
 import { HistoryList, useHistory, useWhole } from "./HistoryList.js";
 import { copiedWords, copyErrorContext } from "../../lib/copy-context.js";
 import { ChosenOutcome, LiveOutcome, StateIcon, whenWords, type OnError } from "./RunOutcome.js";
+import { ToolPlaces } from "../ToolPlaces.js";
 import { readResources, useResources, type ResourceRow, type Resources } from "./use-resources.js";
 import { usePress } from "./use-press.js";
 import { lookAnew, newerOf, readWorkflow, startRun, useRuns, ValuesWanted, type Runs } from "./use-runs.js";
@@ -114,7 +116,8 @@ function Bound({ plain, row: { id: chosen, projectId }, choices, onChoose, onBus
   const runs = useRuns(methods);
   const resources = useResources(ctx);
   const names = useCallback((_workflow: string, saved: string | null) => runs.all?.find((run) => run.id === saved)?.name, [runs.all]);
-  const runner = useRunner(ctx, { nameOf: names, isOnlySaved: true, look: () => lookAnew(methods, runs), isReady: runs.all !== undefined, onEnd: runs.onEnd });
+  const tools = useTools(methods, resources);
+  const runner = useRunner(ctx, { nameOf: names, isOnlySaved: true, look: () => lookAnew(methods, runs), isReady: runs.all !== undefined, onEnd: runs.onEnd, tools: { factsOf: (name) => tools.catalog.byId.get(name)?.tool, nameOf: resources.nameOf } });
   const isBusy = useSyncExternalStore(runner.subscribe, () => runs.all?.some((run) => goesOnAlone(runner.get(runKey(run.workflow, run.id)))) === true);
   useEffect(() => onBusy(chosen, isBusy), [onBusy, chosen, isBusy]);
   const agents = useAgents(methods);
@@ -163,6 +166,7 @@ function Bound({ plain, row: { id: chosen, projectId }, choices, onChoose, onBus
   const open = runs.all?.find((run) => run.id === openId);
   if (open) {
     return (
+      <ToolPlaces tools={tools} resources={resources}>
       <Detail
         key={`${open.id} ${JSON.stringify(open.values)}`} run={open} lacks={lacks?.run === open.id ? lacks.count : 0} methods={methods} runs={runs} runner={runner} resources={resources} failed={failed} agents={agents.agents.filter((agent) => agent.isAllowed).map((agent) => agent.name)}
         onError={{
@@ -171,6 +175,7 @@ function Bound({ plain, row: { id: chosen, projectId }, choices, onChoose, onBus
         }}
         ways={ways} onStart={(values) => void start(open, values)} onBack={() => (setOpenId(null), setFailed(""), setLacks(null))} onOpen={() => goTo(`run:${open.id}`)}
       />
+      </ToolPlaces>
     );
   }
   const words = typed.trim().toLowerCase();

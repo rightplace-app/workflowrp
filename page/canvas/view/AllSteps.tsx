@@ -17,6 +17,7 @@ import { editorKeyOf } from "./canvas/keys.ts";
 import type { EditorKeyId } from "./canvas/keys.ts";
 import { Icon } from "./Icon.tsx";
 import { isComposing } from "./StepList.tsx";
+import { ToolAbout } from "./panel/ToolAbout.tsx";
 import { Thumb } from "./Thumb.tsx";
 import type { CanvasControls } from "./use-go-about.tsx";
 import { KEEP } from "./values/spots.ts";
@@ -32,6 +33,8 @@ export interface AllStepsProps {
   /** The headings that are folded. */
   folded: ReadonlySet<string>;
   onFold(id: string): void;
+  /** What stands below "Applets" while there are none: they are still read, or why they are not there. */
+  noApplets?: string;
   onClose(): void;
 }
 
@@ -39,7 +42,7 @@ const rowId = (at: number): string => `wf-all-${at}`;
 /** So many rows go by with one press of Page Down. */
 const JUMP = 10;
 
-export function AllSteps({ ctx, onAdd, onKey, folded, onFold, onClose }: AllStepsProps) {
+export function AllSteps({ ctx, onAdd, onKey, folded, onFold, noApplets, onClose }: AllStepsProps) {
   const groups = useMemo(() => stepGroups(ctx.catalog), [ctx.catalog]);
   const count = groups.reduce((sum, group) => sum + group.count, 0);
   const [typed, setTyped] = useState("");
@@ -138,7 +141,7 @@ export function AllSteps({ ctx, onAdd, onKey, folded, onFold, onClose }: AllStep
         <div className="wf-all__body" {...KEEP_FOCUS}>
           <div className="wf-all__side">
             <div ref={left} className="wf-all__scroll" role="listbox" aria-label="Groups">
-              {SECTIONS.map(({ id, name, has }) => <div key={id} role="group" aria-label={name}>{title(id, name)}{!folded.has(id) && groups.map((group, index) => has(group) && groupRow(group, index))}</div>)}
+              {SECTIONS.map(({ id, name, has }) => <div key={id} role="group" aria-label={name}>{title(id, name)}{!folded.has(id) && groups.map((group, index) => has(group) && groupRow(group, index))}{id === "applets" && !folded.has(id) && !groups.some(has) && <div className="wf-all__none">{noApplets ?? "No installed Applet has tools."}</div>}</div>)}
             </div>
             <Thumb />
           </div>
@@ -167,13 +170,15 @@ export interface AllStepsDesk {
   root: RefObject<HTMLElement | null>;
   canvas: RefObject<CanvasControls | null>;
   onKey(key: EditorKeyId): boolean;
+  /** The tools of the installed Applets: read again each time the window opens. */
+  tools?: { again(): void; none: string };
   /** The headings the person had folded the last time, and where they are kept. */
   folded: readonly string[];
   onFolded(folded: string[]): void;
 }
 
 /** The window for the editor: `open` shows it. When nothing was added, the keys go back to where they were. */
-export function useAllSteps({ editor, root, canvas, onKey, folded: before, onFolded }: AllStepsDesk): { open(): void; window: ReactNode } {
+export function useAllSteps({ editor, root, canvas, onKey, tools, folded: before, onFolded }: AllStepsDesk): { open(): void; window: ReactNode } {
   const [isOpen, setOpen] = useState(false);
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set(before));
   const fold = (id: string) => {
@@ -185,8 +190,9 @@ export function useAllSteps({ editor, root, canvas, onKey, folded: before, onFol
   const home = useRef<Element | null>(null);
   const open = useCallback(() => {
     home.current = document.activeElement;
+    tools?.again();
     setOpen(true);
-  }, []);
+  }, [tools]);
   const close = useCallback(() => setOpen(false), []);
   useLayoutEffect(() => {
     if (isOpen || home.current === null) return;
@@ -203,7 +209,7 @@ export function useAllSteps({ editor, root, canvas, onKey, folded: before, onFol
     }
     if (editor.get().adding) editor.pick(entry);
   };
-  return { open, window: isOpen && <AllSteps ctx={editor.ctx()} onAdd={add} onKey={onKey} folded={folded} onFold={fold} onClose={close} /> };
+  return { open, window: isOpen && <AllSteps ctx={editor.ctx()} onAdd={add} onKey={onKey} folded={folded} onFold={fold} noApplets={tools?.none} onClose={close} /> };
 }
 
 /** What is marked is always to be seen, and the first one with the heading above it. */
@@ -248,6 +254,7 @@ function About({ step }: { step: CatalogStep }) {
         {step.returns && <div><dt>gives</dt><dd>{step.returns}</dd></div>}
         {isCode && <div><dt>in Code</dt><dd>{step.id}</dd></div>}
       </dl>
+      {step.tool && <ToolAbout tool={step.tool} />}
       {example && <><div className="wf-all__title wf-all__title--about">For example</div><Card step={step} values={example} isNew={false} /></>}
     </>
   );

@@ -1,0 +1,8 @@
+# An agent collects material, a person looks at it and says where it goes, and the Docs Applet saves it.
+@type string $topic "Topic" "" {required: true, placeholder: "Bees", help: "What the document is about"}
+
+ask "Collect material on $topic. Answer with a Markdown document, and nothing else." from "Kai" into $text
+approve "Save this document?" "$text" choose "docs" into $docs
+  @rightplace/docs.createFromData $docs {items: [{type: "text", value: $text, label: $topic}]} into $saved
+  log `Saved as $saved.path`
+endapprove

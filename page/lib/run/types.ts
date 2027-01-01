@@ -9,7 +9,14 @@ import type { Spot } from "./spot.ts";
 export type RunState = "starting" | "running" | "stopping" | "waiting" | "done" | "failed" | "stopped" | "refused";
 
 /** What a step asks before it goes on: a person, or the agent in `to`. */
-export interface Question { text: string; detail: string; askedAt: number; to?: Asking }
+export interface Question {
+  text: string;
+  detail: string;
+  askedAt: number;
+  /** The type of the Resource the person chooses with the yes. Its id is the answer then. */
+  choose?: string;
+  to?: Asking;
+}
 
 export interface Asking {
   /** The name of the agent, as the script or the person gave it. */
@@ -67,6 +74,8 @@ export interface Run {
   /** The values it began with, and where it was begun: only for a saved run. */
   values?: readonly RunValue[];
   by?: "page" | "widget";
+  /** The tool of an Applet that works now. `asks`: RightPlace asks the person whether it may. */
+  tool?: { words: string; asks: boolean } | null;
   /** While it waits. */
   question?: Question | null;
   /** While it waits for an agent. */

@@ -49,6 +49,8 @@ export interface Field {
   written?: true;
   /** A name that a way of the block gets: `setWayName` changes it. Without `index` it is the name of what the way gives back, for `setResult`. */
   way?: { way: number; index?: number };
+  /** It is the id of a Resource of one of these types. */
+  resource?: readonly string[];
   /** Hardly anybody needs it. While it is empty the form shows only a button to add it. */
   rare?: true;
 }
@@ -72,7 +74,7 @@ function empty(entry: CatalogStep, key: string): Field {
   const about = valueAt(entry, key);
   return {
     key: atomKey(entry, key), label: LABELS[`${entry.id} ${key}`] ?? about?.label ?? upper(key), type: about?.type ?? "any", slot: null, text: "", required: about?.required ?? false, help: about?.help ?? "", removable: false,
-    ...(about?.choices ? { choices: about.choices } : {}), ...(about?.example ? { example: about.example } : {}), ...(about?.written ? { written: about.written } : {}), ...(about?.default ? { default: about.default } : {}),
+    ...(about?.choices ? { choices: about.choices } : {}), ...(about?.example ? { example: about.example } : {}), ...(about?.written ? { written: about.written } : {}), ...(about?.default ? { default: about.default } : {}), ...(about?.resource ? { resource: about.resource } : {}),
     ...(RARE.has(`${entry.id} ${key}`) ? { rare: true as const } : {}),
   };
 }
@@ -174,7 +176,7 @@ function isFree(step: Step, key: string): boolean {
     case "count": return key === "by";
     case "return": return key === "value";
     case "ask": return key === "agent" || key === "as" || key === "like";
-    case "approve": return key === "detail";
+    case "approve": return key === "detail" || key === "choose";
     case "import": return key === "alias";
     case "think": return key !== "text";
     case "emit": return isArg(key);
@@ -215,6 +217,7 @@ function callFields(step: Step, ctx: Ctx, entry: CatalogStep | null): Field[] {
     // `url="…"` may be the value that seems to be missing.
     // To add one number to nothing, or to join one text, does no harm: only a new step asks for the second one.
     const base = { ...empty(entry, key), required: about.required && !named && !(entry.many && key !== "arg:0") };
+    // The fields of a tool stand in one object, which can be there or not.
     return field(key, { ...base, removable: key === last && !about.required, ...(entry.many ? manyOf(step, entry) : {}) });
   });
 }
@@ -248,11 +251,11 @@ const GIVES_NOTHING = new Set(["wait", "print", "clear", "empty", "forget", "met
 export function resultField(step: Step, ctx: Ctx): Field | null {
   if (step.kind === "set" || step.kind === "code") return null;
   const entry = entryOf(ctx.catalog, step);
-  const gives = step.kind === "value" || (step.kind === "call" ? (entry ? entry.gives : !GIVES_NOTHING.has(step.name)) : entry?.gives === true && step.form !== "endrepeat");
+  const gives = step.kind === "value" || (step.kind === "call" ? (entry ? entry.gives : !GIVES_NOTHING.has(step.name)) : (entry?.gives === true && step.form !== "endrepeat") || step.slots.some((slot) => slot.key === "choose"));
   if (!gives && !step.result) return null;
   const text = textFor(step.result);
   return {
-    key: "result", label: "Save the result as", type: "name", slot: null, text, required: false, help: entry?.returns ?? "", removable: text !== "",
+    key: "result", label: step.kind === "approve" ? "What is chosen is called" : "Save the result as", type: "name", slot: null, text, required: false, help: step.kind === "approve" ? "The steps inside use it by this name" : (entry?.returns ?? ""), removable: text !== "" && step.kind !== "approve",
     proposed: freeName(step, ctx, entry?.result ?? "result"),
   };
 }

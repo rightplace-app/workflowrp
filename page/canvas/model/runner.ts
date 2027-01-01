@@ -32,7 +32,7 @@ const WORDS = new Set(
 /** These can not be the name of a field: `{default: 1}` and `$a . catch`. */
 const NO_FIELD = new Set("default import trigger catch think endthink remember endremember unremember endunremember ask endask approve endapprove endcatch".split(" "));
 
-const PIECE = /[ \t\r]+|\\[ \t\r]*\n|(#[^\n]*)|(\n)|(-?\d+(?:\.\d+)?)|("[^"\\]*(?:\\[\s\S][^"\\]*)*(?:"|\\?$)|'[^'\\]*(?:\\[\s\S][^'\\]*)*(?:'|\\?$)|`[^`\\]*(?:\\[\s\S][^`\\]*)*(?:`|\\?$))|(\$\(|==|!=|<=|>=|&&|\|\||[-+*/%=<>()[\]{},.:])|(@\w+\/[A-Za-z_][\w-]*)|(@\w*)|([A-Za-z_]\w*)/y;
+const PIECE = /[ \t\r]+|\\[ \t\r]*\n|(#[^\n]*)|(\n)|(-?\d+(?:\.\d+)?)|("[^"\\]*(?:\\[\s\S][^"\\]*)*(?:"|\\?$)|'[^'\\]*(?:\\[\s\S][^'\\]*)*(?:'|\\?$)|`[^`\\]*(?:\\[\s\S][^`\\]*)*(?:`|\\?$))|(\$\(|==|!=|<=|>=|&&|\|\||[-+*/%=<>()[\]{},.:])|(@\w[\w.-]*\/[A-Za-z_][\w-]*)|(@\w*)|([A-Za-z_]\w*)/y;
 const END_THINK = /^[ \t\r]*endthink[ \t\r]*$/gim;
 const KINDS = ["", "note", "line", "number", "text", "", "word", "mark", ""];
 
@@ -409,6 +409,7 @@ export function stopsOf(text: string): Stop[] {
       case "approve":
         need("text");
         take("text");
+        if (kind() === "word" && text.slice(pieces[at].from, pieces[at].to).toLowerCase() === "choose") at++, need("text"), need("into"), need("name");
         break;
       case "think":
         settings();

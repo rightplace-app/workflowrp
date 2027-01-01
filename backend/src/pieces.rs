@@ -258,8 +258,10 @@ fn cut<'a>(text: &'a str, mut at: usize, pieces: &mut Vec<Piece<'a>>, strict: bo
             }
             b'@' => {
                 at = run(at + 1, is_word_part);
-                if at > from + 1 && byte(at) == b'/' && is_letter(byte(at + 1)) {
-                    at = run(at + 2, |code| is_word_part(code) || code == b'-');
+                // An author can also be a domain or have a `-`: `@example.com/x`.
+                let author = if at > from + 1 { run(at, |code| is_word_part(code) || code == b'-' || code == b'.') } else { at };
+                if author > from + 1 && byte(author) == b'/' && is_letter(byte(author + 1)) {
+                    at = run(author + 2, |code| is_word_part(code) || code == b'-');
                     pieces.push(piece(Kind::Word, from, at, &text[from..at]));
                 } else {
                     pieces.push(piece(Kind::Mark, from, at, ""));

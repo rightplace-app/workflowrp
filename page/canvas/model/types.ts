@@ -47,7 +47,7 @@ export interface Slot {
    * | while | `cond` · repeat: `times` · if: the `cond` of each way |
    * | return, value | `value` |
    * | emit | `event`, then `arg:0`, … |
-   * | ask | `question`, `agent`, `as`, `like` · approve: `question`, `detail` |
+   * | ask | `question`, `agent`, `as`, `like` · approve: `question`, `detail`, `choose` |
    * | think | `text` (the lines), `model`, `memory`, … · remember, forget: `key`, `text` |
    * | import | `path`, `alias` |
    */

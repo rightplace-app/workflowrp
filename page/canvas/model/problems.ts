@@ -6,6 +6,7 @@
  * it seems to do. Many of these depend on the steps around it, so the text of a step alone does not say
  * whether its lines are still right.
  */
+import { missingFields } from "./tool-steps.ts";
 import { entryOf } from "./catalog.ts";
 import type { ValueType } from "./catalog.ts";
 import { childrenOf } from "./edit-condition.ts";
@@ -175,6 +176,16 @@ function calls(step: Step, ctx: Ctx): StepProblem[] {
   // What another module does with its values, or with steps, nobody can say here.
   const isKnown = own || isBuiltIn(name) || name === "repeat" || (entryOf(ctx.catalog, step) !== null && !ctx.catalog.byId.has(`own:${name}`));
   if (!isKnown) return found;
+  const tool = entryOf(ctx.catalog, step)?.tool;
+  if (tool) {
+    const first = step.slots.find((one) => one.key === "arg:0")?.expr;
+    if (tool.fieldsKey === "arg:1" && first?.type === "text" && first.value === "") found.push({ key: "arg:0", text: "Choose the Resource this tool works on" });
+    if (tool.fieldsKey === "arg:1" && first?.type === "object") found.push({ key: "arg:0", text: "The Resource this tool works on is missing in front of the fields" });
+    const missing = missingFields(script, step, tool);
+    if (missing.length > 0) found.push({ key: tool.fieldsKey, text: `Still to fill in: ${missing.join(", ")}` });
+    const slot = step.slots.find((one) => one.key === tool.fieldsKey);
+    if (slot && ["text", "number", "flag", "list"].includes(slot.expr.type)) found.push({ key: tool.fieldsKey, text: "This tool takes one object with its fields, such as {name: \"Ada\"}" });
+  }
   if (!own) {
     for (const { key } of step.slots) {
       const word = key.startsWith("named:") ? key.slice(6).replace(/#\d+$/, "") : null;

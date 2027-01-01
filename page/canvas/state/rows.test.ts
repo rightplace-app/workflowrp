@@ -3,6 +3,9 @@ import { test } from "node:test";
 import { open } from "./testing.ts";
 import type { Opened } from "./testing.ts";
 import { isScript } from "./rows.ts";
+import { catalog } from "../layout/layout-testing.ts";
+import { withResources, withTools } from "../model/catalog.ts";
+import { toolSteps } from "../model/tool-steps.ts";
 
 const SOME = ["$order = {id: 1, status: \"new\"}", "$orders = [1, 2]", "set $count as 5", "log 1"];
 /** The rows for what is typed into the value of "log 1", with a star before the marked one. */
@@ -116,4 +119,75 @@ test("the name for how the model came to its answer is a name one makes, not a t
   assert.deepEqual(editor.get().unsaved, []);
   // From here on it is a name like any other, and it is offered to the steps below.
   assert.ok(rows({ ...opened, id: (start) => id(start === "log 1" ? "log $answer" : start) }, "reas").includes("name $reason"));
+});
+
+const FIELDS = { type: "object", required: ["query"], properties: { query: { type: "string" }, offset: { type: "integer" }, sort: { enum: ["new", "old"] }, deep: { type: "boolean" } } };
+const withDocs = withResources(
+  withTools(catalog, toolSteps([{ id: "@a/docs", name: "Docs", resourceTypes: ["docs"], categories: {}, tools: [{ name: "@a/docs.add", description: "", category: "", scope: "resource", access: "change", paramsSchema: FIELDS, returnsSchema: {} }] }])),
+  { nameOf: () => null, all: [{ id: "d-1", name: "Team docs", type: "docs" }, { id: "s-1", name: "Team site", type: "site" }] },
+);
+
+test("the Resource a tool works on is chosen by its name, and no other text is taken for one", () => {
+  const { editor, id, text } = open(["$here = 1", '@a/docs.add "d-9" {query: "a"}'], { catalog: withDocs });
+  editor.startTyping({ step: id("@a/docs.add"), key: "arg:0" });
+  assert.deepEqual(editor.rows().slice(0, 1).map((row) => [row.label, row.text]), [["Team docs", '"d-1"']]);
+  editor.type("team");
+  assert.deepEqual(editor.rows().map((row) => row.label), ["Team docs"]);
+  editor.type("nowhere");
+  assert.ok(!editor.rows().some((row) => row.kind === "text"));
+  editor.type("team");
+  editor.take();
+  assert.match(text(), /@a\/docs\.add "d-1" \{query: "a"\}/);
+});
+
+test("a field of a tool is typed like every value: nothing is written before, 0 stays, and it is checked", () => {
+  const { editor, id, text, out } = open(['@a/docs.add "d-1"', "log 1"], { catalog: withDocs });
+  const at = (name: string) => ({ step: id("@a/docs.add"), key: `arg:1.${name}` });
+  const type = (name: string, typed: string) => (editor.startTyping(at(name), "panel"), editor.type(typed), editor.leave());
+  // Looked at and left: no change, and nothing for undo.
+  editor.startTyping(at("offset"), "panel");
+  editor.leave();
+  assert.equal(out.length, 0);
+  type("offset", "0");
+  assert.match(text(), /"d-1" \{offset: 0\}/);
+  type("query", "a b");
+  assert.match(text(), /\{offset: 0, query: "a b"\}/);
+  type("offset", "ten");
+  assert.match(text(), /offset: 0/);
+  assert.match(editor.get().unsaved[0].why, /A number is needed/);
+  editor.startTyping(at("offset"), "panel");
+  editor.cancel();
+  // Emptied it is gone, in one step.
+  const before = out.length;
+  type("offset", "");
+  assert.equal(out.length, before + 1);
+  assert.match(text(), /"d-1" \{query: "a b"\}/);
+  editor.undo();
+  assert.match(text(), /offset: 0/);
+  editor.redo();
+  editor.startTyping(at("sort"), "panel");
+  assert.deepEqual(editor.rows().slice(0, 2).map((row) => row.text), ['"new"', '"old"']);
+  editor.cancel();
+  editor.startTyping(at("deep"), "panel");
+  assert.deepEqual(editor.rows().slice(0, 2).map((row) => row.label), ["Yes", "No"]);
+  editor.cancel();
+  // The last one takes the object with it.
+  editor.setValue(id("@a/docs.add"), "arg:1.query", null);
+  assert.match(text(), /@a\/docs\.add "d-1"\n/);
+});
+
+test("a second approval gets a name of its own for what is chosen, and one that was waited for is given", () => {
+  const { editor, id, text } = open(['approve "First?" choose "docs" into $docs', "  log $docs", "endapprove", 'approve "Third?"', "  log $site", "endapprove"], { catalog: withDocs });
+  editor.openAdd({ list: editor.get().script.parts[0].list.id, at: 1 });
+  editor.pick("approve");
+  const draft = editor.get().unfinished[0].id;
+  editor.setValue(draft, "choose", '"docs"');
+  editor.setValue(draft, "question", '"Second?"');
+  assert.match(text(), /approve "Second\?" choose "docs" into \$docs2/);
+  editor.setValue(id('approve "Third?"'), "choose", '"site"');
+  assert.match(text(), /approve "Third\?" choose "site" into \$site\n/);
+  // Taken away and chosen once more it has the name the steps inside use.
+  editor.setValue(id('approve "First?"'), "choose", null);
+  editor.setValue(id('approve "First?"'), "choose", '"docs"');
+  assert.match(text(), /approve "First\?" choose "docs" into \$docs\n/);
 });

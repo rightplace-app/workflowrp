@@ -6,6 +6,7 @@ import {
   StickyNote, ToggleLeft, Trash2, TriangleAlert, Type, Undo2, UserCheck, Variable, Workflow, X, Zap,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { ResourceIcon } from "@rightplace/ui";
 
 const ICONS: Record<string, LucideIcon> = {
   ArrowLeft, ArrowRight, Bookmark, Bot, Box, Braces, Check, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, ChevronUp, CircleX, Clock, Code, Columns2, Copy, CornerDownLeft, Dices, Ellipsis, ExternalLink,
@@ -22,6 +23,9 @@ export const iconOf = (name: string): LucideIcon => ICONS[name] ?? Box;
 
 /** 16 by 16 unless `size` says something else. It never has a name for screen readers: the text or button around it has one. */
 export function Icon({ name, size = 16, className }: { name: string; size?: number; className?: string }) {
+  const classes = className ? `wf-icon ${className}` : "wf-icon";
+  // The Resources of an Applet have the picture RightPlace shows for them everywhere.
+  if (name.startsWith("resource:")) return <ResourceIcon resourceType={name.slice(9)} size={size} className={classes} />;
   const Picture = iconOf(name);
-  return <Picture className={className ? `wf-icon ${className}` : "wf-icon"} size={size} strokeWidth={1.75} aria-hidden="true" focusable="false" />;
+  return <Picture className={classes} size={size} strokeWidth={1.75} aria-hidden="true" focusable="false" />;
 }

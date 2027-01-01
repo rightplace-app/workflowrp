@@ -3,7 +3,7 @@ import type { AppletCtx } from "@rightplace/applet-sdk/v2";
 import { createEditor, type CanvasEditor } from "../canvas/state/editor.ts";
 import { setEditor, type CanvasViews } from "./canvas-views.js";
 import type { EditorView } from "./editor-view.js";
-import { stepCatalog } from "./step-catalog.js";
+import type { Catalog } from "../canvas/model/catalog.ts";
 import { partsOf, partWith, rowFor, type Part } from "./workflow-parts.js";
 
 const KEEP_AFTER_MS = 500;
@@ -28,6 +28,8 @@ export interface EditorPlace {
   view: EditorView;
   onView(change: EditorView): void;
   views: CanvasViews;
+  /** All steps there are. */
+  catalog: Catalog;
 }
 
 /**
@@ -46,7 +48,7 @@ export function useWorkflowEditor(place: EditorPlace): CanvasEditor {
     const made = createEditor({
       script,
       onChange: (text) => now.current.onScript(text, seen.current),
-      catalog: stepCatalog(),
+      catalog: place.catalog,
       panel: view.panel ?? true,
       list: view.list ?? false,
       kept: views.of(id)?.editor,
@@ -57,6 +59,14 @@ export function useWorkflowEditor(place: EditorPlace): CanvasEditor {
     made.chooseKept(views.of(id)?.editor);
     return made;
   });
+
+  // The tools of the Applets come a moment later, and when one is installed.
+  const shown = useRef(place.catalog);
+  useEffect(() => {
+    if (shown.current === place.catalog) return;
+    shown.current = place.catalog;
+    editor.setCatalog(place.catalog);
+  }, [editor, place.catalog]);
 
   // Every script the page has, also one that came from here. It is told at once, so that nothing is written on an old one.
   useLayoutEffect(() => {

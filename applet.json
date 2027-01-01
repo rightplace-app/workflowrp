@@ -56,7 +56,8 @@
     "resourceDb:write",
     "notifications:send",
     "agent_connections:post",
-    "media:read"
+    "media:read",
+    "tools:call"
   ],
   "sync": {
     "databases": [
@@ -2020,6 +2021,240 @@
         "kind:action",
         "safety:write"
       ]
+    },
+    {
+      "name": "@rightplace/workflow.listTools",
+      "category": "runs",
+      "permission": "workflow:run",
+      "scope": "global",
+      "defaultEnabled": true,
+      "description": "For the page: the tools of the installed Applets, which can be steps of a workflow.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "applets": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:getter",
+        "safety:read-only"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.callTool",
+      "category": "runs",
+      "permission": "workflow:run",
+      "scope": "global",
+      "timeoutMs": 600000,
+      "defaultEnabled": true,
+      "description": "For the page: call the tool of an Applet as a step of a run that a person began. RightPlace asks the person once for each workflow, tool and Resource.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "workflows": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "workflow": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "run": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "n": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "resource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "fields": {
+            "type": "object"
+          },
+          "ask": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "workflows",
+          "workflow",
+          "run",
+          "n",
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "type": "string",
+            "enum": [
+              "done",
+              "waiting",
+              "refused"
+            ]
+          },
+          "answer": {},
+          "tooLarge": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.openCall",
+      "category": "runs",
+      "permission": "workflow:run",
+      "defaultEnabled": true,
+      "description": "For Workflow itself: note that a run calls a tool now, or answer what came of that call before.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "run": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "n": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "workflow": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "resource": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          },
+          "fields": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run",
+          "n",
+          "workflow",
+          "name",
+          "fields"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "kept": {},
+          "subject": {
+            "type": "object"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
+    },
+    {
+      "name": "@rightplace/workflow.closeCall",
+      "category": "runs",
+      "permission": "workflow:run",
+      "defaultEnabled": true,
+      "description": "For Workflow itself: note what came of the call of a tool.",
+      "handler": "backend",
+      "paramsSchema": {
+        "type": "object",
+        "properties": {
+          "resourceId": {
+            "type": "string",
+            "description": "The Workflow Resource."
+          },
+          "run": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "n": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "done",
+              "failed",
+              "none"
+            ]
+          },
+          "answer": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "run",
+          "n",
+          "state",
+          "answer"
+        ],
+        "additionalProperties": false
+      },
+      "returnsSchema": {
+        "type": "object",
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          }
+        },
+        "required": [],
+        "additionalProperties": false
+      },
+      "tags": [
+        "kind:action",
+        "safety:write"
+      ]
     }
   ],
   "tools": [
@@ -2055,7 +2290,7 @@
         "name": "rp-script-host",
         "version": 1
       },
-      "minVersion": "0.3.0"
+      "minVersion": "0.4.0"
     }
   ],
   "outboundUrl": [],

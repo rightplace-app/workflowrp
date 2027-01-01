@@ -8,7 +8,7 @@ use crate::{folder_of, new_id, now, store, R};
 use rp_applet_guest::{Ctx, MethodError};
 use serde_json::{json, Map, Value};
 
-const DATABASE: &str = "runs";
+pub const DATABASE: &str = "runs";
 const VALUES_MAX: usize = 50;
 const VALUES_MAX_BYTES: usize = 64 * 1024;
 
@@ -16,6 +16,9 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ("001", "CREATE TABLE waiting (id TEXT PRIMARY KEY, workflow TEXT NOT NULL, asked_at INTEGER NOT NULL, record TEXT NOT NULL, answer TEXT, answered_at INTEGER)"),
     ("002", "CREATE TABLE history (id TEXT PRIMARY KEY, saved TEXT NOT NULL, ended_at INTEGER NOT NULL, record TEXT NOT NULL)"),
     ("003", "CREATE INDEX history_saved ON history (saved, ended_at)"),
+    // For `tools.rs`. The page asks for neither of them.
+    ("004", "CREATE TABLE tool_calls (run TEXT NOT NULL, n INTEGER NOT NULL, workflow TEXT NOT NULL, name TEXT NOT NULL, resource TEXT, fields TEXT NOT NULL, state TEXT NOT NULL, answer TEXT, sent_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (run, n))"),
+    ("005", "CREATE TABLE tool_subjects (workflow TEXT PRIMARY KEY, n INTEGER NOT NULL, script TEXT NOT NULL)"),
 ];
 
 /// All that the page asks of the database (`page/lib/run/keeper.ts`, `history.ts`), word for word. Nothing else is done.
@@ -40,6 +43,12 @@ const SAVES: usize = 0;
 const CHANGES: usize = 1;
 const ANSWERS: usize = 2;
 
+pub fn open_runs(ctx: &Ctx) -> Result<(), MethodError> {
+    let steps: Vec<Value> = MIGRATIONS.iter().map(|(id, sql)| json!({ "id": id, "sql": sql })).collect();
+    ctx.op("resourceDb.migrate", json!({ "database": DATABASE, "migrations": steps }))?;
+    Ok(())
+}
+
 /// `{ sql, params }`: one of [`STATEMENTS`], for the page. `rows` for one that reads, else `changed`.
 pub fn kept_runs(ctx: &Ctx, params: Value) -> R {
     page_only()?;
@@ -50,8 +59,7 @@ pub fn kept_runs(ctx: &Ctx, params: Value) -> R {
     }
     let bound = params.get("params").cloned().unwrap_or_else(|| json!([]));
     require_resource(ctx, &params)?;
-    let steps: Vec<Value> = MIGRATIONS.iter().map(|(id, sql)| json!({ "id": id, "sql": sql })).collect();
-    ctx.op("resourceDb.migrate", json!({ "database": DATABASE, "migrations": steps }))?;
+    open_runs(ctx)?;
     if person_only().is_err() {
         leaves_the_persons_part(ctx, &sql, &bound)?;
     }

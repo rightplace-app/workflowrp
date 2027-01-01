@@ -25,6 +25,8 @@ export interface Waiting {
   open: Pick<PastCall, "mark" | "key" | "isPersons" | "clock">;
   /** What it began with, and the place it waits at. */
   values?: readonly RunValue[];
+  /** What a person chose in it, with the names of it. */
+  chosen?: RunValue[];
   by?: "page" | "widget";
   at?: { line: number; column: number };
   question: Question;
@@ -41,6 +43,8 @@ export interface Keeper {
   /** With `askedAt` only while exactly this question waits. */
   /** `asked`: when it asked for the last time, so that this call to the person ends with it. */
   drop(id: string, askedAt?: number, asked?: number): Promise<void>;
+  /** This page still works on a run that was answered: nobody else takes it up. */
+  renew(id: string): Promise<void>;
   /** Calls the person to those that wait for one: once for each question, however often it is told. */
   ring(records: readonly Waiting[]): void;
   /** `open`: they wait. `left`: they were answered and never came to an end; whoever claims one goes on with it. */
@@ -64,7 +68,7 @@ export interface Bell {
 const TABLE = "CREATE TABLE waiting (id TEXT PRIMARY KEY, workflow TEXT NOT NULL, asked_at INTEGER NOT NULL, record TEXT NOT NULL, answer TEXT, answered_at INTEGER)";
 /** Which turn of the question the row has. An answer, and the next turn, count only for the one that was seen. */
 const TURN = "COALESCE(json_extract(record, '$.question.to.turn'), 0)";
-/** A page looks every five seconds, and a run ends 65 seconds after the answer at the latest. */
+/** A page looks every five seconds, and a run ends 65 seconds after the answer at the latest. One that may take longer says so again and again (`renew`). */
 export const LEFT_LOOKS = 15;
 
 interface Row { id: string; record: string; answer: string | null; answered_at: number | null }
@@ -85,6 +89,8 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
   const looks = new Map<string, { at: number; times: number }>();
   /** What this one has called the person to, by the time of its question. */
   const rung = new Map<string, number>();
+  /** What stands in the rows this one has answered or taken up. */
+  const ours = new Map<string, number>();
   const ring = (record: Waiting) => {
     const { askedAt, to } = record.question;
     // Only what the person has to answer.
@@ -110,7 +116,9 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
     },
     async take(id, { askedAt, turn = 0 }, answer) {
       await open();
-      const changed = await store.execute(`UPDATE waiting SET answer = ?, answered_at = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL AND ${TURN} = ?`, [JSON.stringify(answer), now(), id, askedAt, turn]);
+      const at = now();
+      const changed = await store.execute(`UPDATE waiting SET answer = ?, answered_at = ? WHERE id = ? AND asked_at = ? AND answered_at IS NULL AND ${TURN} = ?`, [JSON.stringify(answer), at, id, askedAt, turn]);
+      if (changed === 1) ours.set(id, at);
       hush(id, askedAt);
       return changed === 1;
     },
@@ -119,6 +127,12 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
       await open();
       if (askedAt === undefined) await store.execute("DELETE FROM waiting WHERE id = ?", [id]);
       else if ((await store.execute("DELETE FROM waiting WHERE id = ? AND asked_at = ? AND answered_at IS NULL", [id, askedAt])) === 1) hush(id, askedAt);
+    },
+    async renew(id) {
+      const at = ours.get(id);
+      if (at === undefined) return;
+      const next = Math.max(now(), at + 1);
+      if ((await store.execute("UPDATE waiting SET answered_at = ? WHERE id = ? AND answered_at = ?", [next, id, at])) === 1) ours.set(id, next);
     },
     ring: (records) => records.forEach(ring),
     async load() {
@@ -135,7 +149,12 @@ export function createKeeper({ store, bell, now = Date.now }: { store: Store; be
         left: read.filter(({ row }) => row.answered_at !== null && looks.get(row.id)!.times >= LEFT_LOOKS).map(({ row, record }) => ({
           record,
           answer: JSON.parse(row.answer!) as unknown,
-          claim: async () => (await store.execute("UPDATE waiting SET answered_at = ? WHERE id = ? AND answered_at = ?", [Math.max(now(), row.answered_at! + 1), row.id, row.answered_at])) === 1,
+          claim: async () => {
+            const at = Math.max(now(), row.answered_at! + 1);
+            const isOurs = (await store.execute("UPDATE waiting SET answered_at = ? WHERE id = ? AND answered_at = ?", [at, row.id, row.answered_at])) === 1;
+            if (isOurs) ours.set(row.id, at);
+            return isOurs;
+          },
         })),
       };
     },

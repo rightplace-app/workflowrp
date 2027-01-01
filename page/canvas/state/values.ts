@@ -17,7 +17,9 @@ import type { Field } from "../model/fields.ts";
 import { GAP, hasGap, isGap, isWholeTest, withoutGaps } from "../model/gap.ts";
 import { itemOf, saidBy } from "../model/identity.ts";
 import { makesOf } from "../model/names.ts";
-import { findStep, readValue, walk } from "../model/read.ts";
+import { findStep, readValue, textOf, walk } from "../model/read.ts";
+import { fieldOfKey, placeIn, toolFieldAt, withField } from "../model/tool-steps.ts";
+import { partAt, textAt } from "../model/pieces.ts";
 import type { Ctx } from "../model/sentence.ts";
 import type { Expr, Part, Script, Step } from "../model/types.ts";
 import type { Unfinished, ValueAt } from "./types.ts";
@@ -38,11 +40,13 @@ export interface Held {
   /** The language takes only a text in quotes, or a list as it is written. */
   written: boolean;
   choices: readonly string[];
+  /** Things with a name to choose from, whose id is written: the Resources a tool can work on. */
+  named: readonly { name: string; text: string }[];
   /** A name to offer that is not in use yet; "" for none. */
   proposed: string;
 }
 
-const HELD: Held = { text: "", type: "any", plain: false, required: false, removable: false, written: false, choices: [], proposed: "" };
+const HELD: Held = { text: "", type: "any", plain: false, required: false, removable: false, written: false, choices: [], named: [], proposed: "" };
 const words = (text: string, more: Partial<Held> = {}): Held => ({ ...HELD, text, type: "text", plain: true, removable: true, ...more });
 
 /** Whether two places are the same one. */
@@ -63,8 +67,8 @@ export function heldAt({ ctx, unfinished }: Desk, { step: id, key, path }: Value
 export const SAID = ["title", "note", "desc"] as const;
 export const isSaid = (key: string): boolean => (SAID as readonly string[]).includes(key);
 
-const fromField = (field: Field): Held => ({
-  text: field.text, type: field.type, required: field.required, removable: field.removable, written: field.written === true, choices: field.choices ?? [], proposed: field.proposed ?? "",
+const fromField = (field: Field, { catalog }: Ctx): Held => ({
+  text: field.text, type: field.type, required: field.required, removable: field.removable, written: field.written === true, choices: field.choices ?? [], named: field.resource ? (catalog.resources?.all ?? []).filter((one) => field.resource!.length === 0 || field.resource!.includes(one.type)).map(({ id, name }) => ({ name, text: asText(id) })) : [], proposed: field.proposed ?? "",
   // What the model is told stands on lines of its own, and the name of a file is a bare word.
   plain: field.key === "alias" || field.key === "as" || field.slot?.expr.type === "code" && field.key === "text",
 });
@@ -78,10 +82,35 @@ function inDraft(ctx: Ctx, draft: Unfinished, key: string): Held | null {
   if (!field) return isSaid(key) && !entry.adds ? words(draft.values[key] ?? "") : null;
   const plain = key === "alias" || (key === "text" && ["think", "remember", "heading"].includes(entry.id)) || (key === "name" && entry.id === "def");
   // Until the step is in the script every value can be emptied again.
-  return { ...fromField(field), plain, removable: field.text !== "" };
+  return { ...fromField(field, ctx), plain, removable: field.text !== "" };
 }
 
+/** A field of a tool, also one that is not filled in and so stands nowhere. Null when what should hold it is not there. */
+function inTool(ctx: Ctx, step: Step, slot: string, names: string[]): Held | null {
+  const tool = entryOf(ctx.catalog, step)?.tool;
+  if (tool?.fieldsKey !== slot) return null;
+  const whole = wholeOf(ctx, step, slot);
+  const object = whole === "" ? "{}" : whole;
+  const around = placeIn(object, names.slice(0, -1));
+  const holder = around && partAt(object, around)?.type;
+  if (holder !== "object" && holder !== "list") return null;
+  const own = placeIn(object, names);
+  if (holder === "list" && !own) return null;
+  const text = own ? textAt(object, partAt(object, own)!) : "";
+  const field = toolFieldAt(tool, names);
+  return {
+    ...HELD, text, type: field?.type ?? "any", required: field?.required ?? false, removable: text !== "" && holder === "object",
+    choices: (field?.choices ?? []).map((choice) => String(JSON.parse(choice))),
+  };
+}
+const wholeOf = (ctx: Ctx, step: Step, slot: string): string => {
+  const own = step.slots.find((one) => one.key === slot);
+  return own ? textOf(ctx.script, own.span).trim() : "";
+};
+
 function inStep(ctx: Ctx, step: Step, key: string): Held | null {
+  const own = fieldOfKey(key);
+  if (own) return inTool(ctx, step, own.slot, own.names);
   const mark = (...names: string[]) => step.marks.find((one) => names.includes(one.name));
   const said = (one: ReturnType<typeof mark>) => one && (one.text ?? one.args);
   if (key === "note") return words(step.note?.text ?? "");
@@ -95,7 +124,7 @@ function inStep(ctx: Ctx, step: Step, key: string): Held | null {
   if (key === "code") return words(statementText(ctx.script, step.id) ?? "", { required: true, removable: false });
   if (key === "elseif") return step.kind === "if" ? { ...HELD, type: "condition", required: true } : null;
   const field = key === "result" ? resultField(step, ctx) : fieldsOf(step, ctx).find((one) => one.key === key);
-  if (field) return fromField(field);
+  if (field) return fromField(field, ctx);
   // The place behind the last value, where one more can be added.
   const count = step.slots.filter((slot) => slot.key.startsWith("arg:")).length;
   const entry = entryOf(ctx.catalog, step);
@@ -254,7 +283,9 @@ export function readings(typed: string, held: Held): Reading {
   if (!best) return { list, first: null, why: (!reads ? whyNot(typed) : null) ?? WRITTEN_LIST };
   if (fits && !fits.includes(best.kind)) return { list, first: null, why: (!reads && (isHalf(raw) || built) ? whyNot(typed) : null) ?? NEEDS[held.type]! };
   if (!isText && !reads && (isHalf(raw) || built)) return { list, first: null, why: whyNot(typed) ?? NEEDS.condition! };
-  const { choices } = held;
+  const { choices, named } = held;
+  // An id is nothing one types.
+  if (named.length > 0 && best.kind === "text" && !named.some((one) => one.text === asText(typed))) return { list, first: null, why: "Choose one of the list, or type $ and a name." };
   if (choices.length > 0 && best.kind === "text" && !choices.some((one) => asText(one) === asText(typed))) return { list, first: null, why: `Choose one of these: ${choices.slice(0, 8).join(", ")}${choices.length > 8 ? ", …" : ""}.` };
   return { list, first: best, why: "" };
 }
@@ -287,6 +318,11 @@ export function editOf(ctx: Ctx, at: ValueAt, text: string | null): Edit {
   const { step: id, key, path } = at;
   const step = findStep(script, id);
   if (!step) return otherEdit(script, at, text);
+  const own = fieldOfKey(key);
+  if (own) {
+    const next = withField(wholeOf(ctx, step, own.slot), own.names, text === null ? null : asWritten(text));
+    return next === null ? refuse(whyNotInside(text)) : next === "" ? removeValue(script, id, own.slot) : setValue(script, id, own.slot, next);
+  }
   if (path && path.length > 0) {
     const next = wholeWith(inStep(ctx, step, key), path, text);
     return next === null ? refuse(whyNotInside(text)) : setValue(script, id, key, next);

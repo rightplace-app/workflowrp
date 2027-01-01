@@ -73,8 +73,9 @@ const STEPS: [script: string, fields: string[]][] = [
   ["return $invoice", ["Value: $invoice"]],
   ["ask \"Send?\" from \"Kai\" as json like {\"a\": 1}", ["Prompt: \"Send?\"", "Answered by: \"Kai\"", "Comes back as: json", "What it looks like: {\"a\": 1}"]],
   ["ask \"Send?\"", ["Prompt: \"Send?\"", "Answered by: ", "Comes back as: ", "What it looks like: "]],
-  ["approve \"Send\"", ["Question: \"Send\"", "Detail: "]],
-  ["approve \"Send\" \"3 invoices\"", ["Question: \"Send\"", "Detail: \"3 invoices\""]],
+  ["approve \"Send\"", ["Question: \"Send\"", "Detail: ", "The person also chooses: "]],
+  ["approve \"Send\" \"3 invoices\"", ["Question: \"Send\"", "Detail: \"3 invoices\"", "The person also chooses: "]],
+  ["approve \"Save\" choose \"docs\" into $d", ["Question: \"Save\"", "Detail: ", "The person also chooses: \"docs\""]],
   ["think \"fast\" memory \"orders\" into $t\n  Say hello\n    to all\nendthink", ["Model: \"fast\"", "Instruction: Say hello\n  to all", "Memory: \"orders\"", "Second model: ", "Save its thinking as: "]],
   ["remember \"tax\" \"0.1\"", ["Name: \"tax\"", "Text: \"0.1\""]],
   ["unremember \"tax\"", ["Name: \"tax\""]],
@@ -191,7 +192,7 @@ test("the result: its name, or a free one to offer; no field where nothing is gi
   assert.deepEqual(result("do\n  log 1\nenddo"), ["", "$result", false]);
   for (const text of ["set $x as 1", "log 1", "emit \"a\"", "if $a\n  log 1\nendif", "for $a in $b\nendfor", "time.sleep 5", "return 1", "remember \"a\" \"b\"", "approve \"a\"", "wait 5", "$x = = 5"]) assert.equal(result(text), null, text);
   // What stands in the script is never hidden.
-  assert.deepEqual(result("approve \"a\" into $ok")?.[0], "$ok");
+  assert.deepEqual(result("approve \"a\" choose \"docs\" into $d"), ["$d", "$result", false]);
 });
 
 test("a step that is not in the script yet has the same fields", () => {

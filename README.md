@@ -61,9 +61,21 @@ A run that is over in a moment is drawn once, when it is over (`page/lib/run/see
 While it runs, the step it is at has a blue line around it on the canvas, and is marked in the step list and in the code
 (dashed while it waits for an answer). Nothing can be changed until it is over or waits. "Run from here" (⌘⇧↩, the header, the
 menu of a step) begins with the chosen step: the steps before it are gone through once more in silence, with the answers of
-the last run, so nothing is asked, logged or waited for again. When a person approved something in it, only a person can begin there. `applet.json` asks for RobinPath 0.3.0, the first that can do this; a computer with an older one is offered the new one like a missing one.
+the last run, so nothing is asked, logged or waited for again. When a person approved something in it, only a person can begin there. `applet.json` asks for RobinPath 0.4.0, the first in which an approval can let the person choose; a computer with an older one is offered the new one like a missing one.
 
-An example to try: `docs/examples/ask-then-approve.rp` asks an agent and shows its answer in an approval.
+Two examples to try: `docs/examples/ask-then-approve.rp` asks an agent and shows its answer in an approval;
+`docs/examples/research-to-docs.rp` lets an agent write a document and saves it with a tool of Docs, where the person chooses.
+
+### The tools of the installed Applets
+
+Each tool that an installed Applet declares is a step here, as it is: `@author/applet.verb $resource {fields} into $x`. Nothing is made
+for that in any Applet, and nothing here knows one. `page/canvas/model/tool-steps.ts` makes the step and its form from the schema of the
+tool, `page/canvas/view/values/ToolFields.tsx` draws the form, and "All steps" has them in its third part, by Applet.
+
+RightPlace lists and calls them (`tools.list`, `tools.allow`, `tools.call` of its operations) and asks the person once for each workflow,
+tool and Resource. `backend/src/tools.rs` adds what only Workflow knows: a tool is called once for its place in a run, also when the run
+waits afterwards and goes on another day, and when somebody else than the person changed the workflow, RightPlace is told and asks again.
+A tool may work for ten minutes, and a run with such a step may take fifteen. Design: `rightplace-project/docs/proposals/2027-01-01-workflow-applet-tools.md`.
 
 | Where | What |
 |---|---|
@@ -85,7 +97,7 @@ that an error without a line and leaves out the value, so the page says that it 
 something outside the language (files, the web) end the run with "is not available when a workflow runs here
 yet". The program knows no `@disabled` either: such a step runs, and its card says so (`page/canvas/model/off.ts`). A
 script that the editor can not read does not run at all, for the program would leave out what it can not read and call
-the rest done. A run may take 60 seconds, a script about 60,000 bytes. The last run of each workflow is kept until the page is
+the rest done. A run may take 60 seconds (fifteen minutes with a tool of an Applet), a script about 60,000 bytes. The last run of each workflow is kept until the page is
 closed, and is written nowhere, except for one that waits.
 
 A saved run is a workflow with values that are set at the top when it begins; the workflow stays as it is. Each is a file
@@ -111,6 +123,7 @@ Before a release:
   that one, and 0.2.0 went out with it: those built before 2026-12-28 refuse the Applet with a technical message, or install it and Run does nothing.
 - A browser that is paired with RightPlace can not open an Applet that asks for a `sidecars:` permission. So whoever uses
   Workflow there loses all of it with this version, not only Run. That is for the owner to decide, and to be told.
+- The tools of Applets need a RightPlace with the operations `tools.*` (after 1.0.0-rc.21). An older one refuses the permission `tools:call`.
 - What a run writes is on that event, so another page that RightPlace itself has signed can read it, too.
 
 `skills/` tells agents how to work with workflows. How to write RobinPath is another skill, not here.

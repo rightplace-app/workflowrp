@@ -167,8 +167,8 @@ test("what the catalog shows as an example can be written like that", () => {
 
 test("a value the language takes only as it is written says so", () => {
   const written = catalog.steps.flatMap((step) => step.values.filter((value) => value.written).map((value) => `${step.id} ${value.key}`));
-  assert.deepEqual(written, ["remember key", "remember text", "forget key", "ask question", "ask agent", "approve question", "approve detail", "think model", "think memory", "think fallback", "emit event", "on event", "import path"]);
-  // `approve … into $x` is no step of the language.
+  assert.deepEqual(written, ["remember key", "remember text", "forget key", "ask question", "ask agent", "approve question", "approve detail", "approve choose", "think model", "think memory", "think fallback", "emit event", "on event", "import path"]);
+  // Only with `choose` it gives something, and then the step has a name for it.
   assert.equal(catalog.byId.get("approve")!.gives, false);
 });
 

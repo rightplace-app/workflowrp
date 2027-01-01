@@ -23,6 +23,7 @@ import { NamesFrom, UsedIn } from "./Names.tsx";
 import { Lead, Notes, OtherMarks } from "./Notes.tsx";
 import { Section } from "./Section.tsx";
 import { nSteps } from "./shown.ts";
+import { ToolAbout } from "./ToolAbout.tsx";
 import { Ways } from "./Ways.tsx";
 
 export interface StepFormProps {
@@ -85,10 +86,12 @@ function About({ editor, ctx, step, hasFields }: { editor: CanvasEditor; ctx: Ct
     const listener = script.parts.find((part) => part.kind === "on" && callersOf(script, part).includes(step.id));
     if (listener) return said(`Starts “on ${listener.name}”.`, <button type="button" className="wf-link wf-panel__open" onClick={() => goToPart(editor, listener.id)}>Open it</button>);
   }
+  if (!entry && step.name.startsWith("@")) return said("No installed Applet has this tool here. The step is kept as it is written.", code);
   if (!entry) return step.kind === "call" ? said("The editor does not know this step. Its values can be changed all the same.") : null;
   // What a condition, a loop or "Set" does is said by the fields themselves.
   if (hasFields && (step.ways.length > 0 || (step.kind === "set" && ["set", "assign", "var"].includes(step.form)))) return null;
   if (step.kind === "set" && step.form === "const") return said("Gives a name to a value that never changes.", code);
+  if (entry.tool) return <>{said(entry.help, code)}<ToolAbout tool={entry.tool} /></>;
   return entry.help ? said(entry.help, step.kind === "call" || step.ways.length === 0 ? code : undefined) : null;
 }
 

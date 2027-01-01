@@ -328,21 +328,23 @@ impl<'a> Reading<'a> {
 
     /* ---------------------------------------- statements that open a block */
 
-    /// `approve "Send it?" "3 invoices"`.
+    /// `approve "Save it?" "$text" choose "docs" into $docs`.
     fn is_question(&self, at: usize, end: usize) -> bool {
         let mut c = self.cursor(at + 1, end);
-        let (mut has_result, mut has_more) = (false, false);
+        let mut has_more = false;
         if c.read_expr().is_none() {
             return false;
         }
         while c.at < c.end {
-            if !has_result && c.is_word("into") {
+            // What is chosen with the yes, and its name, are the last of the line.
+            if c.is_word("choose") {
                 c.at += 1;
-                has_result = c.read_target(Keys::Plain);
-                if !has_result {
+                let is_text = c.now().is_some_and(|piece| piece.kind == Kind::Text) && c.read_expr().is_some();
+                if !is_text || !c.is_word("into") {
                     return false;
                 }
-                continue;
+                c.at += 1;
+                return c.read_target(Keys::Plain) && c.at >= c.end;
             }
             if c.read_expr().is_none() || std::mem::replace(&mut has_more, true) {
                 return false;

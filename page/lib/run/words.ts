@@ -41,6 +41,14 @@ export const reachedWords = (agent: string, reached: Reached): string => ({
   not_allowed: `${agent} waits to be connected. Open Agents and press Connect.`,
   off: `${agent} is not connected now. It is asked as soon as it is.`,
 })[reached];
+export const askedForTool = (tool: string): string => `RightPlace asks you whether this workflow may use “${tool}”. Answer it there, and the run goes on.`;
+export const TOOL_REFUSED = "You did not allow this tool for this workflow";
+export const TOOL_TOO_LARGE = "The answer of this tool was too large to use. The step was done";
+export const mayStillFinish = (tool: string): string => `“${tool}” had begun, and may still finish what it does`;
+export const CHOOSE = "Choose a Resource";
+export const CHOOSE_FIRST = "Choose a Resource first";
+/** Where the Resources are not known. */
+export const CHOOSE_HERE = "Open this in the Approvals to choose a Resource.";
 export const NOTHING_WAITS = "Nothing waits for your approval.";
 export const NOTHING_YET = "Nothing yet";
 export const NOTHING_LOGGED = "Nothing was logged";
@@ -69,7 +77,7 @@ export const buttonWords = (run: Run | null): string => (!run || run.state === "
 export function stateWords(run: Run, now: number): string {
   switch (run.state) {
     case "starting": return "Starting";
-    case "running": return `Running, ${sinceWords(run, now)}`;
+    case "running": return run.tool?.asks ? "RightPlace asks you" : `Running, ${sinceWords(run, now)}`;
     case "stopping": return "Stopping";
     case "waiting": return run.question?.to ? waitsFor(run.question.to.agent) : WAITS;
     case "done": return `Done, ${momentWords(run.startedAt)}, ${took(run)}`;
@@ -91,7 +99,7 @@ export function footerWords(run: Run, now: number, step = ""): string {
 export function toldWords(run: Run | null): string {
   if (!run) return "";
   if (run.question) return `${stateWords(run, 0)}: ${run.question.text}`;
-  const text = run.state === "running" ? "Running" : stateWords(run, 0);
+  const text = run.state === "running" && !run.tool?.asks ? "Running" : stateWords(run, 0);
   return run.problem ? `${text}. ${problemWords(run.problem).text}` : text;
 }
 

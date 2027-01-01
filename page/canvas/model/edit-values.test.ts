@@ -385,11 +385,26 @@ test("the result of a repeat, and of a call that hands its values to steps", () 
   assert.equal(result(loop("array.map $l into $a with $x into $b"), "c"), loop("array.map $l into $c with $x into $b"));
 });
 
-test("the name of what a person allowed", () => {
+test("what a person chooses with an approval comes and goes with its name", () => {
   const result = (text: string, name: string | null) => first(text, (script, id) => setResult(script, id, name));
-  assert.equal(result('approve "Send?" into $ok\n', "allowed"), 'approve "Send?" into $allowed\n');
-  assert.equal(result('approve "Send?" "3 invoices" into $ok\n', null), 'approve "Send?" "3 invoices"\n');
-  assert.equal(result('approve "Send?"\n', "ok"), 'approve "Send?" into $ok\n');
+  assert.equal(result('approve "Save?" choose "docs" into $d\n', "where"), 'approve "Save?" choose "docs" into $where\n');
+  assert.equal(set('approve "Save?"\n', "choose", '"docs"'), 'approve "Save?" choose "docs" into $docs\n');
+  assert.equal(set('approve "Save $docs?" "$text"\n', "choose", '"acme.shop.order"'), 'approve "Save $docs?" "$text" choose "acme.shop.order" into $order\n');
+  assert.equal(set('approve "Save $docs?" "$text"\n', "choose", '"docs"'), 'approve "Save $docs?" "$text" choose "docs" into $docs\n');
+  assert.equal(set('approve "Save?"\n$docs = 1\n', "choose", '"docs"'), 'approve "Save?" choose "docs" into $docs2\n$docs = 1\n');
+  assert.equal(set('approve "Save?" choose "docs" into $d\n', "choose", '"wordpress"'), 'approve "Save?" choose "wordpress" into $d\n');
+  assert.equal(set('approve "Save?" choose "docs" into $d\n', "detail", '"more"'), 'approve "Save?" "more" choose "docs" into $d\n');
+  assert.equal(first('approve "Save?" "a" choose "docs" into $d\n', (script, id) => removeValue(script, id, "choose")), 'approve "Save?" "a"\n');
+  // The name and the choice do not stand alone.
+  for (const [text, name] of [['approve "Save?"\n', "ok"], ['approve "Save?" choose "docs" into $d\n', null]] as const) {
+    const script = readScript(text);
+    const item = script.parts[0].list.items[0];
+    assert.equal(setResult(script, item.id, name).ok, false);
+  }
+  for (const text of ['approve "Save?" choose "docs"', 'approve "Save?" into $d', 'approve "Save?" choose $a into $d', 'approve "Save?" choose "docs" into $d "more"']) {
+    const item = readScript(text).parts[0].list.items[0];
+    assert.equal(item.type === "step" && item.kind, "code", text);
+  }
 });
 
 test("ask: who answers, in which form, and an example are put in, changed and taken away with their words", () => {

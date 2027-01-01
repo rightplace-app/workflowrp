@@ -243,8 +243,11 @@ function cut(text: string, at: number, to: number, tokens: Token[], strict: bool
     if (code === AT) {
       let end = at + 1;
       while (end < to && isWordPart(text.charCodeAt(end))) end++;
-      if (end > at + 1 && end + 1 < to && text.charCodeAt(end) === SLASH && kindOf(text.charCodeAt(end + 1)) === LETTER) {
-        end += 2;
+      // An author can also be a domain or have a "-": `@example.com/x`.
+      let author = end;
+      while (end > at + 1 && author < to && (isWordPart(text.charCodeAt(author)) || text.charCodeAt(author) === MINUS || text.charCodeAt(author) === DOT)) author++;
+      if (author > at + 1 && author + 1 < to && text.charCodeAt(author) === SLASH && kindOf(text.charCodeAt(author + 1)) === LETTER) {
+        end = author + 2;
         while (end < to && (isWordPart(text.charCodeAt(end)) || text.charCodeAt(end) === MINUS)) end++;
         add("word", at, end, text.slice(at, end).toLowerCase());
       } else add("mark", at, end);

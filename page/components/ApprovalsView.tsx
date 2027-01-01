@@ -9,7 +9,7 @@ export function ApprovalsView({ waiting, nameOf, resourceId, onAnswer, onOpen, o
   /** What the run is called. */
   nameOf(workflow: string): string;
   resourceId?: string;
-  onAnswer(workflow: string, asked: { run: string; askedAt: number }, yes: boolean): Promise<boolean>;
+  onAnswer(workflow: string, asked: { run: string; askedAt: number }, answer: boolean | string): Promise<boolean>;
   /** Shows the workflow with its run. */
   onOpen(workflow: string): void;
   onStop(workflow: string): void;

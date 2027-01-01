@@ -156,6 +156,8 @@ export function setResult(script: Script, stepId: string, typed: string | null, 
   if (step.kind === "set" && name === null) return refuse("This step needs a name to set.");
   if (!["call", "set", "value", "ask", "approve", "think", "group", "try", "repeat"].includes(step.kind) && !lane) return refuse("This step gives no result that could get a name.");
   if (step.kind === "value" && name === null) return unchanged(script, label);
+  if (step.kind === "approve" && !own) return refuse("This step gives no result that could get a name. Let the person choose something in it first.");
+  if (step.kind === "approve" && name === null) return refuse("What is chosen needs a name, so that the steps inside can use it.");
 
   const base = name && /^\$\w+/.exec(name)![0];
   if (name !== base && (step.kind === "ask" || step.kind === "think" || step.kind === "approve")) return refuse(`The answer needs a plain name such as ${base}. A step "Set" behind it can put it into ${name}.`);

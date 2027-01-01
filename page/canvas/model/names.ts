@@ -373,6 +373,18 @@ function madeBy(step: Step): Made[] {
   return made;
 }
 
+/** `$docs`, or `$docs2` when a step, a function or the values of the workflow make a `$docs` already. One that is only read is free: it may have waited for this. */
+export function freeNameIn(script: Script, wanted: string): string {
+  const used = new Set(script.asks.map((ask) => `$${ask.name.replace(/^\$/, "")}`));
+  for (const part of script.parts) {
+    for (const param of part.params) used.add(param.name);
+    walk(part, (step) => makesOf(step).forEach((name) => used.add(name)));
+  }
+  let name = `$${wanted}`;
+  for (let number = 2; used.has(name); number++) name = `$${wanted}${number}`;
+  return name;
+}
+
 /* ------------------------------------------------- how values travel */
 
 /** One step that makes one name. */
@@ -528,7 +540,7 @@ function leaveStep(flow: Flow, part: Part, step: Step, shut: boolean): Names {
   if (list) make(list.name, "step", true);
   const thought = thoughtOf(step);
   if (thought) make(thought.name, "step", true);
-  if (step.result) make(step.result.name, "step", true, step.result.path === "" && step.form !== "default");
+  if (step.result) make(step.result.name, "step", step.kind !== "approve", step.result.path === "" && step.form !== "default" && step.kind !== "approve");
   const gone = takesAway(step);
   if (gone) names.set(gone, { by: [], sure: false, whole: true, ...(step.name === "forget" ? { before: { value: undefined } } : {}) });
   flow.steps.set(step.id, names);
@@ -614,7 +626,7 @@ function enter(flow: Flow, part: Part, env: Env, step: Step, index: number): Env
     const tried = step.ways[0];
     if (!isShut(step, tried)) for (const [name, value] of flow.lists.get(tried.list.id) ?? NOTHING) store(inside, name, { by: value.by, sure: false, whole: false });
     for (const ref of way.makes) give(ref, "step");
-  }
+  } else if (step.kind === "approve" && step.result) give(step.result, "step"); // what was chosen with the yes
   return inside;
 }
 
@@ -735,7 +747,7 @@ function madeKind(flow: Flow, def: Def, deep: number): string {
     const given = returnsOf(flow, step).map(({ expr, by }) => (by ? kindOf(flow, by, deep + 1) : kindOfValue(expr, () => "")));
     return given.length > 0 ? (given.every((one) => one === given[0]) ? given[0] : "") : kindOfCall(step.name, step.slots[0]?.expr);
   }
-  if (step.kind === "approve") return FLAG;
+  if (step.kind === "approve") return result?.name === name ? TEXT : FLAG;
   if (step.kind === "think") return slotOf(step, "as") && result?.name === name ? "" : TEXT;
   if (step.kind === "ask") return { json: "", number: NUMBER, boolean: FLAG }[textOf(flow.script, slotOf(step, "as")?.span ?? { from: 0, to: 0 })] ?? TEXT;
   return (step.kind === "try" && result?.name !== name) ? TEXT : "";

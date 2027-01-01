@@ -26,6 +26,7 @@ import { AgentsList, AgentState } from "./AgentsList.js";
 import type { Ask } from "../canvas/model/asks.ts";
 import type { RunValue } from "../lib/saved-runs.ts";
 import { RunValues } from "./runs/RunValues.js";
+import type { Tools } from "../lib/use-tools.js";
 import { WorkflowFooter } from "./WorkflowFooter.js";
 
 export interface WorkflowEditorProps {
@@ -53,6 +54,8 @@ export interface WorkflowEditorProps {
   runner: Runner;
   /** Who answers questions, and how they are managed. */
   agents: Agents;
+  /** The steps there are, with the tools of the Applets. */
+  tools: Tools;
   methods: Api;
   /** The sidebar asks for a new function or event of this workflow. It is made here, where its name is typed. */
   newPart: NewPart | null;
@@ -68,11 +71,11 @@ export interface LineAsked { workflow: string; line: number; column?: number; co
 export type NewPart = "function" | "event";
 
 /** The one place where the editor meets the page: the workflow's name and saving above it, its footer below it. */
-export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, scriptRef, onCopyContext, onDetails, others, readScript, runner, agents, methods, newPart, onNewPart, lineAsked, onLineShown, onCopyRun }: WorkflowEditorProps) {
+export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, views, part, onPart, onParts, flushRef, scriptRef, onCopyContext, onDetails, others, readScript, runner, agents, tools, methods, newPart, onNewPart, lineAsked, onLineShown, onCopyRun }: WorkflowEditorProps) {
   const toast = useToast();
   const { edit, flush, isSaved } = draft;
   const onScript = useCallback((script: string, seen: number) => edit({ script }, seen), [edit]);
-  const editor = useWorkflowEditor({ ctx, id, script: shown.script, revision: draft.revision, from: draft.from, over: draft.over, onScript, part, onPart, onParts, view, onView: onViewChange, views });
+  const editor = useWorkflowEditor({ ctx, id, script: shown.script, revision: draft.revision, from: draft.from, over: draft.over, onScript, part, onPart, onParts, view, onView: onViewChange, views, catalog: tools.catalog });
 
   const [mode, setMode] = useState<Mode>(() => views.of(id)?.place?.mode ?? firstMode(view));
   const changeMode = useCallback((next: Mode) => {
@@ -126,6 +129,7 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
     onConnect: () => setAgents("connect"),
     onManage: () => setAgents("list"),
   }), [ctx, agents.agents]);
+  const allSteps = useMemo(() => ({ again: tools.again, none: tools.none }), [tools]);
   const controls = useRef<EditorControls>(null);
   const run = useMemo(() => deskOf(runner, id), [runner, id]);
   const [cursor, setCursor] = useState<CodeCursor | null>(null);
@@ -226,6 +230,7 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
         onCopyRun={onCopyRun}
         onAsk={(asks, begin) => setAsking({ asks, begin, turn: ++turns.current })}
         onLeft={onLeft}
+        tools={allSteps}
         agents={{ choices, isOn: agentsAre !== null, onChange: (isOn) => setAgents(isOn ? "list" : null), list: <AgentsList key={agentsAre} ctx={ctx} methods={methods} agents={agents} isNarrow isConnecting={agentsAre === "connect"} /> }}
       />
       {asking && (

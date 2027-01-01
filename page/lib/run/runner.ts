@@ -29,7 +29,9 @@ import type { Keeper, Waiting } from "./keeper.ts";
 import { isOver, refusalOf } from "./types.ts";
 import type { Asking, LeftOut, Problem, Question, Reached, Run, RunState } from "./types.ts";
 import { placeOf, stepAt } from "./where.ts";
-import { NO_AGENT, NOT_A_PERSON, NOT_ANSWERED, NOT_ASKED_OTHER, NOT_KEPT, notAvailable } from "./words.ts";
+import { NO_AGENT, NOT_A_PERSON, NOT_ANSWERED, NOT_ASKED_OTHER, NOT_KEPT, notAvailable, mayStillFinish, TOOL_REFUSED, TOOL_TOO_LARGE } from "./words.ts";
+import { callOf, callsTools, isTool, TOOL_LOOK_MS, TOOL_TIMEOUT_MS, toolWords } from "./tools.ts";
+import type { ToolCaller, ToolSaid } from "./tools.ts";
 import { createWriter } from "./writer.ts";
 
 export type Verb = "startRunner" | "sendToRunner" | "runnerStatus" | "stopRunner";
@@ -50,6 +52,8 @@ export interface RunnerOptions {
   onEnd?(run: Run): void;
   /** Brings questions to agents. It needs the keeper, too. */
   asker?: Asker;
+  /** Calls the tools of Applets. It needs the keeper, too: what they answered is kept with a run that waits. */
+  tools?: ToolCaller;
   /** How long a workflow may run. */
   timeoutMs?: number;
   /** Runs it with the next picture of the screen. Many changes in between are told as one. */
@@ -106,6 +110,8 @@ export interface StartHow {
 
 export const TIMEOUT_MS = 60_000;
 const LOOK_MS = 3_000;
+/** Long before another page takes up a run that was answered (`LEFT_LOOKS`). */
+const RENEW_MS = 30_000;
 /** So often it is looked whether an agent has answered. */
 const TEND_MS = 2_000;
 /** One that is just ending is gone after three seconds. */
@@ -169,6 +175,10 @@ interface Live {
   /** Its time was over, and we end it. */
   isLate: boolean;
   shown: Run;
+  /** The Resources a person chose in it, with their names. */
+  chosen: RunValue[];
+  /** When it was said for the last time that this page works on it. */
+  renewedAt: number;
 }
 
 const screen = (tell: () => void): void => {
@@ -183,7 +193,7 @@ const screen = (tell: () => void): void => {
 };
 const time: Clock = { now: () => Date.now(), after: (ms, run) => void setTimeout(run, ms) };
 
-export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd, timeoutMs = TIMEOUT_MS, draw = screen, clock = time }: RunnerOptions): Runner {
+export function createRunner({ call, listen, keeper, asker, tools, confirmPerson, onEnd, timeoutMs = TIMEOUT_MS, draw = screen, clock = time }: RunnerOptions): Runner {
   const listeners = new Set<() => void>();
   const byWorkflow = new Map<string, Live>();
   const byId = new Map<string, Live>();
@@ -231,7 +241,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
 
   const end = (live: Live, state: RunState, more: Partial<Run> = {}, isGuessed = false) => {
     const asked = live.now.question;
-    Object.assign(live.now, { state, endedAt: clock.now(), problem: null, result: null, question: null, ...(state === "waiting" ? {} : { at: null }) }, more);
+    Object.assign(live.now, { state, endedAt: clock.now(), problem: null, result: null, question: null, tool: null, ...(state === "waiting" ? {} : { at: null }) }, more);
     live.isGuessed = isGuessed;
     // One that a closed page leaves behind goes on when it is opened again.
     if (state !== "waiting" && !isClosed) letGo(live);
@@ -293,8 +303,11 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
       live.log.add("log", frame.text);
       change(live, false);
     } else if (frame.t === "call" && frame.name === "approve" && frame.mark !== null && keeper) {
-      const [text, detail] = frame.args;
-      void ask(live, { mark: frame.mark, key: frame.key, isPersons: true, clock: frame.clock }, { text: withTitles(String(text ?? ""), live.now.values), detail: withTitles(String(detail ?? ""), live.now.values) });
+      const [text, detail, choose] = frame.args;
+      const titles = [...(live.now.values ?? []), ...live.chosen];
+      void ask(live, { mark: frame.mark, key: frame.key, isPersons: true, clock: frame.clock }, { text: withTitles(String(text ?? ""), titles), detail: withTitles(String(detail ?? ""), titles), ...(typeof choose === "string" ? { choose } : {}) });
+    } else if (frame.t === "call" && isTool(frame.name) && frame.mark !== null && tools && keeper) {
+      void useTool(live, { ...frame, mark: frame.mark });
     } else if (frame.t === "call" && frame.name === "ask" && frame.mark !== null && keeper && asker && typeof frame.args[1] === "string") {
       const [text, agent, format, like] = frame.args;
       void ask(live, { mark: frame.mark, key: frame.key, clock: frame.clock }, { text: String(text ?? ""), detail: "", to: { agent: agent as string, format: format as Asking["format"], like: like ?? null } });
@@ -312,6 +325,49 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
     else if (live.isLate) end(live, "failed", problem("timeout"));
     // Nobody asked for it: the program cancels all runs when it is ended itself.
     else if (!isOver(live.now)) giveUp(live, "program_ended");
+  };
+
+  /** Calls the tool of an Applet, when the person has allowed it or does so now, and tells the script what came of it. */
+  const useTool = async (live: Live, frame: Extract<Frame, { t: "call" }> & { mark: string }): Promise<void> => {
+    const facts = tools!.factsOf?.(frame.name);
+    const words = toolWords(frame.name, facts);
+    const n = live.past.length;
+    const isGone = () => isOver(live.now) || live.now.state === "stopping" || live.isLate || isClosed;
+    // It was stopped, and this was on its way already.
+    if (isGone()) return;
+    const tell = (said: { ok: unknown } | { err: { code: string; message: string } }) => {
+      live.now.tool = null;
+      if (isGone()) return change(live);
+      live.past.push({ mark: frame.mark, key: frame.key, clock: frame.clock, ...said });
+      change(live);
+      void reply(live, lineOf({ t: "reply", call: frame.call, ...said }));
+    };
+    const fails = (code: string, message: string) => tell({ err: { code, message: `${facts?.applet.name ?? frame.name}: ${message}` } });
+    const call = callOf(frame.name, frame.args, facts);
+    if (typeof call === "string") return fails("bad_fields", call);
+    live.now.tool = { words, asks: false };
+    change(live, false);
+    for (let isFirst = true; ; isFirst = false) {
+      let said: ToolSaid;
+      try {
+        said = await tools!.call({ id: live.now.id, workflow: live.now.workflow }, n, call, isFirst, isGone);
+      } catch (error) {
+        const { code, message } = refusalOf(error);
+        return fails(code || "tool_failed", message || "It did not work");
+      }
+      if (isGone()) return void (live.now.tool = null);
+      if (said.state === "refused") return fails("tool_refused", TOOL_REFUSED);
+      if (said.state === "done") {
+        if (said.tooLarge) live.log.add("warning", `${words}: ${TOOL_TOO_LARGE}`);
+        return tell({ ok: said.answer ?? null });
+      }
+      if (!live.now.tool.asks) {
+        live.now.tool = { words, asks: true };
+        change(live);
+      }
+      await wait(TOOL_LOOK_MS);
+      if (isGone()) return void (live.now.tool = null);
+    }
   };
 
   /** When this fails, too, it is tried again with each look, and at its end. */
@@ -442,6 +498,9 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
     giveUp(live, "unreachable");
   };
 
+  /** How long this run may take. */
+  const timeOf = (live: Live): number => (tools && callsTools(live.read.text) ? Math.max(timeoutMs, TOOL_TIMEOUT_MS) : timeoutMs);
+
   const begin = async (live: Live): Promise<void> => {
     const refuse = (code: string, message = "") => {
       if (isOver(live.now)) return;
@@ -449,7 +508,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
       if (live.now.state === "stopping") end(live, "stopped", {}, live.isSent);
       else end(live, hasBegun(live) ? "failed" : "refused", problem(code, message), live.isSent);
     };
-    const line = runLine(live.leg, live.read.text, timeoutMs, live.seed, live.past.length, { ...(live.now.values ? { vars: varsOf(live.now.values) } : {}), ...(live.from ? { from: live.from } : {}) });
+    const line = runLine(live.leg, live.read.text, timeOf(live), live.seed, live.past.length, { ...(live.now.values ? { vars: varsOf(live.now.values) } : {}), ...(live.from ? { from: live.from } : {}) });
     const before = pastLines(live.leg, live.past);
     if ([line, ...before].some((one) => bytesOf(one) > TEXT_MAX_BYTES)) return refuse("too_long");
     if (live.person) {
@@ -517,6 +576,11 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
       await wait(LOOK_MS);
       const running = [...byId.values()].filter((live) => live.isSent && !isOver(live.now)).map((live) => ({ live, program: live.program }));
       if (running.length === 0 || isClosed) break;
+      for (const { live } of running) {
+        if (!live.isKept || clock.now() - live.renewedAt < RENEW_MS) continue;
+        live.renewedAt = clock.now();
+        void keeper?.renew(live.now.id).catch(() => undefined);
+      }
       let answer: { running?: boolean; processKey?: string | null } | null;
       try {
         answer = (await call("runnerStatus", {})) as typeof answer;
@@ -540,7 +604,7 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
   /** The program ends a run after its time by itself. This is for when that does not happen, or is not heard. */
   const watchTime = async (live: Live) => {
     // Counted, and not read from the clock: while the Mac sleeps, the time of the program stands still too.
-    for (let left = timeoutMs + END_MS; left > 0; left -= live.isSent ? END_MS : 0) {
+    for (let left = timeOf(live) + END_MS; left > 0; left -= live.isSent ? END_MS : 0) {
       if (isOver(live.now) || isClosed) return;
       await wait(END_MS);
     }
@@ -580,13 +644,14 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
     // Whatever the program says to it: when RightPlace is closed now, it must not go on later.
     if (!isClosed) letGo(live);
     live.now.state = "stopping";
+    if (live.now.tool && !live.now.tool.asks) live.log.add("warning", mayStillFinish(live.now.tool.words));
     change(live);
     cancel(live.leg);
     void wait(END_MS).then(() => insist(live));
   };
 
   const freshOf = (now: Live["now"], read: Live["read"], log: Log, seed: string, past: PastCall[]): Live => {
-    const live: Live = { now, read, log, seed, past, isTraced: false, person: null, from: null, leg: now.id, open: null, isKept: false, isStale: false, saving: null, askedAt: 0, reached: "asking", program: null, isSent: false, isGuessed: false, isUnknown: false, isLate: false, shown: { ...now, lines: [], hidden: 0 } };
+    const live: Live = { now, read, log, seed, past, isTraced: false, person: null, from: null, leg: now.id, open: null, isKept: false, isStale: false, saving: null, askedAt: 0, reached: "asking", program: null, isSent: false, isGuessed: false, isUnknown: false, isLate: false, chosen: [], renewedAt: clock.now(), shown: { ...now, lines: [], hidden: 0 } };
     live.shown = pictureOf(live);
     return live;
   };
@@ -605,6 +670,9 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
     next.isStale = live.isStale;
     next.isTraced = live.isTraced;
     next.askedAt = live.askedAt;
+    // What is asked later says the name of what was chosen here, and not its id.
+    const title = live.now.question?.choose && typeof answer === "string" ? tools?.nameOf?.(answer) : null;
+    next.chosen = [...live.chosen, ...(title ? [{ name: "", kind: "resource" as const, value: answer as string, title }] : [])];
     go(next);
   };
   const forgetLive = (workflow: string, live: Live) => {
@@ -613,9 +681,9 @@ export function createRunner({ call, listen, keeper, asker, confirmPerson, onEnd
     lookWho();
     for (const listener of [...listeners]) listener();
   };
-  const liveOf = ({ id, workflow, script, leftOut, seed, past, open, question, startedAt, lines, hidden, values, by, at }: Waiting): Live => {
+  const liveOf = ({ id, workflow, script, leftOut, seed, past, open, question, startedAt, lines, hidden, values, by, at, chosen }: Waiting): Live => {
     const now: Live["now"] = { id, workflow, state: "waiting", script, leftOut, startedAt, endedAt: null, result: null, problem: null, question, at: at ?? null, ...(values ? { values, by } : {}) };
-    return { ...freshOf(now, { text: script }, createLog({ lines, hidden }), seed, past), open, isKept: true, askedAt: question.askedAt, isTraced: at !== undefined };
+    return { ...freshOf(now, { text: script }, createLog({ lines, hidden }), seed, past), open, isKept: true, askedAt: question.askedAt, isTraced: at !== undefined, chosen: chosen ?? [] };
   };
 
   const answer = async (workflow: string, asked: Asked, given: unknown): Promise<boolean> => {
@@ -799,12 +867,12 @@ const randomHex = (): string => Array.from(crypto.getRandomValues(new Uint8Array
 /** So much of the log is kept with a run that waits. */
 const KEPT_LINES = 500;
 const KEPT_TEXT = 100_000;
-const recordOf = ({ now, seed, past, open, log }: Live): Waiting => {
+const recordOf = ({ now, seed, past, open, log, chosen }: Live): Waiting => {
   const all = log.lines();
   let from = all.length;
   for (let length = 0; from > 0 && all.length - from < KEPT_LINES && (length += all[from - 1].text.length) <= KEPT_TEXT; ) from--;
   const { id, workflow, script, leftOut, startedAt, values, by, at } = now;
-  return { ...(values ? { values, by } : {}), ...(at ? { at } : {}), id, workflow, script, leftOut, startedAt, seed, past, open: open!, question: now.question!, lines: all.slice(from), hidden: log.hidden() + from };
+  return { ...(values ? { values, by } : {}), ...(at ? { at } : {}), ...(chosen.length > 0 ? { chosen } : {}), id, workflow, script, leftOut, startedAt, seed, past, open: open!, question: now.question!, lines: all.slice(from), hidden: log.hidden() + from };
 };
 
 const pictureOf = ({ now, log, reached }: Live): Run => ({ ...now, ...(now.question?.to ? { reached } : {}), lines: log.lines(), hidden: log.hidden() });

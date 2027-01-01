@@ -6,7 +6,7 @@ import { readScript } from "../model/read.ts";
 import type { Desk, Held } from "./values.ts";
 import { editOf, freeName, heldAt, readings, shown, statementOf } from "./values.ts";
 
-const HELD: Held = { text: "", type: "any", plain: false, required: false, removable: false, written: false, choices: [], proposed: "" };
+const HELD: Held = { text: "", type: "any", plain: false, required: false, removable: false, written: false, choices: [], named: [], proposed: "" };
 /** What is written when one types this and goes on; the reason in brackets when nothing is. */
 const typed = (text: string, held: Partial<Held> = {}): string => {
   const { first, why } = readings(text, { ...HELD, ...held });

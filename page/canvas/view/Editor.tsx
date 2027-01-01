@@ -16,6 +16,7 @@ import { missingEnd } from "../model/edit.ts";
 import { findStep } from "../model/read.ts";
 import type { Part } from "../model/types.ts";
 import { useAllSteps } from "./AllSteps.tsx";
+import type { AllStepsDesk } from "./AllSteps.tsx";
 import { BackTo } from "./BackTo.tsx";
 import { Begin } from "./Begin.tsx";
 import type { BeginProps } from "./Begin.tsx";
@@ -113,12 +114,14 @@ export interface EditorProps {
   onAsk?(asks: readonly Ask[], begin: (values: readonly RunValue[]) => void): void;
   /** Who answers its questions: their names, and the list to manage them, which takes the place of the panel. */
   agents?: { choices: AgentChoices; list: ReactNode; isOn: boolean; onChange(isOn: boolean): void };
+  /** The tools of the installed Applets, which are steps too. They come with `editor.setCatalog`. */
+  tools?: AllStepsDesk["tools"];
 }
 
 /** Alone they do nothing yet. */
 const MODIFIERS = new Set(["Shift", "Control", "Alt", "Meta", "CapsLock"]);
 
-export function Editor({ editor, name, onName, saving, mode, onMode, places, onCopyContext, onCursor, begin, controls, run, program, left = {}, onLeft, agents, onAsk, onCopyRun }: EditorProps) {
+export function Editor({ editor, name, onName, saving, mode, onMode, places, onCopyContext, onCursor, begin, controls, run, program, left = {}, onLeft, agents, tools, onAsk, onCopyRun }: EditorProps) {
   const script = useEditorValue(editor, (state) => state.script);
   const partId = useEditorValue(editor, (state) => state.part);
   const chosen = useEditorValue(editor, (state) => state.chosen);
@@ -315,7 +318,7 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
   });
 
   const all = useAllSteps({
-    editor, root, canvas: ofCanvas, folded: left.foldedSteps ?? [], onFolded: (foldedSteps) => onLeft?.({ foldedSteps }),
+    editor, root, canvas: ofCanvas, tools, folded: left.foldedSteps ?? [], onFolded: (foldedSteps) => onLeft?.({ foldedSteps }),
     onKey: (key) => {
       if (key === "run" && run) startRun();
       else if (key === "stop" && run && isGoing(run.get())) run.stop();

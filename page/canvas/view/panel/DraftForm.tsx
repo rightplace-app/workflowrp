@@ -13,6 +13,7 @@ import { Message } from "../values/Message.tsx";
 import { RareFields, WordsField } from "../values/WordsField.tsx";
 import { Notes } from "./Notes.tsx";
 import { Section } from "./Section.tsx";
+import { ToolAbout } from "./ToolAbout.tsx";
 import { neededWords, nSteps } from "./shown.ts";
 import { NewWays } from "./Ways.tsx";
 
@@ -22,7 +23,8 @@ export function DraftForm({ editor, ctx, draft, entry, notes }: DraftFormProps) 
   const { typing, unsaved } = useEditor(editor);
   const all = useMemo(() => draftFields(entry, draft.values), [entry, draft.values]);
   const isAsked = (key: string) => [typing, ...unsaved].some((one) => one?.at.step === draft.id && one.at.key === key);
-  const fields = all.filter((field) => !field.rare || field.text !== "" || isAsked(field.key));
+  // The fields of a tool come with the step: first it has to know where it works.
+  const fields = all.filter((field) => (!field.rare && field.key !== entry.tool?.fieldsKey) || field.text !== "" || isAsked(field.key));
   const count = countWith(rootsOf(ctx.script, draft.around));
   // A heading, a function and an event are no steps: nobody writes a note to them here.
   const isStep = entry.adds === undefined;
@@ -30,11 +32,12 @@ export function DraftForm({ editor, ctx, draft, entry, notes }: DraftFormProps) 
     <>
       <Section>
         {entry.help && !entry.block && <div className="wf-panel__about">{entry.help}{entry.id.includes(".") && <> <span title="Its name in the script">{entry.id}</span></>}</div>}
+        {entry.tool && <ToolAbout tool={entry.tool} />}
         <div className="wf-panel__problems">
           <Message kind="warn">Not in the workflow yet. {neededWords(entry, draft.values)}{count > 0 && ` Then it goes around ${nSteps(count)}.`}</Message>
         </div>
         <DraftFields editor={editor} ctx={ctx} unfinished={draft} fields={fields} />
-        <RareFields editor={editor} step={draft.id} fields={all.filter((field) => !fields.includes(field))} />
+        <RareFields editor={editor} step={draft.id} fields={all.filter((field) => field.rare && !fields.includes(field))} />
         {entry.gives && count === 0 && <WordsField editor={editor} ctx={ctx} at={{ step: draft.id, key: "result" }} label="Save the result as" empty={`Type a name, for example ${entry.result ?? "result"}`} />}
       </Section>
       {entry.id === "if" && <NewWays editor={editor} id={draft.id} steps={count} />}

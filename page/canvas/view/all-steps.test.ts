@@ -15,8 +15,8 @@ test("every step stands in one group and once, except second names and what is n
 });
 
 test("the steps of the language come first, then your functions, then the modules", () => {
-  assert.deepEqual(groups.filter((group) => !group.isModule).map((group) => group.name), ["Values", "Decide", "Repeat", "Together", "People and agents", "Messages", "Finish", "Notes", "Parts", "Your functions"]);
-  assert.deepEqual(groups.filter((group) => group.isModule).map((group) => group.name), ["Math", "Text", "Lists", "JSON and objects", "Files", "Web", "Time", "Random", "Codes and hashes", "Environment", "Checks"]);
+  assert.deepEqual(groups.filter((group) => group.section === "basic").map((group) => group.name), ["Values", "Decide", "Repeat", "Together", "People and agents", "Messages", "Finish", "Notes", "Parts", "Your functions"]);
+  assert.deepEqual(groups.filter((group) => group.section === "modules").map((group) => group.name), ["Math", "Text", "Lists", "JSON and objects", "Files", "Web", "Time", "Random", "Codes and hashes", "Environment", "Checks"]);
   assert.equal(stepGroups(catalog).some((group) => group.name === "Your functions"), false);
 });
 
@@ -52,7 +52,7 @@ test("the values of a step stand in the order and with the names of its sentence
 test("folded headings hide their steps, and the arrows pass over folded groups", () => {
   const math = groups.find((group) => group.name === "Math")!;
   assert.equal(stepsIn(math).length - stepsIn(math, new Set([headId("Math", "Rounding")])).length, 4);
-  const [first, last] = [groups.findIndex((group) => group.isModule), groups.length - 1];
+  const [first, last] = [groups.findIndex((group) => group.section === "modules"), groups.length - 1];
   const none = new Set<string>();
   assert.deepEqual([groupAfter(groups, none, 0, 1), groupAfter(groups, none, 0, -1), groupAfter(groups, none, last, 1)], [1, 0, last]);
   const basic = new Set(["basic"]);
