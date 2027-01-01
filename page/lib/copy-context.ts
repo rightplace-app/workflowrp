@@ -96,7 +96,7 @@ const masked = (text: string): string => text
   .replace(/(:\/\/[^\s/:@]*:)[^\s/@]+@/g, "$1…@")
   .replace(/\b(Bearer|Basic)\s+[\w.~+/=-]{8,}/gi, "$1 …")
   // `access_token=…`, `"clientSecret": "…"`, `DB_PASSWORD: '…'`
-  .replace(/([\w-]{0,40}(?:api[_-]?key|access[_-]?key|private[_-]?key|token|secret|passw(?:or)?d|passphrase|credential)[\w-]{0,40}["']?\s*[=:]\s*)(?:"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^\s"'&]+)/gi, "$1…")
+  .replace(/([\w-]{0,40}(?:api[_-]?key|access[_-]?key|private[_-]?key|token|secret|passw(?:or)?d|passphrase|credential)[\w-]{0,40}["']?\s*[=:]\s*)(?:"(?:[^"\\]|\\.)*"?|'(?:[^'\\]|\\.)*'?|[^\s"'&])+/gi, "$1…")
   // Keys that are known by how they begin, and signed tokens.
   .replace(/\b(?:sk-|sk_|rk_|pk_|ghp_|gho_|ghs_|github_pat_|xox[a-z]-|AKIA|AIza)[\w-]{8,}|\beyJ[\w-]+\.[\w-]+\.[\w-]*/g, "…");
 const short = (text: string, most: number): string => (text.length > most ? `${beginningOf(text, most)}…` : text);
