@@ -8,7 +8,7 @@ function desk() {
   let run: Run | null = null;
   const due: { at: number; go(): void }[] = [];
   const listeners = new Set<() => void>();
-  const seen = createSeen({ get: () => run, subscribe: (listener) => (listeners.add(listener), () => undefined) }, { now: () => now, after: (ms, go) => void due.push({ at: now + ms, go }) });
+  const seen = createSeen({ get: () => run, subscribe: (listener) => (listeners.add(listener), () => undefined) }, { after: (ms, go) => void due.push({ at: now + ms, go }) });
   let told = 0;
   seen.subscribe(() => told++);
   return {

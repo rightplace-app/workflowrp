@@ -110,3 +110,15 @@ test("what a workflow asks for: its own fields, with what is required and what i
   // What it asks for is nothing that is missing in it.
   assert.deepEqual(wantedOf(readScript('@type string $to "To"\nlog $to\nlog $other\n')), ["other"]);
 });
+
+test("a saved value whose kind the workflow changed keeps what it means, and nothing is guessed", () => {
+  const ready = (kind: RunValue["kind"], value: unknown, line: string) => {
+    const { wrong, values } = readyOf([{ name: "x", kind, value }], readScript(`${line}\nlog $x\n`).asks);
+    return wrong.length > 0 ? "wrong" : values[0]?.value;
+  };
+  const loud = '@type bool $x "X" false';
+  assert.deepEqual([ready("text", "no", loud), ready("text", "false", loud), ready("number", 0, loud), ready("text", "Yes", loud), ready("text", "perhaps", loud), ready("text", "perhaps", '@type bool $x "X" true')], [false, false, false, true, false, true]);
+  assert.deepEqual([ready("resource", "r1", '@type string $x "X"'), ready("yesno", true, '@type string $x "X" "on"'), ready("text", "old", '@type resource $x "X" "" {required: true}')], ["r1", "true", "wrong"]);
+  const tags = '@type multiselect $x "X" {required: true, choices: ["a", "b"]}';
+  assert.deepEqual([ready("other", ["old"], tags), ready("other", ["old", "a"], tags)], ["wrong", ["a"]]);
+});

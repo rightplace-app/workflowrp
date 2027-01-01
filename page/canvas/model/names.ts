@@ -12,7 +12,7 @@
  */
 import { childrenOf } from "./edit-condition.ts";
 import { callsOf } from "./edit-names.ts";
-import { countSteps, isAsks, listsOf, placeOfStep, stepsOf, textOf, walk } from "./read.ts";
+import { countSteps, isAsks, listsOf, placeOfStep, textOf, walk } from "./read.ts";
 import { calledBy, heardBy, isRoom, isShut, thoughtOf } from "./scopes.ts";
 import { tokensOf } from "./tokens.ts";
 import type { Expr, List, NameRef, Part, Place, Script, Step } from "./types.ts";
@@ -555,9 +555,11 @@ function startOf(flow: Flow, part: Part): Env {
   // What the workflow asks for is there before its first step.
   const give = (names: Names) => {
     const [main] = flow.script.parts;
+    const cards: Step[] = [];
+    if (flow.script.asks.length > 0) walk(main, (step) => void (isAsks(step) && cards.push(step)));
     for (const { name: plain, span } of flow.script.asks) {
       const name = `$${plain}`;
-      const card = stepsOf(main.list).find((step) => isAsks(step) && step.text.from <= span.from && span.to <= step.text.to);
+      const card = cards.find((step) => step.text.from <= span.from && span.to <= step.text.to);
       names.set(name, valueOf({ id: card?.id ?? main.id, how: "input", name, step: null, part: main, at: main.lines.from }, true));
     }
   };

@@ -19,17 +19,17 @@ export function useHistory({ history, ended, last }: Runs, saved: string): reado
   return found;
 }
 
-/** The chosen one with its log. */
-export function useWhole({ history }: Runs, id: string | null): PastWhole | null {
-  const [found, setFound] = useState<PastWhole | null>(null);
+/** The chosen one with its log. `whole` is `null` when it can not be read. `isOld`: it is still the one before, and nothing may be done with it. */
+export function useWhole({ history }: Runs, id: string | null): { whole: PastWhole | null; isOld: boolean } | null {
+  const [found, setFound] = useState<{ id: string; whole: PastWhole | null } | null>(null);
   useEffect(() => {
-    if (id === null) return;
+    if (id === null) return setFound(null);
     let isLive = true;
-    history.whole(id).then((whole) => isLive && setFound(whole), () => undefined);
+    history.whole(id).then((whole) => isLive && setFound({ id, whole }), () => isLive && setFound({ id, whole: null }));
     return () => void (isLive = false);
   }, [history, id]);
   // Until it is read, the one before stays: an empty place would flash.
-  return id === null ? null : found;
+  return id === null || !found ? null : { whole: found.whole, isOld: found.id !== id };
 }
 
 /** `live`: the run that goes on, or that ended just now and is not read from the history yet. */

@@ -59,6 +59,9 @@ const took = (run: Run): string => tookWords((run.endedAt ?? run.startedAt) - ru
 /** `10:42`. Not the way this computer writes it: a Korean or German word would stand in an English sentence. */
 export const clockWords = (at: number): string => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
 
+/** With seconds: a run that says the same as the one before can still be told from it. */
+const momentWords = (at: number): string => new Date(at).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+
 /** The button in the header. What was refused has not run, so there is no "again". */
 export const buttonWords = (run: Run | null): string => (!run || run.state === "refused" ? RUN : isOver(run) && run.state !== "waiting" ? RUN_AGAIN : STOP);
 
@@ -69,8 +72,8 @@ export function stateWords(run: Run, now: number): string {
     case "running": return `Running, ${sinceWords(run, now)}`;
     case "stopping": return "Stopping";
     case "waiting": return run.question?.to ? waitsFor(run.question.to.agent) : WAITS;
-    case "done": return `Done, ${clockWords(run.startedAt)}, ${took(run)}`;
-    case "failed": return `Failed, ${clockWords(run.startedAt)}, after ${took(run)}`;
+    case "done": return `Done, ${momentWords(run.startedAt)}, ${took(run)}`;
+    case "failed": return `Failed, ${momentWords(run.startedAt)}, after ${took(run)}`;
     case "stopped": return "Stopped";
     case "refused": return "Not run";
   }

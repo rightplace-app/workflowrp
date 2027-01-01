@@ -6,7 +6,7 @@ import { findStep, placeOfStep } from "../../canvas/model/read.ts";
 import type { Script } from "../../canvas/model/types.ts";
 import { isOver } from "./types.ts";
 import type { Run } from "./types.ts";
-import { stepAt } from "./where.ts";
+import { lineShown, stepAt } from "./where.ts";
 import { problemWords } from "./words.ts";
 
 export interface RunMarks {
@@ -41,7 +41,7 @@ export function failedStep(run: Run, script: Script, isOwn: boolean): string | n
 export function marksOf(run: Run | null, script: Script): RunMarks | null {
   if (!run?.problem || run.problem.line < 1 || hasChanged(run, script)) return null;
   const step = failedStep(run, script, false);
-  return { step, around: aroundOf(script, step), line: run.problem.line, words: problemWords(run.problem).text };
+  return { step, around: aroundOf(script, step), line: lineShown(script, run.problem.line, run.problem.column), words: problemWords(run.problem).text };
 }
 
 /** Where the run is now. */
@@ -59,7 +59,7 @@ export function placeIn(run: Run | null, script: Script): RunPlace | null {
   const { line, column } = run.at;
   // By its place and not by an id: the same text read anew has other ids.
   const step = stepAt(script, line, column);
-  return { step, around: aroundOf(script, step), line, isWaiting: run.state === "waiting" };
+  return { step, around: aroundOf(script, step), line: lineShown(script, line, column), isWaiting: run.state === "waiting" };
 }
 
 function aroundOf(script: Script, step: string | null): ReadonlySet<string> {

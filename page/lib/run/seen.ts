@@ -19,13 +19,13 @@ export interface Seen {
 
 interface Row {
   shown: Run | null;
-  /** The run that is not shown yet, and since when. */
-  held: { id: string; since: number } | null;
+  /** The run that is not shown yet. `isDue`: it has lasted long enough. */
+  held: { id: string; isDue: boolean } | null;
 }
 
-const time: Clock = { now: () => performance.now(), after: (ms, run) => void setTimeout(run, ms) };
+const time: Pick<Clock, "after"> = { after: (ms, run) => void setTimeout(run, ms) };
 
-export function createSeen(runner: Pick<Runner, "get" | "subscribe">, clock: Clock = time): Seen {
+export function createSeen(runner: Pick<Runner, "get" | "subscribe">, clock: Pick<Clock, "after"> = time): Seen {
   const rows = new Map<string, Row>();
   const listeners = new Set<() => void>();
   /** True when something else is shown now. */
@@ -34,10 +34,15 @@ export function createSeen(runner: Pick<Runner, "get" | "subscribe">, clock: Clo
     if (now === row.shown) return false;
     if (now && now.id !== row.shown?.id && !isOver(now) && now.state !== "stopping") {
       if (row.held?.id !== now.id) {
-        row.held = { id: now.id, since: clock.now() };
-        clock.after(SEEN_AFTER_MS, tell);
+        const held = { id: now.id, isDue: false };
+        row.held = held;
+        // The clock is not read when it rings: it can ring a hair too early, and would not ring again.
+        clock.after(SEEN_AFTER_MS, () => {
+          held.isDue = true;
+          tell();
+        });
       }
-      if (clock.now() - row.held.since < SEEN_AFTER_MS) return false;
+      if (!row.held.isDue) return false;
     }
     row.held = null;
     row.shown = now;

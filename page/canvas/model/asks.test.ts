@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { remove } from "./edit.ts";
+import { duplicate, move, remove, setNote, setTitle, wrap } from "./edit.ts";
+import type { Edit } from "./edit.ts";
 import { missing, namesAt } from "./names.ts";
 import { asksIn, isAsks, readScript, stepsOf } from "./read.ts";
 import { placeOf, stepAt } from "../../lib/run/where.ts";
@@ -70,4 +71,49 @@ test("where a run is: the language begins the first step with the lines above it
   assert.equal(stepAt(script, 6, 1), first.id);
   assert.deepEqual(placeOf(script, first.id), { line: 1, column: 1 });
   assert.deepEqual(placeOf(script, second.id), { line: 7, column: 1 });
+});
+
+const steps = (text: string) => stepsOf(readScript(text).parts[0].list);
+const done = (edit: Edit): string => (assert.ok(edit.ok, edit.ok ? "" : edit.why), edit.text);
+
+test("a title above the lines goes with them, and the step below can be deleted alone", () => {
+  const text = '@title "Send"\n@type string $a "A"\n@type string $b "B"\nlog $a\nlog $b\n';
+  assert.deepEqual(steps(text).map(isAsks), [true, false, false]);
+  const left = done(remove(readScript(text), [steps(text)[1].id]));
+  assert.deepEqual(readScript(left).asks.map((ask) => ask.name), ["a", "b"]);
+  const mixed = '@type string $a "A"\n@title "Say"\n@type string $b "B"\nlog $a\n';
+  assert.deepEqual(readScript(done(remove(readScript(mixed), [steps(mixed).at(-1)!.id]))).asks.map((ask) => ask.name), ["a", "b"]);
+});
+
+test("in a block it still asks, and in a function it does not", () => {
+  const script = readScript(SCRIPT);
+  const all = stepsOf(script.parts[0].list).map((step) => step.id);
+  const inGroup = done(wrap(script, all, { kind: "group" } as never));
+  assert.equal(readScript(inGroup).asks.length, 3);
+  assert.equal(readScript('def f\n  @type string $a "A"\n  log $a\nenddef\n').asks.length, 0);
+});
+
+test("two cards that come to stand together are one", () => {
+  const text = '@type string $a "A"\nlog $a\n@type string $b "B"\nlog $b\n';
+  const script = readScript(text);
+  const [, first, second] = stepsOf(script.parts[0].list);
+  assert.equal(done(remove(script, [first.id])), '@type string $a "A"\n@type string $b "B"\nlog $b\n');
+  assert.equal(readScript(done(move(script, [second.id], { list: "main", at: 1 }))).asks.length, 2);
+  // What stood between them goes where it was put, though all above it is one card less.
+  const five = readScript('@type string $a "A"\nlog 1\n@type string $b "B"\nlog 2\nlog 3\n');
+  assert.equal(done(move(five, [stepsOf(five.parts[0].list)[1].id], { list: "main", at: 4 })), '@type string $a "A"\n@type string $b "B"\nlog 2\nlog 1\nlog 3\n');
+  assert.equal(done(move(five, [stepsOf(five.parts[0].list)[0].id], { list: "main", at: 2 })), 'log 1\n@type string $a "A"\n@type string $b "B"\nlog 2\nlog 3\n');
+  const noted = readScript('@type string $a "A"\n# Where\n@type string $b "B"\nlog $a\n');
+  assert.equal(readScript(done(setNote(noted, stepsOf(noted.parts[0].list)[1].id, null))).asks.length, 2);
+  assert.equal(duplicate(script, [second.id]).ok, false);
+  assert.equal(setTitle(script, second.id, "x").ok, false);
+});
+
+test("where a run is, in a block and behind a comment", () => {
+  const script = readScript('log 0\nif true\n  @type string $a "A"\n  math.nosuch 1\nendif\nlog 9\n');
+  const inner = stepsOf(stepsOf(script.parts[0].list)[1].ways[0].list)[1];
+  assert.equal(stepAt(script, 3, 3), inner.id);
+  assert.deepEqual(placeOf(script, inner.id), { line: 3, column: 3 });
+  const noted = readScript('@type string $a "A" # who gets it\nlog 1\n');
+  assert.deepEqual(placeOf(noted, stepsOf(noted.parts[0].list)[1].id), { line: 1, column: 1 });
 });

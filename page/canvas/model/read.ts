@@ -132,7 +132,8 @@ interface Reading {
   /** Lists without a line of their own, and the white space of the block around them. */
   bare: { list: List; around: string }[];
   units: Map<string, number>;
-  asks: Ask[];
+  /** With the list each stands in. */
+  asks: { ask: Ask; list: string }[];
 }
 
 /** Deeper than this a block is shown as text. It keeps a broken script from filling the memory. */
@@ -763,8 +764,8 @@ interface Above {
   between: [number, number] | null;
 }
 
-/** `@type` lines: they say what the workflow asks for, and belong to no step. */
-const isAsking = ({ marks }: Above): boolean => marks.length > 0 && marks.every((mark) => mark.name === ASK);
+/** `@type` lines: they say what the workflow asks for, and belong to no step. A title directly above them is theirs. */
+const isAsking = ({ marks }: Above): boolean => marks.at(-1)?.name === ASK;
 
 const nothing = (): Above => ({ from: -1, note: null, marks: [], between: null });
 
@@ -848,7 +849,7 @@ function readList(r: Reading, id: string, from: number, to: number, inside: Span
       if (above.from < 0) above.from = index;
       above.marks.push(mark);
       const ask = mark.name === ASK ? readAsk(mark.args, mark.span) : null;
-      if (ask && id === "main" && !r.asks.some((one) => one.name === ask.name)) r.asks.push(ask);
+      if (ask) r.asks.push({ ask, list: id });
       above.note ??= above.between;
       above.between = null;
       index++;
@@ -1297,7 +1298,12 @@ export function readScript(text: string): Script {
   r.parts.sort((a, b) => a.lines.from - b.lines.from);
   r.problems.sort((a, b) => a.span.from - b.span.from);
   const line = text.indexOf("\n");
-  const script: Script = { text, parts: [main, ...r.parts], problems: r.problems, eol: line > 0 && text[line - 1] === "\r" ? "\r\n" : "\n", unit, asks: r.asks };
+  // Also those in a block of main: a card that was put into a group still asks. In a function they say nothing.
+  const inMain = new Set([list.id]);
+  walk(main, (step) => step.ways.forEach((way) => inMain.add(way.list.id)));
+  const asks: Ask[] = [];
+  for (const { ask, list: at } of r.asks) if (inMain.has(at) && !asks.some((one) => one.name === ask.name)) asks.push(ask);
+  const script: Script = { text, parts: [main, ...r.parts], problems: r.problems, eol: line > 0 && text[line - 1] === "\r" ? "\r\n" : "\n", unit, asks };
   lineStarts.set(script, r.starts);
   return script;
 }

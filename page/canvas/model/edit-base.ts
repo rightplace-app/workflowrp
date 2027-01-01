@@ -13,7 +13,7 @@ import type { Catalog } from "./catalog.ts";
 import { applySplices, carrier, inTextOrder, joinSplices } from "./edit-splices.ts";
 import { follow, movedIn, thingsOf, withIds, wordsOf } from "./identity.ts";
 import type { Thing } from "./identity.ts";
-import { readScript } from "./read.ts";
+import { isAsks, readScript } from "./read.ts";
 import { stopsOf } from "./runner.ts";
 import type { Stop } from "./runner.ts";
 import { tokensOf } from "./tokens.ts";
@@ -195,6 +195,8 @@ function faultOf(before: Script, after: Script, plan: Plan, splices: readonly Sp
     known.add(old.id);
     if (gone.has(old.id)) continue;
     const next = now.get(old.id);
+    // Two cards of what the workflow asks for that come to stand together are one, with the lines of both.
+    if (isAskCard(old) && isStillAsked(before, old, after)) continue;
     if (!next) return OTHERS;
     if (!changed.has(old.id)) {
       if (wordsOf(before, old.node) !== wordsOf(after, next.node)) return OTHERS;
@@ -212,6 +214,13 @@ function faultOf(before: Script, after: Script, plan: Plan, splices: readonly Sp
   }
   for (const [id, thing] of now) if (!known.has(id) && !fresh.some(({ from, to }) => from <= thing.at && thing.at < to)) return OTHERS;
   return plan.proof && !plan.proof(after) ? "This can not be written here. Nothing was changed." : null;
+}
+
+const isAskCard = ({ node }: Thing): boolean => "ways" in node && isAsks(node as Step);
+const askLines = (script: Script, { from, to }: Span): string[] => script.text.slice(from, to).split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+function isStillAsked(before: Script, card: Thing, after: Script): boolean {
+  const all = thingsOf(after).filter(isAskCard).flatMap(({ node }) => askLines(after, (node as Step).text));
+  return askLines(before, (card.node as Step).text).every((line) => all.includes(line));
 }
 
 const kindOf = (thing: Thing): string => ("kind" in thing.node ? thing.node.kind : "section");

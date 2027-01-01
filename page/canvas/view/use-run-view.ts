@@ -1,5 +1,5 @@
 /** When the run stands in the place of the panel, and what the steps and the code get of it. */
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { RunDesk } from "../../lib/run/desk.ts";
 import { marksOf } from "../../lib/run/marks.ts";
 import type { RunMarks } from "../../lib/run/marks.ts";
@@ -52,5 +52,11 @@ export function useRunView(editor: CanvasEditor, desk: RunDesk | undefined, /** 
   const isAsked = asked !== null && (chosen === asked || chosen.length === 0);
   // With no step chosen the panel has nothing else to show, unless the script can not be read.
   const isFree = isPanelOn && chosen.length === 0 && id !== aside && lockOf(script) === undefined;
-  return { isOn: id !== null && !isTyping && (isAsked || isFree), show, hide, toStep, failed, marks };
+  const wants = id !== null && !isTyping && (isAsked || isFree);
+  // It takes the place of a step only when there is something new to see: not with what the run before said.
+  const isNew = useRun(desk?.seen, (run) => run === null || run.id === (desk?.get()?.id ?? null));
+  const was = useRef(false);
+  const isOn = wants && (isNew || was.current);
+  useLayoutEffect(() => void (was.current = isOn), [isOn]);
+  return { isOn, show, hide, toStep, failed, marks };
 }

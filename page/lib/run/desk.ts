@@ -37,7 +37,10 @@ export function deskOf(runner: Runner, workflow: string): RunDesk {
     canBegin: () => runner.hasLast(workflow),
     start(script, leftOut, from, values) {
       if (!runner.start(workflow, script, leftOut, { ...(from === undefined ? {} : { from }), ...(values ? { values } : {}) })) return false;
+      // The run before is still shown for a moment.
+      const [last] = [...own].slice(-1);
       own.clear();
+      if (last) own.add(last);
       own.add(get()!.id);
       return true;
     },

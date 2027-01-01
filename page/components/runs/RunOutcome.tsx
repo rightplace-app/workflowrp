@@ -51,8 +51,14 @@ export function LiveOutcome({ desk, agents, ways, onAgain, onError }: { desk: Ru
   return <Outcome run={run} words={stateWords(run, now)} desk={desk} agents={agents} get={get} onError={onError} />;
 }
 
+/** One from the history, as `useWhole` has it. */
+export function ChosenOutcome({ chosen: { whole, isOld }, onError, children }: { chosen: { whole: PastWhole | null; isOld: boolean }; onError?: OnError; children?(past: PastWhole): ReactNode }) {
+  if (!whole) return <p className="comp-workflow-run-widget__note" role="alert">This run could not be read.</p>;
+  return <div className="comp-workflow-run-chosen" inert={isOld}><PastOutcome past={whole} onError={onError}>{children?.(whole)}</PastOutcome></div>;
+}
+
 /** One from the history. */
-export function PastOutcome({ past, onError, children }: { past: PastWhole; onError?: OnError; children?: ReactNode }) {
+function PastOutcome({ past, onError, children }: { past: PastWhole; onError?: OnError; children?: ReactNode }) {
   const run = useMemo((): Run => ({ ...past, workflow: "", script: "", leftOut: { steps: 0, values: 0 } }), [past]);
   return <Outcome run={run} words={`${NAMES[run.state]}, ${whenWords(run.startedAt)}, ${tookWords(run.endedAt! - run.startedAt)}`} onError={onError}>{children}</Outcome>;
 }

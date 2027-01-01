@@ -72,6 +72,8 @@
 @keyframes comp-workflow-run-turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .comp-workflow-run-state > svg { animation-duration: 4s; } }
 
+.comp-workflow-run-chosen { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.comp-workflow-run-widget__body > .comp-workflow-run-chosen { flex: none; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
 .comp-workflow-run-outcome { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .comp-workflow-run-outcome__head { flex: none; display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 14px; border-bottom: 1px solid var(--border); }
 .comp-workflow-run-outcome__head > b { font-weight: 600; }

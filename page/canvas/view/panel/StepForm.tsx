@@ -5,7 +5,7 @@ import { entryOf } from "../../model/catalog.ts";
 import { canMend } from "../../model/edit.ts";
 import { fieldsOf, problemsOf, resultField } from "../../model/fields.ts";
 import { callersOf, missing, missingText } from "../../model/names.ts";
-import { countSteps, placeOfStep, walk } from "../../model/read.ts";
+import { countSteps, isAsks, placeOfStep, walk } from "../../model/read.ts";
 import { functionOf } from "../../model/sentence.ts";
 import type { Ctx } from "../../model/sentence.ts";
 import type { Problem, Step } from "../../model/types.ts";
@@ -63,7 +63,7 @@ export function StepForm({ editor, ctx, step, onOpenCode, notes }: StepFormProps
       <NamesFrom editor={editor} ctx={ctx} step={step} />
       <UsedIn editor={editor} ctx={ctx} step={step} />
       <InScript editor={editor} ctx={ctx} step={step} onOpenCode={onOpenCode} />
-      <Notes editor={editor} ctx={ctx} step={{ id: step.id, isNamed, tail: step.tail !== null, isLed: isGroup, isBlock: step.ways.length > 0 }} {...notes} />
+      <Notes editor={editor} ctx={ctx} step={{ id: step.id, isNamed, tail: step.tail !== null, isLed: isGroup || isAsks(step), isBlock: step.ways.length > 0 }} {...notes} />
       <OtherMarks marks={step.marks} />
     </>
   );

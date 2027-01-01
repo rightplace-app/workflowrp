@@ -243,11 +243,25 @@ export function move(script: Script, stepIds: readonly string[], place: Place): 
     at = place.at - moved.filter((step) => items.indexOf(step) >= 0 && items.indexOf(step) < place.at).length;
     return cutOut(now, moved, label);
   };
-  const put = (now: Script): Edit => putIn(now, { list: place.list, at }, lines, label);
+  const put = (now: Script): Edit => {
+    // Where the steps between them went away, two cards of what the workflow asks for are one, and all below stands one higher.
+    const [before, after] = [listsOf(old).get(place.list)?.list.items ?? [], listsOf(now).get(place.list)?.list.items ?? []];
+    const gone = before.filter((item) => moved.includes(item as Step)).length;
+    const from = before.findIndex((item) => moved.includes(item as Step));
+    if (from >= 0 && from < place.at) at -= Math.max(0, before.length - gone - after.length);
+    return putIn(now, { list: place.list, at }, lines, label);
+  };
   const same = (now: Script): Map<string, string> | null => {
     const items = listsOf(now).get(place.list)?.list.items ?? [];
     const ids = new Map<string, string>();
-    return moved.every((step, index) => items[at + index] !== undefined && pairUp(old, step, now, items[at + index], ids)) ? ids : null;
+    let next = at;
+    return moved.every((step) => {
+      const above = items[next - 1];
+      // It stands with the card above it now, and is a part of that.
+      if (isAsks(step) && above?.type === "step" && isAsks(above) && textOf(now, above.text).includes(textOf(old, step.text))) return true;
+      const item = items[next++];
+      return item !== undefined && (pairUp(old, step, now, item, ids) || (isAsks(step) && item.type === "step" && isAsks(item) && textOf(now, item.text).startsWith(textOf(old, step.text))));
+    }) ? ids : null;
   };
   return inTurn(script, label, [...openings(script, place.list), ...freeing(script, roots), cut, put], same);
 }
@@ -259,6 +273,7 @@ export function duplicate(script: Script, stepIds: readonly string[]): Edit {
   const roots = rootsOf(script, stepIds);
   if (roots.length === 0) return refuse(NO_STEP);
   if (roots.some((root) => isLoose(script, root))) return refuse(LOOSE_MARKS);
+  if (roots.some(isAsks)) return refuse("What the workflow asks for is there once. Nothing was changed.");
   const label = doneTo(script, roots, "Duplicated");
   const groups = new Map<string, string[]>();
   for (const root of roots) {

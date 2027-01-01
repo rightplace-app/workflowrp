@@ -6,7 +6,7 @@ import { fieldsOf, resultField } from "../../model/fields.ts";
 import { makersOf, numbersOf, usersOf } from "../../model/names.ts";
 import { isOff } from "../../model/off.ts";
 import { RUN_FROM } from "../../../lib/run/words.ts";
-import { countSteps, findStep, lineAt } from "../../model/read.ts";
+import { countSteps, findStep, isAsks, lineAt } from "../../model/read.ts";
 import { functionOf } from "../../model/sentence.ts";
 import type { Step } from "../../model/types.ts";
 import type { CanvasEditor } from "../../state/editor.ts";
@@ -110,7 +110,8 @@ export function stepMenu(desk: MenuDesk): MenuItem[] {
   // A piece of script that nobody understands has no values, only its text in the panel.
   if (chosen.length === 1 && step?.kind !== "code") own.push(item(step && (step.kind === "if" || step.kind === "while") ? "Edit the condition" : "Edit values", () => run("edit"), { picture: "Pencil", shortcut: keysOf("edit") }));
   if (step) {
-    own.push(item("Title and note", () => run("title"), { picture: "StickyNote", shortcut: keysOf("title") }), ...waysToAdd(step, editor), ...fieldsToAdd(step, editor));
+    if (!isAsks(step)) own.push(item("Title and note", () => run("title"), { picture: "StickyNote", shortcut: keysOf("title") }));
+    own.push(...waysToAdd(step, editor), ...fieldsToAdd(step, editor));
     const made = step.result?.name;
     const place = made ? placeOfName(editor, id, made) : null;
     // Every step that reads the name changes with it, so it says which name.

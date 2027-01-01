@@ -62,8 +62,8 @@ export interface WorkflowEditorProps {
   onCopyRun(run: Run): void;
 }
 
-/** `code`: what the line said when the run stopped there. Without it the number alone counts. */
-export interface LineAsked { workflow: string; line: number; code?: string }
+/** `code`: what the line said when the run stopped there; "" when nobody knows. Without it the number alone counts. */
+export interface LineAsked { workflow: string; line: number; column?: number; code?: string }
 
 export type NewPart = "function" | "event";
 
@@ -129,7 +129,8 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
   const controls = useRef<EditorControls>(null);
   const run = useMemo(() => deskOf(runner, id), [runner, id]);
   const [cursor, setCursor] = useState<CodeCursor | null>(null);
-  const [asking, setAsking] = useState<{ asks: readonly Ask[]; begin(values: readonly RunValue[]): void } | null>(null);
+  const turns = useRef(0);
+  const [asking, setAsking] = useState<{ asks: readonly Ask[]; begin(values: readonly RunValue[]): void; /** Asked once more, the fields are made anew. */ turn: number } | null>(null);
 
   /* ------------------------------------------- how it was saved, and an empty one */
 
@@ -191,9 +192,10 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
     onLineShown();
     const { script } = editor.get();
     const { line, isSure } = lineAsked.code === undefined ? { line: lineAsked.line, isSure: true } : lineNow(script, { line: lineAsked.line, code: lineAsked.code });
-    const step = isSure && !script.problems.some((problem) => problem.locks) ? stepAt(script, line, 0) : null;
-    if (step && mode !== "code") controls.current?.goToStep(step);
-    else controls.current?.openInCode(line);
+    const step = isSure && !script.problems.some((problem) => problem.locks) ? stepAt(script, line, lineAsked.column ?? 0) : null;
+    // Also beside the code: the panel is about the chosen step.
+    if (step) controls.current?.goToStep(step);
+    if (!step || mode === "code") controls.current?.openInCode(line);
     if (!isSure) toast({ title: "The workflow was changed since", message: `The run stopped at line ${lineAsked.line}. Something else may stand there now.`, severity: "info" });
   }, [lineAsked]);
 
@@ -222,16 +224,16 @@ export function WorkflowEditor({ ctx, id, shown, draft, view, onViewChange, view
         program={ways}
         left={left}
         onCopyRun={onCopyRun}
-        onAsk={(asks, begin) => setAsking({ asks, begin })}
+        onAsk={(asks, begin) => setAsking({ asks, begin, turn: ++turns.current })}
         onLeft={onLeft}
         agents={{ choices, isOn: agentsAre !== null, onChange: (isOn) => setAgents(isOn ? "list" : null), list: <AgentsList key={agentsAre} ctx={ctx} methods={methods} agents={agents} isNarrow isConnecting={agentsAre === "connect"} /> }}
       />
       {asking && (
         <RunValues
-          ctx={ctx} name={shown.name} asks={asking.asks} last={views.of(id)?.place?.values ?? []} onClose={() => setAsking(null)}
+          key={asking.turn} ctx={ctx} name={shown.name} asks={asking.asks} last={views.of(id)?.place?.values ?? []} onClose={() => setAsking(null)}
           onRun={(values) => {
-            setAsking(null);
             views.change(setPlace(id, { values }));
+            setAsking((now) => (now === asking ? null : now));
             asking.begin(values);
           }}
         />

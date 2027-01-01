@@ -19,3 +19,7 @@ test("it is found again where it stands now, or nobody claims to know it", () =>
   assert.deepEqual(at("log $a\nx\nlog $a\n"), { line: 2, isSure: false });
   assert.deepEqual(at("x"), { line: 1, isSure: false });
 });
+
+test("an error of the first step is shown at the step, and not at the lines above it", () => {
+  assert.deepEqual(spotOf('@type string $a "A"\n\nmath.nosuch 1\n', problem(1)), { line: 3, column: 0, code: "math.nosuch 1", step: "2" });
+});

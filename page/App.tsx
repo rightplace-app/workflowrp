@@ -65,13 +65,15 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   useEffect(() => {
     const next = shownBy(address);
     if (next) setShown(next);
-    if (lineOf(address)) setLineAsked(lineOf(address));
   }, [address]);
   const shownRun = shown?.startsWith("run:") ? shown.slice(4) : null;
   /** Goes up when the form for a new run is asked for with another workflow. */
   const [form, setForm] = useState(0);
   /** The saved run that is being changed. */
   const [editing, setEditing] = useState<string | null>(null);
+  /** The values the run could not begin with, when they are others than those that are saved. */
+  const [given, setGiven] = useState<readonly RunValue[] | null>(null);
+  useEffect(() => void (editing === null && setGiven(null)), [editing]);
   const isApprovals = shown === "approvals";
   const agents = useAgents(methods);
   const waitingAgents = agents.agents.filter((agent) => !agent.isAllowed).length;
@@ -85,7 +87,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   }, [runs.all, liveStates, rows]);
   const [naming, setNaming] = useState<"new" | WorkflowRow | null>(null);
   /** A line of a workflow that somebody asked for. Its editor goes there, as soon as it is there. */
-  const [lineAsked, setLineAsked] = useState<LineAsked | null>(() => lineOf(address));
+  const [lineAsked, setLineAsked] = useState<LineAsked | null>(null);
   /** The part of the open workflow that is shown. */
   const [chosenPart, setPart] = useState<string | null>(null);
   /** A function or event the menu of a workflow asked for. The editor of that workflow makes it, as soon as it is there. */
@@ -129,23 +131,33 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
     if (id !== openId) setOpenId(id, next);
     else if (next) showPart(next);
   };
-  // Its workflow is opened for it, whatever was open the last time.
-  const isLinked = useRef(lineAsked !== null);
+  const followed = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    const asked = lineOf(address);
+    if (!rowsLeft || !asked || address === (followed.current ?? rowsLeft.followed)) return;
+    followed.current = address;
+    setLineAsked(asked);
+  }, [address, rowsLeft]);
+  // Its workflow is opened for it, whatever was open before. Once: whoever goes elsewhere meanwhile is not held here.
+  const opened = useRef<LineAsked | null>(null);
   useEffect(() => {
     if (!lineAsked || !rows || openId === undefined) return;
-    if (rows.some((row) => row.id === lineAsked.workflow)) open(lineAsked.workflow);
-    else setLineAsked(null);
-  }, [lineAsked, rows, openId]);
+    if (opened.current === lineAsked) return openId === lineAsked.workflow && shown === null ? undefined : setLineAsked(null);
+    opened.current = lineAsked;
+    if (rows.some((row) => row.id === lineAsked.workflow)) return open(lineAsked.workflow);
+    setLineAsked(null);
+    toast({ title: "This workflow was deleted", message: "So its line can not be shown.", severity: "info" });
+  }, [lineAsked, rows, openId, shown]);
   // What was open in the sidebar, and which page of it. A link that brings one to an approval counts more.
   useEffect(() => {
     if (!rowsLeft?.isKept) return;
     setExpanded(new Set(rowsLeft.expanded));
     setFolded(new Set(rowsLeft.folded));
-    setShown((now) => now ?? (isLinked.current ? null : rowsLeft.shown));
+    setShown((now) => now ?? rowsLeft.shown);
   }, [rowsLeft]);
   useEffect(() => {
-    if (rowsLeft && rows) keepRows({ expanded: rows.map((row) => row.id).filter((id) => expanded.has(id)), shown, folded: [...folded] });
-  }, [rowsLeft, keepRows, rows, expanded, shown, folded]);
+    if (rowsLeft && rows) keepRows({ expanded: rows.map((row) => row.id).filter((id) => expanded.has(id)), shown, folded: [...folded], followed: followed.current ?? rowsLeft.followed });
+  }, [rowsLeft, keepRows, rows, expanded, shown, folded, lineAsked]);
 
   // A workflow that is opened shows its parts. The one that is open from the last time is as it was left.
   const isFirst = useRef(true);
@@ -231,7 +243,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
   };
   const copyError = async (row: Pick<WorkflowRow, "id" | "name">, run: Run, saved?: string) => {
     try {
-      toast(copiedWords(await copyErrorContext(ctx, row, run, saved)));
+      toast(copiedWords(await copyErrorContext(ctx, row, run, saved), true));
     } catch (failed) {
       toast({ title: "Not copied", message: messageOf(failed), severity: "error" });
     }
@@ -254,7 +266,10 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
       await startRun(methods, runner, run, values, resources, "page");
     } catch (failed) {
       // The form shows what is asked for.
-      if (failed instanceof ValuesWanted) setEditing(run.id);
+      if (failed instanceof ValuesWanted) {
+        setEditing(run.id);
+        setGiven(values);
+      }
       toast({ title: "Not run", message: messageOf(failed), severity: "error" });
     }
   };
@@ -385,7 +400,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
         ) : shownRun !== null && rows && runs.all && (shownRun === "new" || run) ? (
           shownRun === "new" || editing === shownRun ? (
             <RunForm
-              key={shownRun === "new" ? `new ${form}` : shownRun} methods={methods} rows={rows} resources={resources} run={run} workflow={openId}
+              key={shownRun === "new" ? `new ${form}` : shownRun} methods={methods} rows={rows} resources={resources} run={run} start={given ?? undefined} workflow={openId}
               onDone={async (saved, isRun) => {
                 fold(RUNS_SECTION, false);
                 await runs.again();
@@ -400,7 +415,7 @@ export default function App({ ctx, address }: { ctx: AppletCtx; address?: string
               key={shownRun} run={run!} runs={runs} runner={runner} row={rows.find((row) => row.id === run!.workflow)} resources={resources} ways={ways} agents={agents.agents.filter((agent) => agent.isAllowed).map((agent) => agent.name)}
               width={view?.outcomeWidth} onWidth={(outcomeWidth) => keepView({ outcomeWidth })}
               onError={{
-                ...(rows.some((row) => row.id === run!.workflow) ? { onSpot: ({ line, code }) => setLineAsked({ workflow: run!.workflow, line, code }) } : {}),
+                ...(rows.some((row) => row.id === run!.workflow) ? { onSpot: ({ line, column, code }) => setLineAsked({ workflow: run!.workflow, line, column, code }) } : {}),
                 onCopy: (one) => void copyError(rows.find((row) => row.id === run!.workflow) ?? { id: run!.workflow, name: run!.name }, one, run!.name),
               }}
               onStart={(values) => void start(run!, values)} onEdit={() => setEditing(shownRun)} onOpen={() => open(run!.workflow)}

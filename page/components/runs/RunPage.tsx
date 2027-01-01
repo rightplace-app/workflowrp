@@ -10,7 +10,7 @@ import type { Ways } from "../../lib/run/program.ts";
 import type { Runner } from "../../lib/run/runner.ts";
 import { runKey, type RunValue, type SavedRun } from "../../lib/saved-runs.ts";
 import { HistoryList, useHistory, useWhole } from "./HistoryList.js";
-import { LiveOutcome, PastOutcome, type OnError } from "./RunOutcome.js";
+import { ChosenOutcome, LiveOutcome, type OnError } from "./RunOutcome.js";
 import type { Resources } from "./use-resources.js";
 import { usePress } from "./use-press.js";
 import { newerOf, type Runs } from "./use-runs.js";
@@ -68,12 +68,14 @@ export function RunPage({ run, runs, runner, row, resources, agents, ways, width
           <aside className="comp-workflow-runs__right">
             {chosen === live ? <LiveOutcome desk={desk} agents={agents} ways={ways} onError={onError} onAgain={() => onStart(desk.get()?.values ?? null)} />
               : past && (
-                <PastOutcome past={past} onError={onError}>
-                  <div className="wf-panel__section">
-                    <ValueChips values={past.values} resources={resources} />
-                    <Button variant="outline" size="sm" className="comp-workflow-runs__again" disabled={isOn || !row} onClick={() => onStart(past.values)}><Icon name="Play" size={13} />Run again with these values</Button>
-                  </div>
-                </PastOutcome>
+                <ChosenOutcome chosen={past} onError={onError}>
+                  {({ values }) => (
+                    <div className="wf-panel__section">
+                      <ValueChips values={values} resources={resources} />
+                      <Button variant="outline" size="sm" className="comp-workflow-runs__again" disabled={isOn || !row} onClick={() => onStart(values)}><Icon name="Play" size={13} />Run again with these values</Button>
+                    </div>
+                  )}
+                </ChosenOutcome>
               )}
           </aside>
         )}

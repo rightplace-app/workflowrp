@@ -20,10 +20,10 @@ export const approvalOf = (address: string | undefined): string | null => new UR
 /** The saved run a link leads to: its id, or "new". */
 export const runOf = (address: string | undefined): string | null => /^run:([\w-]+)$/.exec(new URLSearchParams((address ?? "").split("?")[1] ?? "").get("item") ?? "")?.[1] ?? null;
 
-/** A line of a workflow that a link leads to, such as the one where a run stopped. */
-export function lineOf(address: string | undefined): { workflow: string; line: number } | null {
-  const found = /^at:([\w-]+):(\d{1,6})$/.exec(new URLSearchParams((address ?? "").split("?")[1] ?? "").get("item") ?? "");
-  return found && { workflow: found[1], line: Number(found[2]) };
+/** A line of a workflow that a link leads to, such as the one where a run stopped. `:changed` behind it: the line says something else by now, or nobody can tell. */
+export function lineOf(address: string | undefined): { workflow: string; line: number; code?: string } | null {
+  const found = /^at:([\w-]+):(\d{1,6})(:changed)?$/.exec(new URLSearchParams((address ?? "").split("?")[1] ?? "").get("item") ?? "");
+  return found && { workflow: found[1], line: Number(found[2]), ...(found[3] ? { code: "" } : {}) };
 }
 
 function keeperOf(ctx: () => AppletCtx, nameOf: (workflow: string) => string): Keeper | undefined {

@@ -7,7 +7,7 @@ import { api, messageOf, type Api } from "../../api.js";
 import { Icon } from "../../canvas/view/Icon.tsx";
 import { isWorking, useRun } from "../../canvas/view/use-run.ts";
 import { deskOf } from "../../lib/run/desk.ts";
-import { lineNow } from "../../lib/run/spot.ts";
+import { lineNow, type Spot } from "../../lib/run/spot.ts";
 import type { Runner } from "../../lib/run/runner.ts";
 import type { Run } from "../../lib/run/types.ts";
 import type { Ask } from "../../canvas/model/asks.ts";
@@ -16,10 +16,10 @@ import { useAgents } from "../../lib/use-agents.js";
 import { useRunner } from "../../lib/use-runner.js";
 import { HistoryList, useHistory, useWhole } from "./HistoryList.js";
 import { copiedWords, copyErrorContext } from "../../lib/copy-context.js";
-import { LiveOutcome, PastOutcome, StateIcon, whenWords, type OnError } from "./RunOutcome.js";
+import { ChosenOutcome, LiveOutcome, StateIcon, whenWords, type OnError } from "./RunOutcome.js";
 import { readResources, useResources, type ResourceRow, type Resources } from "./use-resources.js";
 import { usePress } from "./use-press.js";
-import { lookAnew, newerOf, readWorkflow, startRun, useRuns, type Runs } from "./use-runs.js";
+import { lookAnew, newerOf, readWorkflow, startRun, useRuns, ValuesWanted, type Runs } from "./use-runs.js";
 import { AskField, ResourcePicker, ValueChips, ValueInput } from "./ValueFields.js";
 
 /** Its id in applet.json. */
@@ -121,16 +121,28 @@ function Bound({ plain, row: { id: chosen, projectId }, choices, onChoose, onBus
   const [openId, setOpenId] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
   const [failed, setFailed] = useState("");
+  /** The run that could not begin because something is not filled in, and how often that was. */
+  const [lacks, setLacks] = useState<{ run: string; count: number } | null>(null);
   const ways = useMemo(() => {
     const { setup } = plain.sdk;
     return { look: methods.program, ...(setup ? { setup: () => setup.open() } : {}) };
   }, [plain, methods]);
   const goTo = (item: string) => void Promise.resolve(plain.sdk.openExternal?.(`https://rightplace.app/open#/resource/${chosen}?item=${item}`)).catch((error: unknown) => console.warn("[workflow] it did not open:", error));
   const toast = useToast();
+  /** Where that line stands now, and whether that is sure: the page that opens knows only the number. */
+  const goToSpot = async (workflow: string, spot: Spot) => {
+    try {
+      if (!(await methods.list()).some((one) => one.id === workflow)) return setFailed("Its workflow was deleted.");
+      const { line, isSure } = lineNow({ text: (await methods.get(workflow)).script }, spot);
+      goTo(`at:${workflow}:${line}${isSure ? "" : ":changed"}`);
+    } catch (error) {
+      setFailed(messageOf(error));
+    }
+  };
   const copyError = async (saved: SavedRun, run: Run) => {
     try {
       const row = (await methods.list()).find((one) => one.id === saved.workflow);
-      toast(copiedWords(await copyErrorContext(ctx, row ?? { id: saved.workflow, name: saved.name }, run, saved.name)));
+      toast(copiedWords(await copyErrorContext(ctx, row ?? { id: saved.workflow, name: saved.name }, run, saved.name), true));
     } catch (error) {
       toast({ title: "Not copied", message: messageOf(error), severity: "error" });
     }
@@ -141,19 +153,23 @@ function Bound({ plain, row: { id: chosen, projectId }, choices, onChoose, onBus
       await startRun(methods, runner, run, values, resources, "widget");
     } catch (error) {
       setFailed(messageOf(error));
+      // Its fields say what is asked for.
+      if (error instanceof ValuesWanted) {
+        setLacks((was) => ({ run: run.id, count: (was?.count ?? 0) + 1 }));
+        setOpenId(run.id);
+      }
     }
   };
   const open = runs.all?.find((run) => run.id === openId);
   if (open) {
     return (
       <Detail
-        key={`${open.id} ${JSON.stringify(open.values)}`} run={open} methods={methods} runs={runs} runner={runner} resources={resources} failed={failed} agents={agents.agents.filter((agent) => agent.isAllowed).map((agent) => agent.name)}
+        key={`${open.id} ${JSON.stringify(open.values)}`} run={open} lacks={lacks?.run === open.id ? lacks.count : 0} methods={methods} runs={runs} runner={runner} resources={resources} failed={failed} agents={agents.agents.filter((agent) => agent.isAllowed).map((agent) => agent.name)}
         onError={{
-          // Where that line stands now: the page that opens knows only the number.
-          onSpot: (spot) => void methods.get(open.workflow).then(({ script }) => lineNow({ text: script }, spot).line, () => spot.line).then((line) => goTo(`at:${open.workflow}:${line}`)),
+          onSpot: (spot) => void goToSpot(open.workflow, spot),
           onCopy: (run) => void copyError(open, run),
         }}
-        ways={ways} onStart={(values) => void start(open, values)} onBack={() => (setOpenId(null), setFailed(""))} onOpen={() => goTo(`run:${open.id}`)}
+        ways={ways} onStart={(values) => void start(open, values)} onBack={() => (setOpenId(null), setFailed(""), setLacks(null))} onOpen={() => goTo(`run:${open.id}`)}
       />
     );
   }
@@ -204,8 +220,8 @@ function Item({ run, runs, runner, resources, onOpen, onStart }: { run: SavedRun
   );
 }
 
-function Detail({ run, methods, runs, runner, resources, agents, ways, failed, onError, onStart, onBack, onOpen }: {
-  run: SavedRun; methods: Api; runs: Runs; runner: Runner; resources: Resources; agents: readonly string[]; ways: Parameters<typeof LiveOutcome>[0]["ways"]; failed: string; onError: OnError;
+function Detail({ run, lacks, methods, runs, runner, resources, agents, ways, failed, onError, onStart, onBack, onOpen }: {
+  run: SavedRun; /** Goes up when it could not begin because something is not filled in. */ lacks: number; methods: Api; runs: Runs; runner: Runner; resources: Resources; agents: readonly string[]; ways: Parameters<typeof LiveOutcome>[0]["ways"]; failed: string; onError: OnError;
   onStart(values: readonly RunValue[]): void; onBack(): void; onOpen(): void;
 }) {
   const desk = useMemo(() => deskOf(runner, runKey(run.workflow, run.id)), [runner, run.workflow, run.id]);
@@ -220,17 +236,19 @@ function Detail({ run, methods, runs, runner, resources, agents, ways, failed, o
     // What is wrong with the script is said when it is run.
     readWorkflow(methods, run.workflow).then((script) => isLive && (setAsks(script.asks), setValues((had) => fieldsFor(wantedOf(script), had, script.asks))), () => undefined);
     return () => void (isLive = false);
-  }, [methods, run.workflow]);
+  }, [methods, run.workflow, lacks]);
   const askOf = (name: string) => asks.find((ask) => ask.name === name);
-  const [isChecked, setChecked] = useState(false);
+  const [isChecked, setChecked] = useState(lacks > 0);
+  useEffect(() => void (lacks > 0 && setChecked(true)), [lacks]);
   const all = useHistory(runs, run.id);
-  const [asked, setAsked] = useState<string | null>(null);
+  // One that was chosen stays until a new run is shown.
+  const [chosen, setChosen] = useState<{ id: string; live: string | null } | null>(null);
+  const asked = chosen?.live === live ? chosen.id : null;
   const past = useWhole(runs, asked);
   const wrong = values.map((one) => wrongWith(one, values, askOf(one.name)));
   const start = () => {
     setChecked(true);
     if (wrong.some(Boolean)) return;
-    setAsked(null);
     onStart(keptOf(values, asks));
   };
   const { isOn, press } = usePress(desk, start);
@@ -260,10 +278,10 @@ function Detail({ run, methods, runs, runner, resources, agents, ways, failed, o
           {isOn ? <Button variant="outline" onClick={press}><Icon name="Square" size={13} />Stop</Button> : <Button onClick={press}><Icon name="Play" size={14} />Run</Button>}
           {failed && <span className="comp-workflow-run-value__wrong" role="alert">{failed}</span>}
         </div>
-        {asked === null ? live !== null && <LiveOutcome desk={desk} agents={agents} ways={ways} onError={onError} onAgain={start} /> : past && <PastOutcome past={past} onError={onError} />}
+        {asked === null ? live !== null && <LiveOutcome desk={desk} agents={agents} ways={ways} onError={onError} onAgain={start} /> : past && <ChosenOutcome chosen={past} onError={onError} />}
         <div className="comp-workflow-run-widget__history">
           <h3 className="comp-workflow-runs__title">History</h3>
-          <HistoryList all={all} chosen={asked} resources={resources} isNarrow onChoose={(id) => setAsked((now) => (now === id ? null : id))} />
+          <HistoryList all={all} chosen={asked} resources={resources} isNarrow onChoose={(id) => setChosen(asked === id ? null : { id, live })} />
         </div>
       </div>
     </section>

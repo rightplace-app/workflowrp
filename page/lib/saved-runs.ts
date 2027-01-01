@@ -93,12 +93,35 @@ export const typedOf = ({ name, kind, value }: RunValue): TypedValue => ({ name,
 /** Another kind keeps what was typed where that can still be meant. */
 export const withKind = (typed: TypedValue, kind: ValueKind): TypedValue => ({ ...typed, kind, text: kind === "yesno" ? "yes" : kind === "resource" || typed.kind === "resource" || typed.kind === "yesno" ? "" : typed.text });
 
+const YES = new Set(["yes", "true", "1", "on"]);
+const NO = new Set(["no", "false", "0", "off", ""]);
+/**
+ * A saved value, for a workflow that asks for another kind by now. Nobody is there to look at it, so it keeps what
+ * it means; what can not be kept is not guessed: then the script's own value counts.
+ */
+function asAsked(old: TypedValue, ask: Ask): TypedValue {
+  const kind = kindOfAsk(ask);
+  const said = old.text.trim().toLowerCase();
+  const text = old.kind === kind ? old.text
+    : kind === "yesno" ? (YES.has(said) ? "yes" : NO.has(said) ? "no" : null)
+    : old.kind === "yesno" ? (kind === "text" ? String(old.text === "yes") : null)
+    : kind === "resource" || (old.kind === "resource" && kind !== "text") ? null : old.text;
+  if (text === null) return firstOf(ask);
+  if (ask.kind !== "multiselect" || ask.choices.length === 0) return { name: ask.name, kind, text };
+  // Only the choices there are: another one could not be seen, and not be taken away.
+  try {
+    const list = JSON.parse(text) as unknown;
+    return { name: ask.name, kind, text: JSON.stringify(Array.isArray(list) ? list.filter((one) => ask.choices.includes(String(one))) : []) };
+  } catch {
+    return firstOf(ask);
+  }
+}
+
 /** The fields for a workflow: what it asks for, then what it reads and nobody gives, then what was there besides. */
 export function fieldsFor(wanted: readonly string[], had: readonly TypedValue[], asks: readonly Ask[] = []): TypedValue[] {
   const ofAsk = (ask: Ask): TypedValue => {
     const old = had.find((one) => one.name === ask.name);
-    const kind = kindOfAsk(ask);
-    return !old ? firstOf(ask) : old.kind === kind ? old : withKind(old, kind);
+    return old ? asAsked(old, ask) : firstOf(ask);
   };
   const isNamed = (name: string) => wanted.includes(name) || asks.some((ask) => ask.name === name);
   return [...asks.map(ofAsk), ...wanted.map((name) => had.find((one) => one.name === name) ?? { name, kind: "text" as const, text: "" }), ...had.filter((one) => !isNamed(one.name))];
@@ -118,7 +141,10 @@ export function readyOf(values: readonly RunValue[], asks: readonly Ask[]): { va
   const had = values.map(typedOf);
   const all = fieldsFor([], had, asks);
   const wrong = asks.filter((ask) => wrongWith(all.find((one) => one.name === ask.name)!, all, ask) !== "");
-  return { wrong, values: wrong.length > 0 ? [...values] : keptOf(all, asks).map((one) => (values.find((given) => given.name === one.name && given.kind === one.kind) ?? one)) };
+  return { wrong, values: wrong.length > 0 ? [...values] : keptOf(all, asks).map((one) => {
+    const given = values.find((other) => other.name === one.name && other.kind === one.kind && other.value === one.value);
+    return given ?? one;
+  }) };
 }
 
 /** As the program takes them. */

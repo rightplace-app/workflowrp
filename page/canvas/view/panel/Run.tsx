@@ -132,8 +132,8 @@ export function Wrong({ run, script, part, isOwn, onStep, onLine, onSpot, onCopy
   const step = failedStep(run, script, isOwn);
   // The line is one of the script that ran. After a change it says nothing about the step, which has moved.
   const isSame = !hasChanged(run, script);
-  const go = onSpot && spot ? () => onSpot(spot) : step !== null && onStep ? () => onStep(step) : isSame && line > 0 && onLine ? () => onLine(line) : undefined;
-  const where = more ? "" : onSpot ? [spot?.step ? `step ${spot.step}` : "", line > 0 ? `line ${line}` : ""].filter(Boolean).join(", ") : [step === null ? "" : `step ${numbersOf(script).get(step)} ${inPart(script, step, part)}`.trim(), line > 0 && (isSame || step === null) ? `line ${line}` : ""].filter(Boolean).join(", ");
+  const go = onSpot && line > 0 ? () => onSpot(spot ?? { line, column: 0, code: "", step: "" }) : step !== null && onStep ? () => onStep(step) : isSame && line > 0 && onLine ? () => onLine(line) : undefined;
+  const where = more ? "" : onSpot ? [spot?.step ? `step ${spot.step}` : "", line > 0 ? `line ${spot?.line ?? line}` : ""].filter(Boolean).join(", ") : [step === null ? "" : `step ${numbersOf(script).get(step)} ${inPart(script, step, part)}`.trim(), line > 0 && (isSame || step === null) ? `line ${spot?.line ?? line}` : ""].filter(Boolean).join(", ");
   return (
     <Section>
       <div className="wf-run-what">

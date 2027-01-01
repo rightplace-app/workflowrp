@@ -12,7 +12,7 @@ import { applySplices } from "./edit-splices.ts";
 import { asText, whyNot } from "./edit-text.ts";
 import { follow, movedIn } from "./identity.ts";
 import { doneTo } from "./names.ts";
-import { findStep, textOf } from "./read.ts";
+import { findStep, isAsks, textOf } from "./read.ts";
 import type { Edit, Mark, Note, Script, Span, Splice, Step } from "./types.ts";
 
 /** A step, a function or an event: whatever can have a note and `@` lines. */
@@ -83,6 +83,8 @@ export function setMark(script: Script, id: string, name: string, args: string |
   if (!owner) return refuse(NO_STEP);
   const word = name.replace(/^@/, "");
   if (!/^\w+$/.test(word)) return refuse("The name behind \"@\" has only letters, digits and _ in it.");
+  const own = findStep(script, id);
+  if (own && isAsks(own)) return refuse("What the workflow asks for has no title and no description. Write a comment above it.");
   const written = args === null ? null : args.trim();
   if (written !== null && /[\r\n]/.test(written)) return refuse("An \"@\" line is one line. Nothing was changed.");
   const known = (one: Owner) => one.marks.findIndex((mark) => mark.name === word);

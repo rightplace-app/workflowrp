@@ -3,7 +3,7 @@ import { Button, Input, Select, SelectContent, SelectItem, SelectTrigger, Select
 import { messageOf, type Api, type WorkflowRow } from "../../api.js";
 import { Icon } from "../../canvas/view/Icon.tsx";
 import type { Ask } from "../../canvas/model/asks.ts";
-import { fieldsFor, keptOf, ownOf, typedOf, wantedOf, wrongWith, type SavedRun, type TypedValue } from "../../lib/saved-runs.ts";
+import { fieldsFor, keptOf, ownOf, typedOf, wantedOf, wrongWith, type RunValue, type SavedRun, type TypedValue } from "../../lib/saved-runs.ts";
 import { NAME_MAX } from "../DetailsModal.js";
 import type { Resources } from "./use-resources.js";
 import { readWorkflow } from "./use-runs.js";
@@ -12,11 +12,13 @@ import { ValueFields } from "./ValueFields.js";
 const NOTHING: ReadonlySet<string> = new Set();
 
 /** A new saved run, or one to change. `onDone`: it is saved, and with `isRun` it should begin. */
-export function RunForm({ methods, rows, resources, run, workflow: first, onDone, onClose }: {
+export function RunForm({ methods, rows, resources, run, start, workflow: first, onDone, onClose }: {
   methods: Api;
   rows: readonly WorkflowRow[];
   resources: Resources;
   run?: SavedRun;
+  /** The values the fields begin with, in place of those of `run`. */
+  start?: readonly RunValue[];
   /** For a new one: the workflow it is made from. */
   workflow?: string | null;
   onDone(run: SavedRun, isRun: boolean): Promise<void>;
@@ -24,12 +26,13 @@ export function RunForm({ methods, rows, resources, run, workflow: first, onDone
 }) {
   const [workflow, setWorkflow] = useState(run?.workflow ?? first ?? rows[0]?.id ?? "");
   const [name, setName] = useState(run?.name ?? "");
-  const [values, setValues] = useState<TypedValue[]>(() => run?.values.map(typedOf) ?? []);
+  const [values, setValues] = useState<TypedValue[]>(() => (start ?? run?.values)?.map(typedOf) ?? []);
   const [script, setScript] = useState<{ asks: readonly Ask[]; wanted: readonly string[]; own: ReadonlySet<string> } | null>(null);
   const [isChecked, setChecked] = useState(false);
   const [isBusy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const asked = useRef<readonly string[]>([]);
+  /** What the fields of the workflow before began with, by name. */
+  const began = useRef<ReadonlyMap<string, string>>(new Map());
   const now = useRef("");
   now.current = workflow;
   useEffect(() => {
@@ -41,11 +44,11 @@ export function RunForm({ methods, rows, resources, run, workflow: first, onDone
       const wanted = wantedOf(read);
       const { asks } = read;
       setScript({ asks, wanted, own: ownOf(read) });
-      // The fields of the workflow before go with it, unless this one has the same.
-      const before = asked.current;
+      // What somebody filled in stays where this workflow has the same field. All else goes with the workflow before.
+      const before = began.current;
       const names = [...asks.map((ask) => ask.name), ...wanted];
-      asked.current = names;
-      setValues((had) => fieldsFor(wanted, had.filter((one) => !before.includes(one.name) || names.includes(one.name)), asks));
+      began.current = new Map(fieldsFor(wanted, [], asks).map((one) => [one.name, one.text]));
+      setValues((had) => fieldsFor(wanted, had.filter((one) => !before.has(one.name) || (names.includes(one.name) && before.get(one.name) !== one.text)), asks));
     }, (failed: unknown) => now.current === workflow && setError(messageOf(failed)));
   }, [methods, workflow]);
   const title = rows.find((row) => row.id === workflow)?.name ?? "";

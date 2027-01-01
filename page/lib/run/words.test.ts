@@ -15,8 +15,8 @@ test("the states, the button and the footer", () => {
     ["Stop", "Starting", "Starting"],
     ["Stop", "Running, 12 s", "Running, 12 s"],
     ["Stop", "Stopping", "Stopping"],
-    ["Run again", "Done, 10:42, 2.1 s", "Ran 10:42, 2.1 s"],
-    ["Run again", "Failed, 10:42, after 2.1 s", "Failed, after 2.1 s"],
+    ["Run again", "Done, 10:42:07, 2.1 s", "Ran 10:42, 2.1 s"],
+    ["Run again", "Failed, 10:42:07, after 2.1 s", "Failed, after 2.1 s"],
     ["Run again", "Stopped", "Stopped"],
     ["Run", "Not run", "Not run"],
   ]);
@@ -30,8 +30,8 @@ test("the states, the button and the footer", () => {
 test("what is read aloud has no seconds that go on, and says what went wrong", () => {
   assert.equal(toldWords(null), "");
   assert.equal(toldWords(run("running")), "Running");
-  assert.equal(toldWords(run("done")), "Done, 10:42, 2.1 s");
-  assert.equal(toldWords({ ...run("failed"), problem: { code: "script_error", message: "Division by zero", line: 2, column: 1, step: null } }), "Failed, 10:42, after 2.1 s. Division by zero");
+  assert.equal(toldWords(run("done")), "Done, 10:42:07, 2.1 s");
+  assert.equal(toldWords({ ...run("failed"), problem: { code: "script_error", message: "Division by zero", line: 2, column: 1, step: null } }), "Failed, 10:42:07, after 2.1 s. Division by zero");
 });
 
 test("how long it took", () => {

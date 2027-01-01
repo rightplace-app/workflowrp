@@ -48,7 +48,7 @@ import { partLabel } from "./trail.ts";
 import type { CanvasControls } from "./use-go-about.tsx";
 import type { Ask } from "../model/asks.ts";
 import type { Run } from "../../lib/run/types.ts";
-import type { RunValue } from "../../lib/saved-runs.ts";
+import { readyOf, type RunValue } from "../../lib/saved-runs.ts";
 import { useRunView } from "./use-run-view.ts";
 import "./values.css";
 import "./editor.css";
@@ -246,12 +246,19 @@ export function Editor({ editor, name, onName, saving, mode, onMode, places, onC
     // A value that was taken just now may have given the step another name.
     const at = from === undefined || findStep(state.script, from) ? from : (state.chosen[0] ?? from);
     const begin = (values?: readonly RunValue[]) => {
-      if (!isGoing(run.get())) run.start(state.script, leftOutOf(state), at, values);
+      // While the values were asked for, the script may have been changed elsewhere.
+      const now = editor.get();
+      const ready = values && readyOf(values, now.script.asks);
+      if (ready && onAsk && ready.wrong.length > 0) return onAsk(now.script.asks, begin);
+      if (isUnread()) return;
+      if (!isGoing(run.get())) run.start(now.script, leftOutOf(now), at, ready?.values);
       theRun.show();
     };
-    // In the middle it goes on with what the last run was given.
-    if (at === undefined && onAsk && state.script.asks.length > 0 && !isGoing(run.get())) return onAsk(state.script.asks, begin);
-    begin();
+    const { asks } = state.script;
+    if (!onAsk || asks.length === 0 || isGoing(run.get())) begin();
+    else if (at === undefined) return onAsk(asks, begin);
+    // In the middle it goes on with what the last run was given, when that is still enough.
+    else begin(run.get()?.values ?? []);
     // A field that was closed for it may have had the cursor, and a press on the button gives it to nobody. ⌘. is only heard in here.
     setTimeout(() => {
       const { activeElement, body } = document;
