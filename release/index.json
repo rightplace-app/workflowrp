@@ -44,7 +44,7 @@
       "size": 1685640
     },
     "0.2.0": {
-      "commit": "036b6126faf2cc1b3f757490a72079f75602eed0",
+      "commit": "d9f403b60ee74cf83a2f5ff678005e913c2f1102",
       "crateSet": "1.93.0-4",
       "file": "0.2.0/rightplace.workflow-0.2.0.rpbundle.zip",
       "kit": {
@@ -57,7 +57,7 @@
       "size": 1757879
     },
     "0.3.0": {
-      "commit": "f854c9453530ade4db2fcd6f8e07da8d73121145",
+      "commit": "518018f3402a73f1527ecbf674f4e41a8e1fa694",
       "crateSet": "1.93.0-4",
       "file": "0.3.0/rightplace.workflow-0.3.0.rpbundle.zip",
       "kit": {
@@ -70,7 +70,7 @@
       "size": 1176959
     },
     "0.3.1": {
-      "commit": "a44fae9bcd2a6d0001eb07e8e427b141420f45bd",
+      "commit": "f12d34dcd8d22c5f227e37a25096d0dcb29d8c43",
       "crateSet": "1.93.0-4",
       "file": "0.3.1/rightplace.workflow-0.3.1.rpbundle.zip",
       "kit": {
@@ -83,7 +83,7 @@
       "size": 1177330
     },
     "0.4.0": {
-      "commit": "9c2c33c1479217838ab8280c1d21ad855de6bddb",
+      "commit": "b06d80e94c90b57639939910698635954cc7ae0a",
       "crateSet": "1.93.0-4",
       "file": "0.4.0/rightplace.workflow-0.4.0.rpbundle.zip",
       "kit": {
@@ -96,7 +96,7 @@
       "size": 1215813
     },
     "0.5.0": {
-      "commit": "1a938704a084eeba6160901aa97d82d79404cff1",
+      "commit": "96d0b61a9e9003fc364aec829d547cee3f85dc6e",
       "crateSet": "1.93.0-4",
       "file": "0.5.0/rightplace.workflow-0.5.0.rpbundle.zip",
       "kit": {
