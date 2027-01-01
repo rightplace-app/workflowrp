@@ -25,9 +25,9 @@ test("what a run wrote can not pass for words of ours, and keys do not go along"
 });
 
 test("keys are found under the names programs give them, and by how they look", () => {
-  const secrets = ["access_token=aaa111", '{"clientSecret": "bbb 222"}', "DB_PASSWORD: 'ccc333'", "accessToken=ddd444", "redis://:eee555@host", "sk-ffff66667777", "ghp_gggg77778888", "AKIAHHHH88889999", "eyJiii.jjj.kkk", '"token": "lll999', "password=mmm,nnn000;ooo", 'token=abc,password="ppp 111"', '{token:abc,password:"qqq222"}', "token=abc;password='rrr333'", 'secret="sss"ttt444'];
+  const secrets = ["access_token=aaa111", '{"clientSecret": "bbb 222"}', "DB_PASSWORD: 'ccc333'", "accessToken=ddd444", "redis://:eee555@host", "sk-ffff66667777", "ghp_gggg77778888", "AKIAHHHH88889999", "eyJiii.jjj.kkk", '"token": "lll999', "password=mmm,nnn000;ooo", 'token=abc,password="ppp 111"', '{token:abc,password:"qqq222"}', "token=abc;password='rrr333'", 'secret="sss"ttt444', '{"token":"abc","password": "uuu555"}', 'token="abc";password = "vvv 666"', '{token:abc,password: "www 777"}', "-----BEGIN RSA PRIVATE KEY-----\nxxx888", "password:\n  yyy999"];
   const { text } = errorContext(PLACE, WORKFLOW, run({ lines: secrets.map(line) }), null);
-  for (const secret of ["aaa111", "bbb", "222", "ccc333", "ddd444", "eee555", "ffff6666", "gggg7777", "HHHH8888", "eyJiii", "lll999", "mmm", "nnn000", "ooo", "ppp", "qqq222", "rrr333", "sss", "ttt444"]) assert.ok(!text.includes(secret), secret);
+  for (const secret of ["aaa111", "bbb", "222", "ccc333", "ddd444", "eee555", "ffff6666", "gggg7777", "HHHH8888", "eyJiii", "lll999", "mmm", "nnn000", "ooo", "ppp", "qqq222", "rrr333", "sss", "ttt444", "uuu555", "vvv", "666", "www", "777", "xxx888", "yyy999"]) assert.ok(!text.includes(secret), secret);
   // A long line of quotes does not hold up the page.
   const before = performance.now();
   errorContext(PLACE, WORKFLOW, run({ lines: [line(`token=${'"a'.repeat(50_000)}`), line("token".repeat(20_000))] }), null);
