@@ -25,9 +25,9 @@ test("what a run wrote can not pass for words of ours, and keys do not go along"
 });
 
 test("keys are found under the names programs give them, and by how they look", () => {
-  const secrets = ["access_token=aaa111", '{"clientSecret": "bbb 222"}', "DB_PASSWORD: 'ccc333'", "accessToken=ddd444", "redis://:eee555@host", "sk-ffff66667777", "ghp_gggg77778888", "AKIAHHHH88889999", "eyJiii.jjj.kkk", '"token": "lll999'];
+  const secrets = ["access_token=aaa111", '{"clientSecret": "bbb 222"}', "DB_PASSWORD: 'ccc333'", "accessToken=ddd444", "redis://:eee555@host", "sk-ffff66667777", "ghp_gggg77778888", "AKIAHHHH88889999", "eyJiii.jjj.kkk", '"token": "lll999', "password=mmm,nnn000;ooo"];
   const { text } = errorContext(PLACE, WORKFLOW, run({ lines: secrets.map(line) }), null);
-  for (const secret of ["aaa111", "bbb", "222", "ccc333", "ddd444", "eee555", "ffff6666", "gggg7777", "HHHH8888", "eyJiii", "lll999"]) assert.ok(!text.includes(secret), secret);
+  for (const secret of ["aaa111", "bbb", "222", "ccc333", "ddd444", "eee555", "ffff6666", "gggg7777", "HHHH8888", "eyJiii", "lll999", "mmm", "nnn000", "ooo"]) assert.ok(!text.includes(secret), secret);
   // Ordinary words stay.
   assert.ok(errorContext(PLACE, WORKFLOW, run({ lines: [line("3 tokens used, total: 12")] }), null).text.includes("3 tokens used, total: 12"));
 });
