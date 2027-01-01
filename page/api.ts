@@ -61,7 +61,7 @@ export function api(ctx: AppletCtx) {
     /** The tools of the installed Applets. */
     tools: async () => (await call<{ applets: AppletTools[] }>("listTools", { resourceId: undefined })).applets,
     /** The call with the number `n` of a run. `waiting`: RightPlace asks the person. */
-    callTool: (one: { workflow: string; run: string; n: number; name: string; resource: string | null; fields: Record<string, unknown>; ask: boolean }) => {
+    callTool: (one: { workflow: string; script: string; run: string; n: number; name: string; resource: string | null; fields: Record<string, unknown>; ask: boolean }) => {
       const method = (ctx.methods as unknown as Record<string, ((p: unknown, options: { errorPresentation: "caller" }) => Promise<unknown>) | undefined>)["@rightplace/workflow.callTool"];
       if (!method) return Promise.reject(new Error("callTool is not available"));
       // What goes wrong is an error of the step.

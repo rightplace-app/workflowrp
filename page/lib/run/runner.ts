@@ -350,7 +350,7 @@ export function createRunner({ call, listen, keeper, asker, tools, confirmPerson
     for (let isFirst = true; ; isFirst = false) {
       let said: ToolSaid;
       try {
-        said = await tools!.call({ id: live.now.id, workflow: live.now.workflow }, n, call, isFirst, isGone);
+        said = await tools!.call({ id: live.now.id, workflow: live.now.workflow, script: live.read.text }, n, call, isFirst, isGone);
       } catch (error) {
         const { code, message } = refusalOf(error);
         return fails(code || "tool_failed", message || "It did not work");

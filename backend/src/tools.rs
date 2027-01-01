@@ -9,7 +9,7 @@ use crate::agents::{execute_in, page_only, person_only, query_in, require_resour
 use crate::model::{check_id, fail, object, opt_str, req_str};
 use crate::pieces::{pieces_of, Kind};
 use crate::saved::{open_runs, DATABASE};
-use crate::{folder_of, now, store, APPLET_ID, R};
+use crate::{folder_of, new_id, now, store, APPLET_ID, R};
 use rp_applet_guest::{caller, Ctx, MethodError, OpError};
 use serde_json::{json, Map, Value};
 
@@ -18,6 +18,7 @@ const ANSWER_MAX_BYTES: usize = 50_000;
 /// A call is remembered for so long. A run that waits for longer has its answers itself.
 const KEPT_MS: u64 = 30 * 24 * 60 * 60_000;
 const CHANGED: &str = "this workflow was changed by somebody else since you allowed it.";
+const OTHER_SCRIPT: &str = "this run has other steps than the workflow as it is saved now.";
 
 /// `{ applets }`, as RightPlace's `tools.list` has them, without the tools that delete: another Applet can not use those.
 pub fn list_tools(ctx: &Ctx, _params: Value) -> R {
@@ -47,7 +48,7 @@ fn no_tools(error: OpError) -> MethodError {
     }
 }
 
-/// `{ workflows, workflow, run, n, name, resource?, fields, ask? }`: the call with the number `n` of a run. `fields` is all
+/// `{ workflows, workflow, script, run, n, name, resource?, fields, ask? }`: the call with the number `n` of a run that has this script. `fields` is all
 /// that the tool gets; `resource` says which Resource of them it works on.
 /// `{ state: "done", answer, tooLarge }`; `waiting` while RightPlace asks the person, and then it is called again without
 /// `ask`; `refused` when the person said no. What the tool says when it fails is an error.
@@ -65,7 +66,7 @@ pub fn call_tool(ctx: &Ctx, params: Value) -> R {
         }
         ctx.op("methods.invoke", json!({ "name": format!("{APPLET_ID}.{verb}"), "params": request })).map_err(said)
     };
-    let opened = own("openCall", json!({ "workflow": params.get("workflow"), "name": name, "resource": resource, "fields": Value::Object(fields.clone()).to_string() }))?;
+    let opened = own("openCall", json!({ "workflow": params.get("workflow"), "script": params.get("script"), "name": name, "resource": resource, "fields": Value::Object(fields.clone()).to_string() }))?;
     if !opened["kept"].is_null() {
         return given(&opened["kept"]);
     }
@@ -143,13 +144,14 @@ pub fn open_call(ctx: &Ctx, params: Value) -> R {
     let params = object(&params)?;
     let (run, n) = place(&params)?;
     let (workflow, name, fields) = (req_str(&params, "workflow")?, req_str(&params, "name")?, req_str(&params, "fields")?);
+    let script = req_str(&params, "script")?;
     let resource = opt_str(&params, "resource")?;
     require_resource(ctx, &params)?;
     let folder = folder_of(ctx, &params)?;
     let meta = store::read_meta(ctx, &folder, &workflow)?;
-    let script = store::read_script(ctx, &folder, &workflow)?;
+    let saved = store::read_script(ctx, &folder, &workflow)?;
     if !tools_in(&script).contains(&name) {
-        return Err(fail("NOT_IN_SCRIPT", format!("the saved workflow has no step {name}")));
+        return Err(fail("NOT_IN_SCRIPT", format!("the workflow has no step {name}")));
     }
     open_runs(ctx)?;
     execute_in(ctx, DATABASE, "DELETE FROM tool_calls WHERE sent_at < ?", json!([now().saturating_sub(KEPT_MS)]))?;
@@ -170,7 +172,7 @@ pub fn open_call(ctx: &Ctx, params: Value) -> R {
             None => Err(fail("OUTCOME_UNKNOWN", "this step was called before and did not come to an end. Look there whether it was done")),
         };
     }
-    Ok(json!({ "subject": subject(ctx, &workflow, &meta.name, &script)? }))
+    Ok(json!({ "subject": subject(ctx, &workflow, &run, &meta.name, &script, &saved)? }))
 }
 
 /// `{ state: "done" | "failed", answer }`, or `none` when nothing was called after all.
@@ -189,22 +191,38 @@ pub fn close_call(ctx: &Ctx, params: Value) -> R {
     Ok(json!({ "ok": true }))
 }
 
-/// What the person allows a tool for. It gets another number when the script is not the one it stood for, which is so
-/// when somebody else changed it: then none of the old permissions fits, and RightPlace asks again.
-fn subject(ctx: &Ctx, workflow: &str, name: &str, script: &str) -> R {
-    execute_in(ctx, DATABASE, "INSERT OR IGNORE INTO tool_subjects (workflow, n, script) VALUES (?, 1, ?)", json!([workflow, script]))?;
-    execute_in(ctx, DATABASE, "UPDATE tool_subjects SET n = n + 1, script = ? WHERE workflow = ? AND script <> ?", json!([script, workflow, script]))?;
-    let row = query_in(ctx, DATABASE, "SELECT n FROM tool_subjects WHERE workflow = ?", json!([workflow]))?;
-    let n = row.first().and_then(|row| row["n"].as_u64()).ok_or_else(|| fail("INTERNAL", "the workflow could not be noted"))?;
+/// What the person allows a tool for: this script of this workflow. Its id is made by chance and never used again, so a workflow
+/// that was copied, or deleted and made anew under the same id, has nothing of what was allowed before.
+///
+/// - The run has the script that was allowed: as before.
+/// - It has the saved script, and that is another one: somebody else changed it. What was allowed is over, and RightPlace asks again.
+/// - It has neither, as one that waited while the workflow was changed: it is asked for on its own, and only for this run.
+fn subject(ctx: &Ctx, workflow: &str, run: &str, name: &str, script: &str, saved: &str) -> R {
+    let known = find_subject(ctx, workflow)?;
+    let is_allowed_script = known.as_ref().is_some_and(|row| row["script"].as_str() == Some(script));
+    let (owner, note) = if is_allowed_script || script == saved { (workflow.to_owned(), CHANGED) } else { (format!("run {run}"), OTHER_SCRIPT) };
+    let row = if owner == workflow { known } else { find_subject(ctx, &owner)? };
+    let (id, changed) = match row {
+        Some(row) if row["script"].as_str() == Some(script) => (row["subject"].as_str().unwrap_or_default().to_owned(), row["changed"] == 1),
+        before => {
+            let (id, changed) = (format!("{workflow}:{}", new_id()), before.is_some() || owner != workflow);
+            execute_in(ctx, DATABASE, "INSERT OR REPLACE INTO tool_subjects (owner, workflow, subject, script, changed) VALUES (?, ?, ?, ?, ?)", json!([owner, workflow, id, script, i32::from(changed)]))?;
+            (id, changed)
+        }
+    };
     let name = if name.trim().is_empty() { "a workflow" } else { name };
-    Ok(json!({ "id": format!("{workflow}:{n}"), "name": name, "note": if n > 1 { CHANGED } else { "" } }))
+    Ok(json!({ "id": id, "name": name, "note": if changed { note } else { "" } }))
+}
+
+fn find_subject(ctx: &Ctx, owner: &str) -> Result<Option<Value>, MethodError> {
+    Ok(query_in(ctx, DATABASE, "SELECT subject, script, changed FROM tool_subjects WHERE owner = ?", json!([owner]))?.into_iter().next())
 }
 
 /// A person at the page changed the script: what was allowed for it stays allowed, when it was allowed for the one before.
 /// It is asked for once more when this can not be written.
 pub fn follow(ctx: &Ctx, workflow: &str, before: &str, script: &str) {
     if before != script && person_only().is_ok() && open_runs(ctx).is_ok() {
-        let _ = execute_in(ctx, DATABASE, "UPDATE tool_subjects SET script = ? WHERE workflow = ? AND script = ?", json!([script, workflow, before]));
+        let _ = execute_in(ctx, DATABASE, "UPDATE tool_subjects SET script = ? WHERE owner = ? AND script = ?", json!([script, workflow, before]));
     }
 }
 

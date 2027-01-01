@@ -88,12 +88,12 @@ export function useRunner(ctx: AppletCtx, page: RunnerPage): Runner {
   const [runner] = useState(() => makeRunner(() => now.current, (key) => nameOf(key) ?? "Workflow", (run) => latest.current.onEnd?.(run), {
     factsOf: (name) => latest.current.tools?.factsOf?.(name),
     nameOf: (id) => latest.current.tools?.nameOf?.(id) ?? null,
-    call: async ({ id, workflow: key }, n, call, ask, isGone) => {
+    call: async ({ id, workflow: key, script }, n, call, ask, isGone) => {
       const { workflow } = readKey(key);
       if (ask) await latest.current.tools?.save?.(workflow);
       // It was stopped while the workflow was saved.
       if (isGone()) return { state: "refused" };
-      return api(now.current).callTool({ workflow, run: id, n, ...call, ask });
+      return api(now.current).callTool({ workflow, script, run: id, n, ...call, ask });
     },
   }));
 

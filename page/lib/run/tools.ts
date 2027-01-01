@@ -7,7 +7,7 @@ export type ToolSaid = { state: "done"; answer: unknown; tooLarge?: boolean } | 
 export interface ToolCall { name: string; resource: string | null; fields: Record<string, unknown> }
 export interface ToolCaller {
   /** `n`: which call of the run it is. Only with `ask` RightPlace puts its question to the person. `isGone`: the run was stopped, and nothing is called any more. */
-  call(run: { id: string; workflow: string }, n: number, call: ToolCall, ask: boolean, isGone: () => boolean): Promise<ToolSaid>;
+  call(run: { id: string; workflow: string; script: string }, n: number, call: ToolCall, ask: boolean, isGone: () => boolean): Promise<ToolSaid>;
   /** What is known of this tool here. */
   factsOf?(name: string): ToolFacts | undefined;
   /** What a Resource is called. */

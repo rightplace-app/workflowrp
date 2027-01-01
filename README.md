@@ -74,7 +74,8 @@ tool, `page/canvas/view/values/ToolFields.tsx` draws the form, and "All steps" h
 
 RightPlace lists and calls them (`tools.list`, `tools.allow`, `tools.call` of its operations) and asks the person once for each workflow,
 tool and Resource. `backend/src/tools.rs` adds what only Workflow knows: a tool is called once for its place in a run, also when the run
-waits afterwards and goes on another day, and when somebody else than the person changed the workflow, RightPlace is told and asks again.
+waits afterwards and goes on another day, and when somebody else than the person changed the workflow, RightPlace is told and asks again. What was allowed belongs to the script that runs: a run
+with other steps than the workflow as it is saved is asked for on its own, and a workflow that was copied or made anew has nothing of it.
 A tool may work for ten minutes, and a run with such a step may take fifteen. Design: `rightplace-project/docs/proposals/2027-01-01-workflow-applet-tools.md`.
 
 | Where | What |

@@ -2074,6 +2074,11 @@
             "type": "string",
             "maxLength": 64
           },
+          "script": {
+            "type": "string",
+            "maxLength": 1048576,
+            "description": "The script the run has."
+          },
           "run": {
             "type": "string",
             "maxLength": 64
@@ -2103,6 +2108,7 @@
         "required": [
           "workflows",
           "workflow",
+          "script",
           "run",
           "n",
           "name"
@@ -2147,6 +2153,11 @@
             "type": "string",
             "description": "The Workflow Resource."
           },
+          "script": {
+            "type": "string",
+            "maxLength": 1048576,
+            "description": "The script the run has."
+          },
           "run": {
             "type": "string",
             "maxLength": 64
@@ -2175,6 +2186,7 @@
           }
         },
         "required": [
+          "script",
           "run",
           "n",
           "workflow",

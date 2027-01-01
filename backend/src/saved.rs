@@ -18,7 +18,7 @@ const MIGRATIONS: &[(&str, &str)] = &[
     ("003", "CREATE INDEX history_saved ON history (saved, ended_at)"),
     // For `tools.rs`. The page asks for neither of them.
     ("004", "CREATE TABLE tool_calls (run TEXT NOT NULL, n INTEGER NOT NULL, workflow TEXT NOT NULL, name TEXT NOT NULL, resource TEXT, fields TEXT NOT NULL, state TEXT NOT NULL, answer TEXT, sent_at INTEGER NOT NULL, ended_at INTEGER, PRIMARY KEY (run, n))"),
-    ("005", "CREATE TABLE tool_subjects (workflow TEXT PRIMARY KEY, n INTEGER NOT NULL, script TEXT NOT NULL)"),
+    ("005", "CREATE TABLE tool_subjects (owner TEXT PRIMARY KEY, workflow TEXT NOT NULL, subject TEXT NOT NULL, script TEXT NOT NULL, changed INTEGER NOT NULL)"),
 ];
 
 /// All that the page asks of the database (`page/lib/run/keeper.ts`, `history.ts`), word for word. Nothing else is done.

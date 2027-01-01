@@ -24,6 +24,7 @@ struct World {
     /// What the tool answers.
     answer: Result<Value, (&'static str, &'static str)>,
 }
+static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
 type Shared = Arc<Mutex<World>>;
 type Said = Result<Value, (String, String, Option<Value>)>;
 
@@ -121,6 +122,8 @@ fn operation(world: &Shared, name: &str, p: &Value) -> Said {
 
 fn live_in(world: &Shared) {
     TEST_NOW.with(|now| now.set(1_000));
+    // Ids nobody can know before.
+    TEST_IDS.with(|ids| *ids.borrow_mut() = (0..9).map(|_| format!("id{}", NEXT.fetch_add(1, std::sync::atomic::Ordering::SeqCst))).collect());
     let world = world.clone();
     set_op_handler_with_details(move |name, params| operation(&world, name, params));
 }
@@ -148,8 +151,12 @@ fn world() -> Shared {
 fn here() -> Ctx {
     Ctx { applet_id: APPLET_ID.to_owned(), resource_id: Some("R1".to_owned()) }
 }
+/// The script as it is saved now: what a run that begins now has.
+fn saved() -> String {
+    store::read_script(&here(), &store::resolve_folder(&here(), "R1").unwrap(), "w1").unwrap()
+}
 fn step(n: u64, ask: bool) -> Value {
-    json!({ "workflows": "R1", "workflow": "w1", "run": "run-1", "n": n, "name": TOOL, "resource": "d-1", "fields": { "items": [1], "resourceId": "d-1" }, "ask": ask })
+    json!({ "workflows": "R1", "workflow": "w1", "script": saved(), "run": "run-1", "n": n, "name": TOOL, "resource": "d-1", "fields": { "items": [1], "resourceId": "d-1" }, "ask": ask })
 }
 fn call(n: u64, ask: bool) -> R {
     call_tool(&Ctx { applet_id: APPLET_ID.to_owned(), resource_id: None }, step(n, ask))
@@ -157,19 +164,30 @@ fn call(n: u64, ask: bool) -> R {
 fn code(result: R) -> String {
     result.expect_err("expected a refusal").code.unwrap_or_default()
 }
-fn allow(world: &Shared, subject: &str) {
-    world.lock().unwrap().allowed.insert((subject.into(), "d-1".into()));
+/// The person says yes to what was asked last.
+fn allow(world: &Shared) {
+    let mut world = world.lock().unwrap();
+    let (subject, resource, _) = world.asked.last().cloned().expect("nothing was asked");
+    world.allowed.insert((subject, resource));
+}
+/// RightPlace asks for the first tool of a run, and the person says yes.
+fn allowed_world() -> Shared {
+    let world = world();
+    assert_eq!(call(99, true).unwrap()["state"], "waiting");
+    allow(&world);
+    world
 }
 
 #[test]
 fn a_tool_is_called_once_the_person_allowed_it_and_never_twice_for_one_place() {
     let world = world();
     assert_eq!(call(0, true).unwrap()["state"], "waiting");
-    assert_eq!(world.lock().unwrap().asked, [("w1:1".to_owned(), "d-1".to_owned(), String::new())]);
+    let asked = world.lock().unwrap().asked.clone();
+    assert_eq!((asked.len(), asked[0].0.starts_with("w1:"), asked[0].1.as_str(), asked[0].2.as_str()), (1, true, "d-1", ""));
     assert!(world.lock().unwrap().called.is_empty());
     // The person said no.
     assert_eq!(call(0, false).unwrap()["state"], "refused");
-    allow(&world, "w1:1");
+    allow(&world);
     let done = call(0, false).unwrap();
     assert_eq!(done, json!({ "state": "done", "answer": { "path": "Bees.md" }, "tooLarge": false }));
     assert_eq!(world.lock().unwrap().called, [json!({ "items": [1], "resourceId": "d-1" })]);
@@ -185,8 +203,7 @@ fn a_tool_is_called_once_the_person_allowed_it_and_never_twice_for_one_place() {
 
 #[test]
 fn what_the_tool_says_is_kept_and_an_end_nobody_saw_is_not_done_again() {
-    let world = world();
-    allow(&world, "w1:1");
+    let world = allowed_world();
     world.lock().unwrap().answer = Err(("BAD_NAME", "That file name can't be used"));
     for _ in 0..2 {
         let error = call(0, true).unwrap_err();
@@ -204,8 +221,7 @@ fn what_the_tool_says_is_kept_and_an_end_nobody_saw_is_not_done_again() {
 
 #[test]
 fn somebody_elses_change_is_asked_for_again_and_a_persons_own_is_not() {
-    let world = world();
-    allow(&world, "w1:1");
+    let world = allowed_world();
     call(0, true).unwrap();
     let change = |script: String| update(&here(), json!({ "id": "w1", "script": script })).unwrap();
     change(format!("{SCRIPT}\nlog 1"));
@@ -216,14 +232,14 @@ fn somebody_elses_change_is_asked_for_again_and_a_persons_own_is_not() {
     who("user", "page");
     change(format!("{SCRIPT}\nlog 3"));
     assert_eq!(call(2, true).unwrap()["state"], "waiting");
-    let asked = world.lock().unwrap().asked.last().cloned().unwrap();
-    assert_eq!((asked.0.as_str(), asked.2.is_empty()), ("w1:2", false));
+    let asked = world.lock().unwrap().asked.clone();
+    assert_ne!(asked[0].0, asked[1].0);
+    assert!(asked[1].2.contains("changed by somebody else"), "{}", asked[1].2);
 }
 
 #[test]
 fn only_the_page_calls_a_tool_and_only_one_of_the_saved_script() {
-    let world = world();
-    allow(&world, "w1:1");
+    let world = allowed_world();
     let mut other = step(0, true);
     other["name"] = json!("@rightplace/docs.trash");
     assert_eq!(code(call_tool(&here(), other)), "NOT_IN_SCRIPT");
@@ -247,4 +263,42 @@ fn tools_that_delete_are_not_listed() {
 fn the_tools_of_a_script_are_its_calls() {
     let script = "# @a/b.comment\n@desc \"@a/b.text\"\n@my-org/shop-2.addOrder $s {n: 1}\n$x = @example.com/x.get $s\nif $x\n  @my-org/shop-2.addOrder $s\nendif\nlog `@a/b.quoted $(@a/b.inside $s {n: 1})`\nlog `\\$(@a/b.said)`\n@a/b . apart\nmath.add 1 2";
     assert_eq!(tools::tools_in(script), ["@my-org/shop-2.addOrder", "@example.com/x.get", "@a/b.inside"]);
+}
+
+#[test]
+fn what_was_allowed_is_not_there_for_another_workflow_with_the_same_id() {
+    let world = allowed_world();
+    assert_eq!(call(0, true).unwrap()["state"], "done");
+    // Deleted, and a folder with the same name is put there with other steps.
+    tools::forget(&here(), "w1");
+    let folder = store::resolve_folder(&here(), "R1").unwrap();
+    store::write_script(&here(), &folder, "w1", &format!("{SCRIPT}\nlog 2")).unwrap();
+    assert_eq!(call(1, true).unwrap()["state"], "waiting");
+    // The same one in another Workflow Resource has a database of its own, so it begins anew there, too.
+    let asked = world.lock().unwrap().asked.clone();
+    assert_ne!(asked[0].0, asked[1].0);
+}
+
+#[test]
+fn a_run_with_other_steps_than_the_saved_ones_is_asked_for_on_its_own() {
+    let world = allowed_world();
+    let other = |run: &str, n: u64| {
+        let mut other = step(n, true);
+        other["run"] = json!(run);
+        other["script"] = json!(format!("{SCRIPT}\nlog 9"));
+        call_tool(&here(), other).unwrap()["state"].clone()
+    };
+    assert_eq!(other("run-2", 0), "waiting");
+    assert!(world.lock().unwrap().asked[1].2.contains("other steps"));
+    allow(&world);
+    assert_eq!(other("run-2", 0), "done");
+    // Only for this run, and the saved workflow keeps what it had.
+    assert_eq!(other("run-3", 0), "waiting");
+    assert_eq!(call(5, true).unwrap()["state"], "done");
+    // A run that began with the allowed script goes on with it, whatever became of the workflow since.
+    let before = step(6, true);
+    who("agent", "cli");
+    update(&here(), json!({ "id": "w1", "script": format!("{SCRIPT}\nlog 7") })).unwrap();
+    who("user", "page");
+    assert_eq!(call_tool(&here(), before).unwrap()["state"], "done");
 }
