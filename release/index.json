@@ -1,6 +1,6 @@
 {
   "appletId": "@rightplace/workflow",
-  "current": "0.3.1",
+  "current": "0.4.0",
   "packageId": "rightplace.workflow",
   "schema": 1,
   "versions": {
@@ -81,6 +81,19 @@
       "sha256": "18f114696dd790a8dac787a15591e50bddd5f295971c9682d94b2ff990490af8",
       "signed": true,
       "size": 1177330
+    },
+    "0.4.0": {
+      "commit": "9c2c33c1479217838ab8280c1d21ad855de6bddb",
+      "crateSet": "1.93.0-4",
+      "file": "0.4.0/rightplace.workflow-0.4.0.rpbundle.zip",
+      "kit": {
+        "digest": "2cf2274b3fdbea34413208da96add221ec94461e8c3b085b5e71cce8044ca32e",
+        "version": "0.1.0"
+      },
+      "minHostVersion": "1.0.0-rc.21",
+      "sha256": "71fdada289a3bf5aa2156bbe3311d4f1dd49f6cc79d36137b11e050cd71c1954",
+      "signed": true,
+      "size": 1215813
     }
   }
 }
